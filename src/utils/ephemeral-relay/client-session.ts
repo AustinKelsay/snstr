@@ -1,5 +1,9 @@
 import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
-import { WebSocket } from "ws";
+import type { WebSocket } from "ws";
+
+const WS_CONNECTING = 0;
+const WS_OPEN = 1;
+const WS_CLOSED = 3;
 import { validateEvent } from "../../nip01/event.js";
 import type { NostrEvent, NostrFilter } from "../../types/nostr.js";
 import type {
@@ -131,11 +135,11 @@ class ClientSession implements RelaySession {
 
     try {
       if (
-        this.socket.readyState === WebSocket.OPEN ||
-        this.socket.readyState === WebSocket.CONNECTING
+        this.socket.readyState === WS_OPEN ||
+        this.socket.readyState === WS_CONNECTING
       ) {
         this.socket.close(1000, "Relay shutting down");
-      } else if (this.socket.readyState === WebSocket.CLOSED) {
+      } else if (this.socket.readyState === WS_CLOSED) {
         this.cleanup(1000);
       }
     } catch (error) {
@@ -170,7 +174,7 @@ class ClientSession implements RelaySession {
       this._subs.clear();
 
       // Close the socket if it's still open
-      if (this.socket.readyState === WebSocket.OPEN) {
+      if (this.socket.readyState === WS_OPEN) {
         this.socket.close();
       }
 
@@ -481,7 +485,7 @@ class ClientSession implements RelaySession {
 
   send(message: NostrRelayMessage) {
     try {
-      if (this.socket.readyState === WebSocket.OPEN) {
+      if (this.socket.readyState === WS_OPEN) {
         this.socket.send(JSON.stringify(message));
       }
     } catch (e) {

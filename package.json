@@ -10,6 +10,7 @@
   "files": [
     "dist/**",
     "README.md",
+    "MIGRATING.md",
     "LICENSE"
   ],
   "types": "./dist/index.d.ts",
@@ -159,7 +160,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "pack:verify": "node scripts/verify-pack.mjs",
     "prepack": "npm run build && npm run pack:verify",
-    "lint": "eslint src tests",
+    "lint": "eslint src tests examples",
     "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" \"examples/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" \"examples/**/*.ts\"",
     "test": "vitest run --exclude tests/nip44/nip44-performance-security.test.ts --exclude tests/nip46/performance-security.test.ts",

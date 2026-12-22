@@ -7,7 +7,6 @@ export default tseslint.config(
       "dist/**",
       "coverage/**",
       "node_modules/**",
-      "examples/**",
       "**/*.js",
       "**/*.mjs",
     ],
@@ -15,7 +14,7 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ["src/**/*.ts", "tests/**/*.ts"],
+    files: ["src/**/*.ts", "tests/**/*.ts", "examples/**/*.ts"],
     rules: {
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-unused-vars": [

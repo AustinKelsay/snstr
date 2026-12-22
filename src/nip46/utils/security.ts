@@ -61,7 +61,9 @@ export function createProductionSafeMessage(
   debugMessage: string,
   prodMessage: string = "Security validation failed",
 ): string {
-  return process.env.NODE_ENV === "production" ? prodMessage : debugMessage;
+  const isProd =
+    typeof process !== "undefined" && process.env?.NODE_ENV === "production";
+  return isProd ? prodMessage : debugMessage;
 }
 
 /**

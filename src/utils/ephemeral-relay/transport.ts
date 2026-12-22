@@ -1,5 +1,7 @@
 import { EventEmitter } from "events";
-import { WebSocket, WebSocketServer } from "ws";
+import type { WebSocket, WebSocketServer } from "ws";
+
+const WS_OPEN = 1;
 import {
   InMemoryWebSocketServer,
   registerInMemoryServer,
@@ -71,9 +73,23 @@ class ManagedRelayTransport implements RelayTransport {
       return;
     }
 
+    let WebSocketServerCtor: typeof WebSocketServer;
+    try {
+      ({ WebSocketServer: WebSocketServerCtor } = await import("ws"));
+    } catch (error) {
+      if (this.port === 0) {
+        await this.startInMemory();
+        return;
+      }
+      throw new Error(
+        "snstr/testing TCP relay mode requires the optional peer dependency 'ws'. Install it with `npm install -D ws` or use port 0 for in-memory mode.",
+        { cause: error },
+      );
+    }
+
     await new Promise<void>((resolve, reject) => {
       try {
-        const server = new WebSocketServer({
+        const server = new WebSocketServerCtor({
           port: this.port,
           host: "127.0.0.1",
         });
@@ -133,7 +149,7 @@ class ManagedRelayTransport implements RelayTransport {
 
   broadcast(message: string, sender: WebSocket): void {
     this.server.clients.forEach((client) => {
-      if (client !== sender && client.readyState === WebSocket.OPEN) {
+      if (client !== sender && client.readyState === WS_OPEN) {
         client.send(message);
       }
     });

@@ -3,18 +3,18 @@ import {
   LogLevel as CoreLogLevel,
 } from "../../src/utils/logger.js";
 import {
-  Logger as CompatibilityLogger,
-  LogLevel as CompatibilityLogLevel,
-} from "../../src/nip46/utils/logger.js";
+  Logger as Nip46Logger,
+  LogLevel as Nip46LogLevel,
+} from "../../src/nip46/index.js";
 
-describe("logger compatibility seam", () => {
+describe("logger exports", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   test("keeps core and NIP-46 exports identical at runtime", () => {
-    expect(CompatibilityLogger).toBe(CoreLogger);
-    expect(CompatibilityLogLevel).toBe(CoreLogLevel);
+    expect(Nip46Logger).toBe(CoreLogger);
+    expect(Nip46LogLevel).toBe(CoreLogLevel);
   });
 
   test("preserves logger level filtering and message formatting", () => {
@@ -23,8 +23,8 @@ describe("logger compatibility seam", () => {
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
 
-    const logger = new CompatibilityLogger({
-      level: CompatibilityLogLevel.INFO,
+    const logger = new Nip46Logger({
+      level: Nip46LogLevel.INFO,
       prefix: "compat",
     });
 
@@ -35,7 +35,7 @@ describe("logger compatibility seam", () => {
     expect(log).toHaveBeenCalledTimes(1);
     expect(warn).not.toHaveBeenCalled();
 
-    logger.setLevel(CompatibilityLogLevel.WARN);
+    logger.setLevel(Nip46LogLevel.WARN);
     logger.warn("visible");
 
     expect(warn).toHaveBeenCalledWith("[compat] visible");

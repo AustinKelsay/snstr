@@ -34,7 +34,7 @@ git push origin main
 git checkout staging
 
 echo "Done! Changes from staging have been promoted to main."
-echo "If you want to create a release, run one of the following:"
-echo "  npm run release:patch"
-echo "  npm run release:minor"
-echo "  npm run release:major" 
+echo "Next steps to publish a release:"
+echo "  npm run build && npm run pack:verify && npm run test:all"
+echo "  npm version patch|minor|major"
+echo "  npm publish --dry-run"

@@ -97,7 +97,7 @@ describe("utils/websocket", () => {
     useWebSocketImplementation(undefined as unknown as typeof WebSocket);
 
     expect(() => getWebSocketImplementation()).toThrow(
-      "WebSocket implementation not available. Make sure websocket-polyfill is properly loaded.",
+      "WebSocket implementation not available. Use Node >= 22, a browser/Edge runtime with global WebSocket, or pass a custom `webSocket` option.",
     );
   });
 

@@ -61,11 +61,13 @@ function collectSpecifiers(source) {
   return specs;
 }
 
-function verifyUniversalRuntimeGraph(entryFile) {
+function verifyUniversalRuntimeGraph(entryFiles) {
   const builtins = new Set(builtinModules.map((b) => b.replace(/^node:/, "")));
   const forbiddenPackages = new Set(["ws", "websocket-polyfill", "crypto-js"]);
   const visited = new Set();
-  const pending = [path.resolve(repoRoot, entryFile)];
+  const pending = entryFiles.map((entryFile) =>
+    path.resolve(repoRoot, entryFile),
+  );
   const violations = [];
 
   while (pending.length > 0) {
@@ -153,7 +155,14 @@ if (missingOnDisk.length > 0) {
   fail(`Missing dist files: ${missingOnDisk.join(", ")}`);
 }
 
-const universalModuleCount = verifyUniversalRuntimeGraph("dist/index.js");
+const universalExportEntries = Object.entries(pkg.exports)
+  .filter(([subpath]) => subpath !== "./testing")
+  .map(([, target]) =>
+    typeof target === "string" ? toPackPath(target) : toPackPath(target?.import),
+  )
+  .filter((p) => p && p.endsWith(".js"));
+
+const universalModuleCount = verifyUniversalRuntimeGraph(universalExportEntries);
 verifyDeclarationPurity(path.join(repoRoot, "dist"));
 
 const cacheDir = path.join(repoRoot, ".npm-cache");
@@ -204,19 +213,26 @@ try {
       "--cache",
       cacheDir,
       tarball,
-      `ws@${pkg.devDependencies.ws}`,
-      `@types/node@${pkg.devDependencies["@types/node"]}`,
     ],
     { cwd: tempDir, stdio: "pipe" },
   );
 
-  // Runtime ESM import verification across key subpaths
+  // Runtime ESM import verification across ALL universal subpaths with globalThis.process deleted
+  // (simulates browser / Cloudflare Workers / Deno Edge environment)
+  const universalSubpaths = Object.keys(pkg.exports)
+    .filter((subpath) => subpath !== "./testing")
+    .map((subpath) => (subpath === "." ? "snstr" : `snstr/${subpath.slice(2)}`));
+
   execFileSync(
     process.execPath,
     [
       "--input-type=module",
       "-e",
       [
+        "const realExit = process.exit.bind(process);",
+        "delete globalThis.process;",
+        `const subpaths = ${JSON.stringify(universalSubpaths)};`,
+        "for (const s of subpaths) { await import(s); }",
         'const root = await import("snstr");',
         'const client = await import("snstr/client");',
         'const pool = await import("snstr/pool");',
@@ -228,25 +244,37 @@ try {
         'const nip46 = await import("snstr/nip46");',
         'const nip47 = await import("snstr/nip47");',
         'const nip57 = await import("snstr/nip57");',
+        'if (typeof root.createClient !== "function") realExit(1);',
+        'if (typeof client.NostrClient !== "function") realExit(1);',
+        'if (typeof pool.RelayPool !== "function") realExit(1);',
+        'if (typeof relay.Relay !== "function") realExit(1);',
+        'if (typeof signer.LocalKeySigner !== "function") realExit(1);',
+        'if (typeof nip04.encrypt !== "function") realExit(1);',
+        'if (typeof nip19.encodePublicKey !== "function") realExit(1);',
+        'if (typeof nip44.encrypt !== "function") realExit(1);',
+        'if (typeof nip46.NostrRemoteSignerClient !== "function") realExit(1);',
+        'if (typeof nip47.NostrWalletConnectClient !== "function") realExit(1);',
+        'if (typeof nip57.NostrZapClient !== "function") realExit(1);',
+      ].join("\n"),
+    ],
+    { cwd: tempDir, stdio: "pipe" },
+  );
+
+  // Verify snstr/testing imports cleanly even WITHOUT optional peer `ws` installed
+  execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      [
         'const testing = await import("snstr/testing");',
-        'if (typeof root.createClient !== "function") process.exit(1);',
-        'if (typeof client.NostrClient !== "function") process.exit(1);',
-        'if (typeof pool.RelayPool !== "function") process.exit(1);',
-        'if (typeof relay.Relay !== "function") process.exit(1);',
-        'if (typeof signer.LocalKeySigner !== "function") process.exit(1);',
-        'if (typeof nip04.encrypt !== "function") process.exit(1);',
-        'if (typeof nip19.encodePublicKey !== "function") process.exit(1);',
-        'if (typeof nip44.encrypt !== "function") process.exit(1);',
-        'if (typeof nip46.NostrRemoteSignerClient !== "function") process.exit(1);',
-        'if (typeof nip47.NostrWalletConnectClient !== "function") process.exit(1);',
-        'if (typeof nip57.NostrZapClient !== "function") process.exit(1);',
         'if (typeof testing.NostrRelay !== "function") process.exit(1);',
       ].join("\n"),
     ],
     { cwd: tempDir, stdio: "pipe" },
   );
 
-  // Typecheck strict ESM consumer
+  // Typecheck strict universal ESM consumer WITHOUT @types/node installed
   const consumerFile = path.join(tempDir, "consumer.mts");
   fs.writeFileSync(
     consumerFile,
@@ -259,12 +287,11 @@ try {
       'import { NostrRemoteSignerClient } from "snstr/nip46";',
       'import { NostrWalletConnectClient } from "snstr/nip47";',
       'import { NostrZapClient } from "snstr/nip57";',
-      'import { NostrRelay } from "snstr/testing";',
       "",
       'const r: RelayInterface = new Relay("wss://relay.example.com");',
       "const p = new RelayPool();",
       "const c = createClient({ pool: p });",
-      "void [r, c, LocalKeySigner, encrypt44, encodePublicKey, NostrRemoteSignerClient, NostrWalletConnectClient, NostrZapClient, NostrRelay];",
+      "void [r, c, LocalKeySigner, encrypt44, encodePublicKey, NostrRemoteSignerClient, NostrWalletConnectClient, NostrZapClient];",
       "export type Check = [NostrEvent, PublishReport];",
     ].join("\n"),
   );

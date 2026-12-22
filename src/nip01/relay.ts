@@ -90,11 +90,11 @@ export class Relay implements RelayInterface {
   private readonly eventStore = new RelayEventStore({
     onEviction: (message) => this.logger.debug(message),
   });
-  private bufferFlushInterval: NodeJS.Timeout | null = null;
+  private bufferFlushInterval: ReturnType<typeof setInterval> | null = null;
   private bufferFlushDelay = 50; // ms to wait before flushing event buffer
   // Reconnection parameters
   private reconnectAttempts = 0;
-  private reconnectTimer: NodeJS.Timeout | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private autoReconnect = true; // Whether to automatically reconnect
   private maxReconnectAttempts = 10; // Maximum number of reconnection attempts
   private maxReconnectDelay = 30000; // Maximum delay between reconnect attempts (ms)
@@ -207,6 +207,7 @@ export class Relay implements RelayInterface {
     }
 
     // Create the connection promise
+    let abortedBySignal = false;
     const connectionPromise = new Promise<boolean>((resolve, reject) => {
       try {
         const inMemorySocket = getInMemoryWebSocket(this.url) as
@@ -270,6 +271,7 @@ export class Relay implements RelayInterface {
               // Ignore errors during force close
             }
             this.ws = null;
+            this._status = RelayStatus.DISCONNECTED;
             this.connectionPromise = null;
             this.clearRelayDisconnectObserver(attemptId);
             this.clearRelayDisconnectFinalizer(attemptId);
@@ -284,6 +286,7 @@ export class Relay implements RelayInterface {
         if (options?.signal) {
           abortHandler = () => {
             if (attemptId !== this.connectionAttempt) return;
+            abortedBySignal = true;
             cleanupConnectGuards();
             try {
               this.detachSocketHandlers(socket);
@@ -374,6 +377,8 @@ export class Relay implements RelayInterface {
           // Only reject the promise if we haven't connected yet
           if (!this.connected && this.connectionPromise) {
             this.detachSocketHandlers(socket);
+            this.ws = null;
+            this._status = RelayStatus.DISCONNECTED;
             this.connectionPromise = null;
             this.clearRelayDisconnectObserver(attemptId);
             this.clearRelayDisconnectFinalizer(attemptId);
@@ -397,14 +402,17 @@ export class Relay implements RelayInterface {
         };
       } catch (error) {
         // Handle errors during WebSocket creation
+        this.ws = null;
+        this._status = RelayStatus.DISCONNECTED;
         this.connectionPromise = null;
         this.clearRelayDisconnectObserver(attemptId);
         this.clearRelayDisconnectFinalizer(attemptId);
         reject(error);
       }
     }).catch((_error) => {
-      // If the user explicitly disconnected while connect() was in-flight, don't log or reconnect.
-      if (disconnectGenAtStart !== this.disconnectGeneration) {
+      // If the user explicitly disconnected or aborted via signal while connect() was in-flight,
+      // don't log or schedule background auto-reconnect.
+      if (abortedBySignal || disconnectGenAtStart !== this.disconnectGeneration) {
         return false as boolean;
       }
 
@@ -809,7 +817,7 @@ export class Relay implements RelayInterface {
 
       return new Promise<PublishResponse>((resolve) => {
         const timeout = options.timeout ?? 10000;
-        let timeoutId: NodeJS.Timeout | null = null;
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
         const extractErrorEventId = (error: unknown): string | undefined => {
           if (
@@ -1098,9 +1106,17 @@ export class Relay implements RelayInterface {
           typeof message === "string" ? message : String(message || "");
 
         this.triggerEvent(RelayEvent.Closed, subIdStr, messageStr);
-        // Remove the subscription from our map since the relay closed it
+        // Clean up subscription state and pending buffers since the relay closed it
         if (typeof subscriptionId === "string") {
+          const subscription = this.subscriptions.get(subscriptionId);
+          if (subscription?.eoseTimer) {
+            clearTimeout(subscription.eoseTimer);
+            subscription.eoseTimer = undefined;
+          }
           this.subscriptions.delete(subscriptionId);
+          this.eventStore.deleteBuffer(subscriptionId);
+          this.pendingEoseSubscriptions.delete(subscriptionId);
+          this.pendingValidationCounts.delete(subscriptionId);
         }
         break;
       }

@@ -33,6 +33,7 @@ import {
 import { SecurityValidationError } from "../utils/security-validator.js";
 import { Logger, LogLevel } from "../utils/logger.js";
 import type { DiagnosticLogger } from "../utils/logger.js";
+import { maybeUnref } from "../utils/timers.js";
 import { generateNWCURL, parseNIP47Response, parseNWCURL } from "./protocol.js";
 
 export { generateNWCURL, parseNWCURL };
@@ -380,9 +381,10 @@ export class NostrWalletConnectClient {
         this.initialized = false;
 
         // Short delay to allow relay disconnection to complete
-        setTimeout(() => {
+        const disconnectTimer = setTimeout(() => {
           resolve();
-        }, 100).unref();
+        }, 100);
+        maybeUnref(disconnectTimer);
       } catch (error) {
         this.logger.error(
           "Error during client disconnect:",
@@ -755,20 +757,25 @@ export class NostrWalletConnectClient {
     }
 
     // Create a promise to wait for the response
+    let requestTimeout: ReturnType<typeof setTimeout> | null = null;
     const responsePromise = new Promise<NIP47Response>((resolve, reject) => {
       // Set timeout for request
       const timeoutMs = 30000; // 30 seconds
-      const timeout = setTimeout(() => {
+      requestTimeout = setTimeout(() => {
         this.pendingRequests.delete(eventId);
         reject(
           new NIP47ClientError("Request timed out", NIP47ErrorCode.TIMEOUT),
         );
       }, timeoutMs);
+      maybeUnref(requestTimeout);
 
       // Store the resolve function and encryption scheme for later
       this.pendingRequests.set(eventId, {
         resolve: (response: NIP47Response) => {
-          clearTimeout(timeout);
+          if (requestTimeout) {
+            clearTimeout(requestTimeout);
+            requestTimeout = null;
+          }
 
           // Check for errors in the response
           if (response.error) {
@@ -785,9 +792,30 @@ export class NostrWalletConnectClient {
     try {
       // Sign and publish the event
       const signedEvent = await createSignedEvent(event, this.clientPrivkey);
-      await this.pool.publish(this.relays, signedEvent);
+      const report = await this.pool.publish(this.relays, signedEvent);
+      if (!report.ok) {
+        const failureDetail =
+          Array.from(report.failed.values())[0]?.message ??
+          (() => {
+            const firstRejected = Array.from(report.rejected.values())[0];
+            if (!firstRejected) return "No relay accepted the request";
+            return typeof firstRejected === "string"
+              ? firstRejected
+              : firstRejected.rawMessage;
+          })();
+        throw new NIP47ClientError(
+          `Failed to publish request: ${failureDetail}`,
+          NIP47ErrorCode.PUBLISH_FAILED,
+        );
+      }
     } catch (error: unknown) {
+      if (requestTimeout) {
+        clearTimeout(requestTimeout);
+        requestTimeout = null;
+      }
       this.pendingRequests.delete(eventId);
+      // Avoid unhandled rejection if responsePromise rejects after publish fails
+      responsePromise.catch(() => {});
       if (error instanceof NIP47ClientError) {
         throw error;
       }

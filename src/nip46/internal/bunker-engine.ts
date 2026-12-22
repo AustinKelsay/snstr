@@ -131,9 +131,16 @@ export class NIP46BunkerEngine {
   }
 
   async publishEvent(event: NostrEvent): Promise<void> {
-    await this.pool.publish(this.relays, event, {
+    const report = await this.pool.publish(this.relays, event, {
       timeout: DEFAULT_PUBLISH_TIMEOUT,
     });
+    if (!report.ok) {
+      this.profile.logger.warn("NIP-46 bunker publish was not accepted by any relay", {
+        eventId: event.id,
+        rejectedCount: report.rejected.size,
+        failedCount: report.failed.size,
+      });
+    }
   }
 
   private async handleEvent(event: NostrEvent): Promise<void> {

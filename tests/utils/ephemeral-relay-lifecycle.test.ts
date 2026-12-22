@@ -474,12 +474,12 @@ describe("NostrRelay lifecycle", () => {
   test("a purge interval does not keep an in-memory Relay process alive", async () => {
     const script = [
       "globalThis.Bun = {};",
-      "const { NostrRelay } = await import('./dist/testing/index.js');",
+      "const { NostrRelay } = await import('./src/testing/index.ts');",
       "await new NostrRelay(0, { purgeInterval: 0.01 }).start();",
     ].join("\n");
     const child = spawn(
       process.execPath,
-      ["--input-type=module", "-e", script],
+      ["--import", "tsx", "--input-type=module", "-e", script],
       { cwd: process.cwd(), stdio: "ignore" },
     );
 

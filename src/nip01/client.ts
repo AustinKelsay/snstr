@@ -30,10 +30,12 @@ import {
 } from "../utils/diagnostics.js";
 import {
   checkRateLimit,
-  SECURITY_LIMITS,
   SecurityValidationError,
+  validateEventContent,
+  validateTags,
   type RateLimitState,
 } from "../utils/security-validator.js";
+import { isValidPublicKeyPoint } from "../utils/key-validation.js";
 import { getUnixTime } from "../utils/time.js";
 
 export interface RateLimitConfig {
@@ -179,8 +181,8 @@ export class NostrClient {
     if (options.pool) {
       this.pool = options.pool;
       this.ownsPool = false;
-      for (const url of options.relays ?? []) {
-        this.addRelay(url);
+      for (const existingRelay of this.pool.getRelays()) {
+        this.attachRelayForwarders(existingRelay);
       }
     } else {
       this.pool = new RelayPool([], {
@@ -189,9 +191,9 @@ export class NostrClient {
         logger: this.logger,
       });
       this.ownsPool = true;
-      for (const url of options.relays ?? []) {
-        this.addRelay(url);
-      }
+    }
+    for (const url of options.relays ?? []) {
+      this.addRelay(url);
     }
   }
 
@@ -305,19 +307,13 @@ export class NostrClient {
     tags: string[][] = [],
     options: ClientPublishOptions = {},
   ): Promise<PublishReport> {
-    const contentByteLength = new TextEncoder().encode(content).length;
-    if (contentByteLength > SECURITY_LIMITS.MAX_CONTENT_SIZE) {
-      throw new SecurityValidationError(
-        `Content too large: ${contentByteLength} bytes (max ${SECURITY_LIMITS.MAX_CONTENT_SIZE})`,
-        "CONTENT_TOO_LARGE",
-        "content",
-      );
-    }
+    const validatedContent = validateEventContent(content);
+    const validatedTags = validateTags(tags);
     return this.publish(
       {
         kind: NostrKind.ShortNote,
-        content,
-        tags,
+        content: validatedContent,
+        tags: validatedTags,
         created_at: getUnixTime(),
       },
       options,
@@ -331,10 +327,11 @@ export class NostrClient {
     metadata: ProfileMetadata,
     options: ClientPublishOptions = {},
   ): Promise<PublishReport> {
+    const validatedContent = validateEventContent(JSON.stringify(metadata));
     return this.publish(
       {
         kind: NostrKind.Metadata,
-        content: JSON.stringify(metadata),
+        content: validatedContent,
         tags: [],
         created_at: getUnixTime(),
       },
@@ -356,12 +353,24 @@ export class NostrClient {
         "Configured signer does not support NIP-04 encryption",
       );
     }
-    const encrypted = await this.signer.nip04.encrypt(recipientPubkey, content);
+    if (!isValidPublicKeyPoint(recipientPubkey)) {
+      throw new SecurityValidationError(
+        "Invalid recipient public key",
+        "INVALID_PUBLIC_KEY",
+        "recipientPubkey",
+      );
+    }
+    const validatedContent = validateEventContent(content);
+    const extraTags = options.tags ? validateTags(options.tags) : [];
+    const encrypted = await this.signer.nip04.encrypt(
+      recipientPubkey,
+      validatedContent,
+    );
     return this.publish(
       {
         kind: NostrKind.DirectMessage,
         content: encrypted,
-        tags: [["p", recipientPubkey], ...(options.tags ?? [])],
+        tags: [["p", recipientPubkey], ...extraTags],
         created_at: getUnixTime(),
       },
       options,

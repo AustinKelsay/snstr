@@ -327,27 +327,3 @@ export interface NIP46KeyPair {
   publicKey: string;
   privateKey: string;
 }
-
-/**
- * Simplified bunker options
- */
-export interface SimpleNIP46BunkerOptions {
-  timeout?: number;
-  logLevel?: number; // Using LogLevel enum
-  defaultPermissions?: string[];
-  secret?: string;
-  debug?: boolean;
-  /** Receives redacted NIP-46 diagnostics. The logger controls its own level. */
-  logger?: DiagnosticLogger;
-}
-
-/**
- * Simplified client options
- */
-export interface SimpleNIP46ClientOptions {
-  timeout?: number;
-  logLevel?: number; // Using LogLevel enum
-  debug?: boolean;
-  /** Receives redacted NIP-46 diagnostics. The logger controls its own level. */
-  logger?: DiagnosticLogger;
-}

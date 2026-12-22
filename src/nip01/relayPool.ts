@@ -6,6 +6,8 @@ import {
   ParsedOkReason,
   PublishOptions,
   PublishResponse,
+  RelayEvent,
+  RelayStatus,
 } from "../types/nostr.js";
 import { RelayConnectionOptions } from "../types/protocol.js";
 import type { DiagnosticLogger } from "../utils/logger.js";
@@ -455,8 +457,9 @@ export class RelayPool {
 
     let isClosed = false;
     let eoseFired = false;
-    let eoseCount = 0;
-    let eoseTimer: NodeJS.Timeout | null = null;
+    let eoseTimer: ReturnType<typeof setTimeout> | null = null;
+    const relayDetachCallbacks: Array<() => void> = [];
+    const settledRelays = new Set<string>();
     let resolveClosed!: () => void;
     const closed = new Promise<void>((resolve) => {
       resolveClosed = resolve;
@@ -506,6 +509,11 @@ export class RelayPool {
       if (options.signal) {
         options.signal.removeEventListener("abort", close);
       }
+
+      for (const detach of relayDetachCallbacks) {
+        detach();
+      }
+      relayDetachCallbacks.length = 0;
 
       for (const { relay, subId } of activeSubs) {
         try {
@@ -566,10 +574,10 @@ export class RelayPool {
 
     let expectedEoseCount = connectedRelays.length;
 
-    const handleRelayEose = () => {
-      if (isClosed || eoseFired) return;
-      eoseCount++;
-      if (eoseCount >= expectedEoseCount) {
+    const markRelaySettled = (relayUrl: string) => {
+      if (isClosed || eoseFired || settledRelays.has(relayUrl)) return;
+      settledRelays.add(relayUrl);
+      if (settledRelays.size >= expectedEoseCount) {
         fireEoseOnce();
       }
     };
@@ -593,12 +601,31 @@ export class RelayPool {
     };
 
     for (const relay of connectedRelays) {
+      if (relay.status !== RelayStatus.CONNECTED) {
+        expectedEoseCount = Math.max(0, expectedEoseCount - 1);
+        reportError(relay.url, new Error("Relay disconnected before subscribe"));
+        continue;
+      }
       try {
         const subId = relay.subscribe(
           filters,
           (event) => handleEvent(event, relay.url),
-          handleRelayEose,
+          () => markRelaySettled(relay.url),
         );
+        const onClosed = (closedSubId: string) => {
+          if (closedSubId === subId) {
+            markRelaySettled(relay.url);
+          }
+        };
+        const onDisconnect = () => {
+          markRelaySettled(relay.url);
+        };
+        relay.on(RelayEvent.Closed, onClosed);
+        relay.on(RelayEvent.Disconnect, onDisconnect);
+        relayDetachCallbacks.push(() => {
+          relay.off(RelayEvent.Closed, onClosed);
+          relay.off(RelayEvent.Disconnect, onDisconnect);
+        });
         activeSubs.push({ relay, subId });
       } catch (error) {
         expectedEoseCount = Math.max(0, expectedEoseCount - 1);
@@ -716,7 +743,7 @@ export class RelayPool {
 
     return new Promise<NostrEvent[]>((resolve) => {
       let settled = false;
-      let timer: NodeJS.Timeout | null = null;
+      let timer: ReturnType<typeof setTimeout> | null = null;
       let handle: SubscriptionHandle | null = null;
 
       const finish = () => {

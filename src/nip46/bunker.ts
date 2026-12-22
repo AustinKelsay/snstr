@@ -30,6 +30,7 @@ import {
   securePermissionCheck,
 } from "./utils/security.js";
 import { LogLevel } from "../utils/logger.js";
+import { maybeUnref } from "../utils/timers.js";
 import { NIP46DiagnosticLogger } from "./utils/diagnostics.js";
 import { NIP46BunkerEngine } from "./internal/bunker-engine.js";
 import { NIP46ReplayGuard } from "./internal/replay-guard.js";
@@ -51,7 +52,7 @@ export class NostrRemoteSignerBunker {
       ) => boolean | null)
     | null = null;
   private readonly replayGuard = new NIP46ReplayGuard();
-  private cleanupInterval: NodeJS.Timeout | null = null; // For cleanup interval management
+  private cleanupInterval: ReturnType<typeof setInterval> | null = null; // For cleanup interval management
 
   constructor(options: NIP46BunkerOptions) {
     this.options = options;
@@ -169,7 +170,8 @@ export class NostrRemoteSignerBunker {
           await this.publishMetadata(this.options.metadata);
         }
         this.rateLimiter.start();
-        this.cleanupInterval = setInterval(() => this.cleanup(), 60000).unref();
+        this.cleanupInterval = setInterval(() => this.cleanup(), 60000);
+        maybeUnref(this.cleanupInterval);
       },
       beforeStop: () => {
         if (this.cleanupInterval) clearInterval(this.cleanupInterval);
@@ -241,16 +243,19 @@ export class NostrRemoteSignerBunker {
   }
 
   /**
+   * Set the default permissions granted to newly connected clients
+   */
+  setDefaultPermissions(permissions: string[]): void {
+    this.options.defaultPermissions = [...permissions];
+  }
+
+  /**
    * Set a custom permission handler for advanced permission logic
    * @param handler - Function that takes (clientPubkey, method, params) and returns:
    *                  - true: Allow the operation
    *                  - false: Deny the operation
    *                  - null: Use default permission checking
    */
-  setDefaultPermissions(permissions: string[]): void {
-    this.options.defaultPermissions = [...permissions];
-  }
-
   setPermissionHandler(
     handler: (
       clientPubkey: string,
@@ -332,7 +337,7 @@ export class NostrRemoteSignerBunker {
     this.pendingAuthChallenges.set(challenge.id, challenge);
 
     // Set timeout to clean up challenge
-    setTimeout(() => {
+    const challengeTimeout = setTimeout(() => {
       if (this.pendingAuthChallenges.has(challenge.id)) {
         this.pendingAuthChallenges.delete(challenge.id);
         this.logger.warn("Auth challenge expired", {
@@ -340,7 +345,8 @@ export class NostrRemoteSignerBunker {
           clientPubkey,
         });
       }
-    }, this.options.authTimeout || 300000).unref(); // 5 minutes default
+    }, this.options.authTimeout || 300000); // 5 minutes default
+    maybeUnref(challengeTimeout);
 
     this.logger.debug("Auth challenge created", {
       challengeId: challenge.id,

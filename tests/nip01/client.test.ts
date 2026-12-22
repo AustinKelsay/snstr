@@ -259,4 +259,141 @@ describe("SNSTR 1.0 NostrClient & Relay contracts", () => {
     expect(received).toHaveLength(1);
     expect(received[0].content).toBe("disposable stream note");
   });
+
+  test("Relay.connect({ signal }) abort does not trigger auto-reconnect and error resets status", async () => {
+    class HangingWebSocket {
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: ((err: unknown) => void) | null = null;
+      onmessage: ((msg: { data: string }) => void) | null = null;
+      send() {}
+      close() {
+        this.readyState = 3;
+      }
+      terminate() {
+        this.readyState = 3;
+      }
+    }
+
+    const abortRelay = new Relay("wss://hanging.example.com", {
+      autoReconnect: true,
+      webSocket: HangingWebSocket as unknown as typeof WebSocket,
+    });
+    const ac = new AbortController();
+    const connectPromise = abortRelay.connect({ signal: ac.signal });
+    ac.abort();
+    await expect(connectPromise).resolves.toBe(false);
+    expect(abortRelay.status).toBe(RelayStatus.DISCONNECTED);
+    abortRelay.disconnect();
+
+    class FailingWebSocket {
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: ((err: unknown) => void) | null = null;
+      onmessage: ((msg: { data: string }) => void) | null = null;
+      constructor() {
+        queueMicrotask(() => {
+          this.onerror?.(new Error("boom"));
+        });
+      }
+      send() {}
+      close() {}
+    }
+
+    const failRelay = new Relay("wss://failing.example.com", {
+      autoReconnect: false,
+      webSocket: FailingWebSocket as unknown as typeof WebSocket,
+    });
+    await expect(failRelay.connect()).resolves.toBe(false);
+    expect(failRelay.status).toBe(RelayStatus.DISCONNECTED);
+  });
+
+  test("RelayPool.subscribe settles onEose when a relay sends CLOSED before EOSE", async () => {
+    class ClosedOnReqWebSocket {
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      onerror: ((err: unknown) => void) | null = null;
+      onmessage: ((msg: { data: string }) => void) | null = null;
+      constructor() {
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen?.();
+        });
+      }
+      send(raw: string) {
+        const frame = JSON.parse(raw) as unknown[];
+        if (frame[0] === "REQ" && typeof frame[1] === "string") {
+          queueMicrotask(() => {
+            this.onmessage?.({
+              data: JSON.stringify([
+                "CLOSED",
+                frame[1],
+                "auth-required: sign in first",
+              ]),
+            });
+          });
+        }
+      }
+      close() {
+        this.readyState = 3;
+        this.onclose?.();
+      }
+    }
+
+    await using client = createClient({
+      relays: ["wss://closed-on-req.example.com"],
+      relayOptions: { autoReconnect: false },
+      webSocket: ClosedOnReqWebSocket as unknown as typeof WebSocket,
+    });
+
+    let eoseCalled = false;
+    const eoseDone = new Promise<void>((resolve) => {
+      void client.subscribe([{ kinds: [1] }], {
+        onEvent: () => {},
+        onEose: () => {
+          eoseCalled = true;
+          resolve();
+        },
+      });
+    });
+
+    await eoseDone;
+    expect(eoseCalled).toBe(true);
+  });
+
+  test("NostrClient validates publishTextNote/publishDirectMessage inputs and forwards shared pool events", async () => {
+    const keys = await generateKeypair();
+    const { RelayPool } = await import("../../src/nip01/relayPool.js");
+    const sharedPool = new RelayPool([relay1.url], {
+      relayOptions: { autoReconnect: false },
+    });
+
+    const connected: string[] = [];
+    const client = createClient({
+      pool: sharedPool,
+      privateKey: keys.privateKey,
+    });
+    client.on(RelayEvent.Connect, (url) => connected.push(url));
+
+    try {
+      await client.connect();
+      expect(connected).toContain(relay1.url);
+
+      // Invalid tag structure rejected
+      await expect(
+        client.publishTextNote("ok", [["t", 123 as unknown as string]]),
+      ).rejects.toThrow(SecurityValidationError);
+
+      // Invalid recipient pubkey rejected before encryption/publish
+      await expect(
+        client.publishDirectMessage("not-a-valid-pubkey", "secret"),
+      ).rejects.toThrow(SecurityValidationError);
+    } finally {
+      await client.close();
+      await sharedPool.close();
+    }
+  });
 });

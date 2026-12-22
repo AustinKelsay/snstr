@@ -130,7 +130,7 @@ async function main() {
     secret: clientKeys.privateKey,
     relays: [relay.url],
   });
-  console.log("NWC URI:", nwcUrl);
+  console.log("NWC URI:", nwcUrl.replace(/secret=[^&]+/, "secret=<redacted>"));
 
   const client = new NostrWalletConnectClient({
     ...parseNWCURL(nwcUrl),

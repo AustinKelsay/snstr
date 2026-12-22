@@ -7,7 +7,7 @@
 
 import { randomBytes as nobleRandomBytes } from "@noble/hashes/utils.js";
 import { Filter } from "../types/nostr.js";
-import { isHexOfLength } from "./wire-validation.js";
+import { isHexOfLength, utf8ByteLength } from "./wire-validation.js";
 import { SECURITY_LIMITS } from "./security-limits.js";
 import type { DiagnosticLogger } from "./logger.js";
 import { createDefaultDiagnosticLogger, reportDiagnostic } from "./diagnostics.js";
@@ -211,9 +211,14 @@ export function validateNumber(
 // Event content validation
 export function validateEventContent(content: unknown): string {
   const contentStr = sanitizeString(content, SECURITY_LIMITS.MAX_CONTENT_SIZE);
-
-  // Additional content validation could go here
-  // e.g., checking for suspicious patterns, encoding issues, etc.
+  const contentByteLength = utf8ByteLength(contentStr);
+  if (contentByteLength > SECURITY_LIMITS.MAX_CONTENT_SIZE) {
+    throw new SecurityValidationError(
+      `Content too large: ${contentByteLength} bytes (max ${SECURITY_LIMITS.MAX_CONTENT_SIZE})`,
+      "CONTENT_TOO_LARGE",
+      "content",
+    );
+  }
 
   return contentStr;
 }

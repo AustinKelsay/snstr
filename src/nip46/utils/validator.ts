@@ -3,6 +3,10 @@ import { Logger, LogLevel } from "../../utils/logger.js";
 import { isHexOfLength, utf8ByteLength } from "../../utils/wire-validation.js";
 import { isValidPrivateKey } from "../../utils/key-validation.js";
 
+function getNodeEnv(): string | undefined {
+  return typeof process !== "undefined" ? process.env?.NODE_ENV : undefined;
+}
+
 /**
  * Enhanced validation utilities for NIP-46 security
  */
@@ -42,7 +46,7 @@ export function isValidNip46EventContent(content: string): boolean {
       {
         error: SecureErrorHandler.sanitizeError(
           new Error(errorMessage),
-          process.env.NODE_ENV !== "production",
+          getNodeEnv() !== "production",
         ),
         contentLength: content.length,
         contentPreview: sanitizeString(content, 50),
@@ -255,7 +259,7 @@ export function isValidNip46RelayUrl(url: string): boolean {
     }
 
     // Enforce HTTPS in production (wss://)
-    if (process.env.NODE_ENV === "production" && parsed.protocol !== "wss:") {
+    if (getNodeEnv() === "production" && parsed.protocol !== "wss:") {
       return false;
     }
 
@@ -274,7 +278,7 @@ export function isValidNip46RelayUrl(url: string): boolean {
       {
         error: SecureErrorHandler.sanitizeError(
           new Error(errorMessage),
-          process.env.NODE_ENV !== "production",
+          getNodeEnv() !== "production",
         ),
         urlLength: url.length,
         urlPreview: sanitizeString(url, 50),
@@ -374,7 +378,7 @@ export function validateConnectionString(connectionString: string): boolean {
       {
         error: SecureErrorHandler.sanitizeError(
           new Error(errorMessage),
-          process.env.NODE_ENV !== "production",
+          getNodeEnv() !== "production",
         ),
         connectionStringLength: connectionString.length,
         connectionStringPreview: sanitizeString(connectionString, 50),
@@ -451,8 +455,7 @@ export function validateTimestamp(
  */
 export class SecureErrorHandler {
   private static securityLogger: Logger | null = null;
-  private static securityLoggingEnabled: boolean =
-    process.env.NODE_ENV !== "test";
+  private static securityLoggingEnabled: boolean = getNodeEnv() !== "test";
 
   /**
    * Initialize security logging with a custom logger

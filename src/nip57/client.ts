@@ -221,7 +221,11 @@ export class NostrZapClient {
         return false;
       }
 
-      const metadata = await fetchLnurlPayMetadata(lnurl, this.logger);
+      const metadata = await fetchLnurlPayMetadata(
+        lnurl,
+        this.logger,
+        this.fetchImpl,
+      );
       if (!metadata) {
         this.rememberLnurlResult(pubkey, lnurl, false);
         return false;
@@ -259,7 +263,11 @@ export class NostrZapClient {
       const senderPubkey = await this.resolveSenderPubkey();
       const effectiveSenderPubkey = senderPubkey || getPublicKey(privateKey);
 
-      const metadata = await fetchLnurlPayMetadata(options.lnurl, this.logger);
+      const metadata = await fetchLnurlPayMetadata(
+        options.lnurl,
+        this.logger,
+        this.fetchImpl,
+      );
       if (!metadata) {
         return {
           invoice: "",

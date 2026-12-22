@@ -38,7 +38,7 @@ class TTLMap<K, V> {
   private store = new Map<K, { value: V; expiry: number }>();
   private maxSize: number;
   private ttlMs: number;
-  private cleanupInterval: NodeJS.Timeout | null = null;
+  private cleanupInterval: ReturnType<typeof setInterval> | null = null;
 
   constructor(ttlMs: number = 60000, maxSize: number = 1000) {
     this.ttlMs = ttlMs;
@@ -720,7 +720,7 @@ export class NostrWalletService {
           return;
         }
 
-        let timeoutHandle: NodeJS.Timeout | undefined;
+        let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
 
         const walletCallPromise = this.handleRequest(nip47Request).finally(
           () => {
@@ -852,7 +852,13 @@ export class NostrWalletService {
     this.logger.debug("Sending response for correlated request");
 
     // Publish the event
-    await this.pool.publish(this.relays, signedEvent);
+    const report = await this.pool.publish(this.relays, signedEvent);
+    if (!report.ok) {
+      this.logger.warn(
+        "NIP-47 response publish was not accepted by any relay",
+      );
+      return;
+    }
     this.logger.debug("Response published successfully");
   }
 
@@ -949,7 +955,13 @@ export class NostrWalletService {
             unsignedEvent,
             this.privkey,
           );
-          await this.pool.publish(this.relays, signedEvent);
+          const report = await this.pool.publish(this.relays, signedEvent);
+          if (!report.ok) {
+            this.logger.warn(
+              "NIP-04 notification publish was not accepted by any relay",
+            );
+            return;
+          }
 
           this.logger.debug("Successfully sent NIP-04 notification");
         } catch (error) {
@@ -985,7 +997,13 @@ export class NostrWalletService {
             unsignedEvent,
             this.privkey,
           );
-          await this.pool.publish(this.relays, signedEvent);
+          const report = await this.pool.publish(this.relays, signedEvent);
+          if (!report.ok) {
+            this.logger.warn(
+              "NIP-44 notification publish was not accepted by any relay",
+            );
+            return;
+          }
 
           this.logger.debug("Successfully sent NIP-44 notification");
         } catch (error) {

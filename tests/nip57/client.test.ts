@@ -238,4 +238,66 @@ describe("NIP-57 NostrZapClient (v1.0 canonical facade)", () => {
     expect(splits[0].amount).toBe(250);
     expect(splits[1].amount).toBe(750);
   });
+
+  test("propagates per-instance fetch to LNURL metadata discovery and invoice callback", async () => {
+    const sender = await generateKeypair();
+    const recipient = await generateKeypair();
+    const lnurlServer = await generateKeypair();
+    const transport = new ScriptedZapClient();
+    transport.pubkey = sender.publicKey;
+
+    const requestedUrls: string[] = [];
+    const customFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input.toString();
+      requestedUrls.push(url);
+      if (url.includes("/.well-known/lnurlp/")) {
+        return {
+          json: async () => ({
+            callback: "https://wallet.example/zap",
+            maxSendable: 100_000_000,
+            minSendable: 1_000,
+            metadata: '[["text/plain","zap"]]',
+            tag: "payRequest",
+            allowsNostr: true,
+            nostrPubkey: lnurlServer.publicKey,
+          }),
+        };
+      }
+      return {
+        json: async () => ({
+          pr: "lnbc210n1injectedinvoice",
+          payment_hash: "hash2",
+        }),
+      };
+    }) as unknown as typeof globalThis.fetch;
+
+    const zapClient = new NostrZapClient({
+      client: transport,
+      defaultRelays: ["wss://relay.example.com"],
+      fetch: customFetch,
+    });
+
+    const supported = await zapClient.canReceiveZaps(
+      recipient.publicKey,
+      "https://wallet.example/.well-known/lnurlp/alice",
+    );
+    expect(supported).toBe(true);
+
+    const invoiceResult = await zapClient.getZapInvoice(
+      {
+        recipientPubkey: recipient.publicKey,
+        lnurl: "https://wallet.example/.well-known/lnurlp/alice",
+        amount: 21_000,
+      },
+      sender.privateKey,
+    );
+    expect(invoiceResult.error).toBeUndefined();
+    expect(invoiceResult.invoice).toBe("lnbc210n1injectedinvoice");
+    expect(requestedUrls.some((u) => u.includes("/.well-known/lnurlp/alice"))).toBe(
+      true,
+    );
+    expect(requestedUrls.some((u) => u.startsWith("https://wallet.example/zap?"))).toBe(
+      true,
+    );
+  });
 });

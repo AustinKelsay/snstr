@@ -71,6 +71,7 @@ export function getLightningAddressUrl(
 export async function fetchLnurlPayMetadata(
   lnurlOrUrl: string,
   logger?: DiagnosticLogger,
+  fetchImpl: typeof globalThis.fetch = globalThis.fetch,
 ): Promise<LnurlPayResponse | null> {
   try {
     // Convert LNURL to URL if needed
@@ -90,7 +91,7 @@ export async function fetchLnurlPayMetadata(
     }
 
     // Fetch the LNURL metadata
-    const response = await fetch(url);
+    const response = await fetchImpl(url);
     const data = await response.json();
 
     // Basic validation

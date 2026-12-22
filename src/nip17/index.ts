@@ -12,9 +12,9 @@ import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44/index
 import {
   generateKeypair,
   getPublicKey,
-  verifySignature,
+  verifySignatureSync,
 } from "../utils/crypto.js";
-import { randomBytes } from "@noble/hashes/utils.js";
+import { getSecureRandom } from "../utils/security-validator.js";
 import { createSignedEvent } from "../nip01/event.js";
 
 /**
@@ -23,10 +23,7 @@ import { createSignedEvent } from "../nip01/event.js";
  */
 function randomTimestampInPast(): number {
   const twoDays = 2 * 24 * 60 * 60 * 1000;
-  const bytes = randomBytes(4);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const secureRandomValue = view.getUint32(0, false) / 0x100000000;
-  const offset = Math.floor(secureRandomValue * twoDays);
+  const offset = Math.floor(getSecureRandom() * twoDays);
   return Math.floor((Date.now() - offset) / 1000);
 }
 
@@ -119,7 +116,7 @@ export function decryptDirectMessage(
   if (seal.kind !== SEAL_KIND) {
     throw new Error("Invalid seal kind");
   }
-  const validSeal = verifySignature(seal.id, seal.sig, seal.pubkey);
+  const validSeal = verifySignatureSync(seal.id, seal.sig, seal.pubkey);
   if (!validSeal) {
     throw new Error("Invalid seal signature");
   }

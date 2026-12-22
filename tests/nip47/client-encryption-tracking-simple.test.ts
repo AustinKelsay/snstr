@@ -17,7 +17,11 @@ import {
   NIP47ConnectionOptions,
 } from "../../src/nip47/types.js";
 import type { DiagnosticLogger } from "../../src/utils/logger.js";
-import { dispatchNip47ClientResponse, NostrRelay } from "../../src/testing/index.js";
+import {
+  dispatchNip47ClientResponse,
+  NostrRelay,
+  replaceNip47CapabilityDiscoveryWait,
+} from "../../src/testing/index.js";
 
 describe("NIP-47: Client encryption negotiation", () => {
   let relay: NostrRelay;
@@ -194,5 +198,35 @@ describe("NIP-47: Client encryption negotiation", () => {
     expect(errors).toEqual([
       expect.stringContaining("Error handling nip04 response event"),
     ]);
+  });
+
+  test("throws PUBLISH_FAILED immediately when RelayPool.publish reports ok: false", async () => {
+    const serviceKeys = await generateKeypair();
+    const clientKeys = await generateKeypair();
+    const client = new NostrWalletConnectClient({
+      pubkey: serviceKeys.publicKey,
+      secret: clientKeys.privateKey,
+      relays: [relay.url],
+    });
+
+    replaceNip47CapabilityDiscoveryWait(client, async () => {});
+    const pool = client.getRelayPool();
+    const publishSpy = vi.spyOn(pool, "publish").mockResolvedValue({
+      event: {} as never,
+      ok: false,
+      accepted: [],
+      rejected: new Map([[relay.url, "blocked: test rejection"]]),
+      failed: new Map(),
+      results: new Map(),
+    });
+
+    const start = Date.now();
+    await expect(client.init()).rejects.toThrow(
+      "Failed to publish request: blocked: test rejection",
+    );
+    expect(Date.now() - start).toBeLessThan(2000);
+    expect(publishSpy).toHaveBeenCalled();
+
+    await client.disconnect();
   });
 });
