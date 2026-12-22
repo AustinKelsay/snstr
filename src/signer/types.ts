@@ -17,6 +17,13 @@ export interface SignerCapabilities {
   supportsNip44: boolean;
 }
 
+export interface Nip07Provider {
+  getPublicKey(): Promise<string>;
+  signEvent(event: EventTemplate): Promise<NostrEvent>;
+  nip04?: SignerEncryption;
+  nip44?: SignerEncryption;
+}
+
 export interface RemoteSigner {
   getUserPublicKey?(): Promise<string>;
   getPublicKey?(): Promise<string>;

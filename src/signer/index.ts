@@ -16,6 +16,7 @@ export type {
   Signer,
   SignerCapabilities,
   SignerEncryption,
+  Nip07Provider,
   RemoteSigner,
 } from "./types.js";
 export {

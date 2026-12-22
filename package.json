@@ -50,6 +50,10 @@
       "types": "./dist/nip01/relayPool.d.ts",
       "import": "./dist/nip01/relayPool.js"
     },
+    "./client": {
+      "types": "./dist/nip01/client.d.ts",
+      "import": "./dist/nip01/client.js"
+    },
     "./nip02": {
       "types": "./dist/nip02/index.d.ts",
       "import": "./dist/nip02/index.js"

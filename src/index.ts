@@ -2,14 +2,40 @@
 // The browser/React Native entry intentionally relies on the platform global.
 
 
-// Export client classes
-export { Nostr } from "./nip01/nostr.js";
+// Export canonical client & networking classes
+export { NostrClient, createClient } from "./nip01/client.js";
+export type {
+  NostrClientOptions,
+  ClientPublishOptions,
+  ClientSubscribeOptions,
+  ClientStreamOptions,
+  ClientFetchOptions,
+  ClientRateLimits,
+  ClientConnectCallback,
+  ClientErrorCallback,
+  ClientNoticeCallback,
+  ClientOkCallback,
+  ClientClosedCallback,
+  ClientAuthCallback,
+  ClientEventCallbackMap,
+} from "./nip01/client.js";
 export { Relay } from "./nip01/relay.js";
 export {
   useWebSocketImplementation,
   resetWebSocketImplementation,
 } from "./utils/websocket.js";
-export { RelayPool } from "./nip01/relayPool.js";
+export { RelayPool, RemoveRelayResult } from "./nip01/relayPool.js";
+export type {
+  RelayPoolOptions,
+  PoolPublishOptions,
+  PublishReport,
+  PoolSubscribeOptions,
+  SubscriptionHandle,
+  PoolStreamOptions,
+  FetchOptions,
+} from "./nip01/relayPool.js";
+// Temporary transitional export until Milestone 4 completes protocol migrations
+export { Nostr } from "./nip01/nostr.js";
 
 // Export types from nip01/nostr.ts (Callback types and configuration)
 export type {

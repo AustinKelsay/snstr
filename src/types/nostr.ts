@@ -178,6 +178,8 @@ export interface PublishOptions {
   timeout?: number;
   /** Whether to wait for OK response from the relay before resolving */
   waitForAck?: boolean;
+  /** Optional AbortSignal to cancel waiting for publish acknowledgement */
+  signal?: AbortSignal;
 }
 
 /**
@@ -694,15 +696,15 @@ export interface RelayError {
 export interface RelayInterface {
   readonly url: string;
   readonly status: RelayStatus;
-  connect(): Promise<void>;
-  disconnect(): Promise<void>;
-  send(message: string): void;
+  connect(options?: { signal?: AbortSignal }): Promise<boolean>;
+  disconnect(): void;
   on<E extends RelayEvent>(event: E, callback: RelayEventCallbacks[E]): void;
   off<E extends RelayEvent>(event: E, callback: RelayEventCallbacks[E]): void;
   subscribe(
     filters: NostrFilter[],
     onEvent: (event: NostrEvent) => void,
     onEose?: () => void,
+    options?: SubscriptionOptions,
   ): string;
   unsubscribe(subscriptionId: string): void;
   publish(

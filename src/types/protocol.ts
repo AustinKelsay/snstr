@@ -82,6 +82,8 @@ export class NostrMessageParseError extends Error {
 export interface RelayConnectionOptions {
   /** Optional canonical diagnostic logger. */
   logger?: import("../utils/logger.js").DiagnosticLogger;
+  /** Optional instance-level WebSocket constructor (defaults to globalThis.WebSocket) */
+  webSocket?: typeof WebSocket;
   /** Connection timeout in milliseconds */
   connectionTimeout?: number;
   /** Delay between buffering events and processing them (ms) */
