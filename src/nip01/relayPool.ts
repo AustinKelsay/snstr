@@ -632,7 +632,7 @@ export class RelayPool {
     filters: Filter[],
     options: PoolStreamOptions = {},
   ): AsyncIterable<NostrEvent> {
-    const pool = this;
+    const subscribe = this.subscribe.bind(this);
     const maxBufferSize = options.maxBufferSize ?? 1000;
 
     return {
@@ -649,7 +649,7 @@ export class RelayPool {
           }
         };
 
-        const handle = await pool.subscribe(relays, filters, {
+        const handle = await subscribe(relays, filters, {
           dedupe: options.dedupe ?? true,
           eoseTimeoutMs: options.eoseTimeoutMs,
           signal: options.signal,

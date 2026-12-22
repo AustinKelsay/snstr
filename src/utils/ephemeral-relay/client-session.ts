@@ -1,3 +1,4 @@
+import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import { WebSocket } from "ws";
 import { validateEvent } from "../../nip01/event.js";
 import type { NostrEvent, NostrFilter } from "../../types/nostr.js";
@@ -102,48 +103,7 @@ class ClientSession implements RelaySession {
       this._resolveClosed = resolve;
     });
     // Generate cryptographically secure session ID
-    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-      const array = new Uint8Array(3);
-      crypto.getRandomValues(array);
-      this._sid = Array.from(array, (byte) =>
-        byte.toString(16).padStart(2, "0"),
-      ).join("");
-    } else if (
-      typeof process !== "undefined" &&
-      process.versions &&
-      process.versions.node
-    ) {
-      try {
-        // Try to use require for CommonJS environments
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const nodeCrypto = require("crypto");
-        this._sid = nodeCrypto.randomBytes(3).toString("hex");
-      } catch (requireError) {
-        // If require fails (ESM environment), generate a fallback ID
-        // that will remain immutable for the session lifetime
-        const tempArray = new Uint8Array(3);
-        // Use Math.random as permanent fallback
-        for (let i = 0; i < tempArray.length; i++) {
-          tempArray[i] = Math.floor(Math.random() * 256);
-        }
-        this._sid = Array.from(tempArray, (byte) =>
-          byte.toString(16).padStart(2, "0"),
-        ).join("");
-
-        // Log warning but keep the generated ID immutable
-        this._logger.warn(
-          "Using Math.random for session ID generation; provide crypto for stronger identifiers",
-        );
-      }
-    } else {
-      // As a last resort, use Math.random with a timestamp component
-      // to ensure uniqueness even without crypto
-      const timestamp = Date.now();
-      const random = Math.floor(Math.random() * 0xffffff);
-      this._sid = ((timestamp & 0xffffff) ^ random)
-        .toString(16)
-        .padStart(6, "0");
-    }
+    this._sid = bytesToHex(randomBytes(3));
     this._socket = socket;
     this._subs = new Set();
 

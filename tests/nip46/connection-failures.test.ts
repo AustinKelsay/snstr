@@ -3,7 +3,6 @@ import {
   NostrRemoteSignerBunker,
   generateKeypair,
 } from "../../src/index.js";
-import { LogLevel } from "../../src/nip46/index.js";
 import { NostrRelay } from "../../src/testing/index.js";
 
 describe("NIP-46 Connection Failures", () => {
@@ -293,19 +292,15 @@ describe("NIP-46 Connection Failures", () => {
       } finally {
         // Clean up isolated resources
         if (isolatedClient) {
-          await isolatedClient.disconnect().catch(() => {
-    });
-          isolatedClient = null;
+          await isolatedClient.disconnect().catch(() => {});
         }
 
         if (isolatedBunker) {
           await isolatedBunker.stop().catch(() => {});
-          isolatedBunker = null;
         }
 
         if (isolatedRelay) {
           await isolatedRelay.close().catch(() => {});
-          isolatedRelay = null;
         }
 
         // Allow time for cleanup

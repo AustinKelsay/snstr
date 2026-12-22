@@ -5,7 +5,6 @@ import {
   generateKeypair,
   verifySignature,
 } from "../../src/index.js";
-import { LogLevel } from "../../src/nip46/index.js";
 import { NIP46Method } from "../../src/nip46/types.js";
 import { NIP46Wire } from "../../src/nip46/internal/wire.js";
 import { NostrRelay } from "../../src/testing/index.js";

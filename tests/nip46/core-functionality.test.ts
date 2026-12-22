@@ -4,7 +4,6 @@ import {
   generateKeypair,
   verifySignature,
 } from "../../src/index.js";
-import { LogLevel } from "../../src/nip46/index.js";
 import { invokeNip46BunkerConnect, NostrRelay } from "../../src/testing/index.js";
 import { NIP46ConnectionError, NIP46Method } from "../../src/nip46/types.js";
 import { validateSecureInitialization } from "../../src/nip46/utils/security.js";

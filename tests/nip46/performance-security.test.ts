@@ -546,7 +546,7 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
     });
       try {
         await firstClient.connect(managedBunker.getConnectionString());
-        await expect(firstClient.ping()).resolves.toBe(true);
+        await expect(firstClient.ping()).resolves.toBe("pong");
       } finally {
         await firstClient.disconnect();
       }
@@ -561,7 +561,7 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
     });
       try {
         await restartedClient.connect(managedBunker.getConnectionString());
-        await expect(restartedClient.ping()).resolves.toBe(true);
+        await expect(restartedClient.ping()).resolves.toBe("pong");
       } finally {
         await restartedClient.disconnect();
       }

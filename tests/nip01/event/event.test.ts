@@ -7,7 +7,6 @@ import {
   UnsignedEvent,
   getEventHash,
   validateEvent,
-  NostrValidationError,
 } from "../../../src/nip01/event.js";
 import { NostrEvent } from "../../../src/types/nostr.js";
 import { verifySignature } from "../../../src/utils/crypto.js";

@@ -3,7 +3,6 @@ import {
   type DiagnosticLogger,
   NostrRemoteSignerBunker,
   NostrRemoteSignerClient,
-  LogLevel,
   generateKeypair,
 } from "../../src/index.js";
 import { NostrRelay } from "../../src/testing/index.js";

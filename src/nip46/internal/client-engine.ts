@@ -7,7 +7,6 @@ import { generateRequestId } from "../utils/request-response.js";
 import {
   NIP46ConnectionError,
   NIP46ConnectionInfo,
-  NIP46Error,
   NIP46KeyPair,
   NIP46Method,
   NIP46Request,

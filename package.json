@@ -1,6 +1,6 @@
 {
   "name": "snstr",
-  "version": "1.0.0-alpha.0",
+  "version": "1.0.0-rc.1",
   "type": "module",
   "sideEffects": false,
   "description": "Secure Nostr Software Toolkit for Renegades - A modern, modular TypeScript library for the Nostr protocol",

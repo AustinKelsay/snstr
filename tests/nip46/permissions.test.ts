@@ -4,7 +4,6 @@ import {
   generateKeypair,
   verifySignature,
 } from "../../src/index.js";
-import { LogLevel } from "../../src/nip46/index.js";
 import { NostrRelay } from "../../src/testing/index.js";
 
 describe("NIP-46 Permission Handling", () => {
