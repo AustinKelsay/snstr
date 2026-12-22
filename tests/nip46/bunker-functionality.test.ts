@@ -5,13 +5,13 @@ import {
   NostrRemoteSignerBunker,
   generateKeypair,
   verifySignature,
-} from "../../src";
-import { LogLevel } from "../../src/nip46";
-import { NIP46Method } from "../../src/nip46/types";
-import { NIP46Wire } from "../../src/nip46/internal/wire";
-import { NostrRelay } from "../../src/testing";
-import { NostrEvent } from "../../src/types/nostr";
-import { testUtils } from "../types";
+} from "../../src/index.js";
+import { LogLevel } from "../../src/nip46/index.js";
+import { NIP46Method } from "../../src/nip46/types.js";
+import { NIP46Wire } from "../../src/nip46/internal/wire.js";
+import { NostrRelay } from "../../src/testing/index.js";
+import { NostrEvent } from "../../src/types/nostr.js";
+import { testUtils } from "../types/index.js";
 
 describe("NIP-46 Bunker Functionality", () => {
   let relay: NostrRelay;
@@ -440,8 +440,8 @@ describe("NIP-46 Bunker Functionality", () => {
     });
 
     test("stop clears the bunker-owned cleanup interval", async () => {
-      const setIntervalSpy = jest.spyOn(globalThis, "setInterval");
-      const clearIntervalSpy = jest.spyOn(globalThis, "clearInterval");
+      const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+      const clearIntervalSpy = vi.spyOn(globalThis, "clearInterval");
       const bunker = new NostrRemoteSignerBunker({
         userPubkey: userKeypair.publicKey,
         signerPubkey: signerKeypair.publicKey,

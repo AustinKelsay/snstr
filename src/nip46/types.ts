@@ -2,8 +2,8 @@
  * NIP-46 request message format
  */
 
-import type { RateLimitConfig } from "./utils/rate-limiter";
-import type { DiagnosticLogger } from "../utils/logger";
+import type { RateLimitConfig } from "./utils/rate-limiter.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 
 export interface NIP46Request {
   id: string;

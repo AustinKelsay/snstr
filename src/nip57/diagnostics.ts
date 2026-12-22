@@ -1,4 +1,4 @@
-import type { DiagnosticLogArgument, DiagnosticLogger } from "../utils/logger";
+import type { DiagnosticLogArgument, DiagnosticLogger } from "../utils/logger.js";
 
 type NIP57DiagnosticLevel = "error" | "warn";
 

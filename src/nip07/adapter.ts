@@ -1,8 +1,8 @@
-import { NostrEvent } from "../types/nostr";
-import { Nostr, type NostrOptions } from "../nip01/nostr";
-import * as nip07 from "./index";
-import { getUnixTime } from "../utils/time";
-import { diagnosticFailureType } from "../utils/diagnostics";
+import { NostrEvent } from "../types/nostr.js";
+import { Nostr, type NostrOptions } from "../nip01/nostr.js";
+import * as nip07 from "./index.js";
+import { getUnixTime } from "../utils/time.js";
+import { diagnosticFailureType } from "../utils/diagnostics.js";
 
 /**
  * NIP-07 enabled Nostr client that uses browser extension for signing

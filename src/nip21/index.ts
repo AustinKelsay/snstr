@@ -7,7 +7,7 @@
  * @see https://github.com/nostr-protocol/nips/blob/master/21.md
  */
 
-import { decode, Prefix, Bech32String, DecodedEntity } from "../nip19";
+import { decode, Prefix, Bech32String, DecodedEntity } from "../nip19/index.js";
 
 /** Prefix for nostr URIs */
 export const NOSTR_URI_PREFIX = "nostr:";

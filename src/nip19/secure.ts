@@ -5,7 +5,7 @@
  * to prevent attacks like XSS through invalid relay URLs.
  */
 
-import { ProfileData, EventData, AddressData, RelayUrl } from "./types";
+import { ProfileData, EventData, AddressData, RelayUrl } from "./types.js";
 
 /**
  * Validates if a hostname is valid according to RFC standards

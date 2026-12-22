@@ -1,4 +1,4 @@
-import { Nostr } from "../../../src/nip01/nostr";
+import { Nostr } from "../../../src/nip01/nostr.js";
 
 describe("Nostr URL Normalization", () => {
   let nostr: Nostr;

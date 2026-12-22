@@ -1,7 +1,7 @@
-import { NostrEvent } from "../types/nostr";
-import { LogLevel } from "../utils/logger";
-import { NIP46ClientEngine } from "./internal/client-engine";
-import { NIP46DiagnosticLogger } from "./utils/diagnostics";
+import { NostrEvent } from "../types/nostr.js";
+import { LogLevel } from "../utils/logger.js";
+import { NIP46ClientEngine } from "./internal/client-engine.js";
+import { NIP46DiagnosticLogger } from "./utils/diagnostics.js";
 import {
   NIP46ConnectionError,
   NIP46DecryptionError,
@@ -12,7 +12,7 @@ import {
   NIP46TimeoutError,
   NIP46UnsignedEventData,
   SimpleNIP46ClientOptions,
-} from "./types";
+} from "./types.js";
 
 /**
  * Lightweight demo/compat wrapper over the canonical NIP-46 client engine.

@@ -1,18 +1,19 @@
+import { type Mocked } from "vitest";
 import {
   enforceMemoryLimits,
   safeArrayAccess,
   secureRandomHex,
   validateArrayAccess,
-} from "../../src/utils/security-validator";
-import type { DiagnosticLogger } from "../../src/utils/logger";
+} from "../../src/utils/security-validator.js";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
 
-function createLogger(): jest.Mocked<DiagnosticLogger> {
+function createLogger(): Mocked<DiagnosticLogger> {
   return {
-    error: jest.fn(),
-    warn: jest.fn(),
-    info: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   };
 }
 
@@ -48,7 +49,7 @@ describe("security-validator pure utilities with no public behavior route", () =
   });
 
   describe("direct bounded-map eviction coverage (the Relay maps are private and cannot be populated deterministically)", () => {
-    let logger: jest.Mocked<DiagnosticLogger>;
+    let logger: Mocked<DiagnosticLogger>;
 
     beforeEach(() => {
       logger = createLogger();

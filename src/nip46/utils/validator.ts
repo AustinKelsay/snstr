@@ -1,7 +1,7 @@
-import { NIP46Request, NIP46Method } from "../types";
-import { Logger, LogLevel } from "../../utils/logger";
-import { isHexOfLength, utf8ByteLength } from "../../utils/wire-validation";
-import { isValidPrivateKey } from "../../utils/key-validation";
+import { NIP46Request, NIP46Method } from "../types.js";
+import { Logger, LogLevel } from "../../utils/logger.js";
+import { isHexOfLength, utf8ByteLength } from "../../utils/wire-validation.js";
+import { isValidPrivateKey } from "../../utils/key-validation.js";
 
 /**
  * Enhanced validation utilities for NIP-46 security

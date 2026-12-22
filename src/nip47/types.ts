@@ -1,4 +1,4 @@
-import type { DiagnosticLogArgument, DiagnosticLogger } from "../utils/logger";
+import type { DiagnosticLogArgument, DiagnosticLogger } from "../utils/logger.js";
 
 // Event kinds defined in NIP-47
 export enum NIP47EventKind {

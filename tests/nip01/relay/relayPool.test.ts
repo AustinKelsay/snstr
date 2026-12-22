@@ -1,17 +1,18 @@
-import { RelayPool, NostrEvent } from "../../../src";
-import { testUtils } from "../../types";
-import { NostrRelay } from "../../../src/testing";
-import { generateKeypair } from "../../../src/utils/crypto";
-import { createTextNote, createSignedEvent } from "../../../src/nip01/event";
-import type { DiagnosticLogger } from "../../../src/utils/logger";
+import { type Mocked } from "vitest";
+import { RelayPool, NostrEvent } from "../../../src/index.js";
+import { testUtils } from "../../types/index.js";
+import { NostrRelay } from "../../../src/testing/index.js";
+import { generateKeypair } from "../../../src/utils/crypto.js";
+import { createTextNote, createSignedEvent } from "../../../src/nip01/event.js";
+import type { DiagnosticLogger } from "../../../src/utils/logger.js";
 
-function createLogger(): jest.Mocked<DiagnosticLogger> {
+function createLogger(): Mocked<DiagnosticLogger> {
   return {
-    error: jest.fn(),
-    warn: jest.fn(),
-    info: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   };
 }
 

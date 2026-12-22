@@ -1,11 +1,11 @@
-import type { EventTemplate } from "../types/nostr";
-import { sha256Hex } from "../utils/crypto";
-import type { Signer } from "../signer";
-import { normalizeRelayUrl } from "../utils/relayUrl";
+import type { EventTemplate } from "../types/nostr.js";
+import { sha256Hex } from "../utils/crypto.js";
+import type { Signer } from "../signer/index.js";
+import { normalizeRelayUrl } from "../utils/relayUrl.js";
 import {
   sanitizeString,
   validateNumber,
-} from "../utils/security-validator";
+} from "../utils/security-validator.js";
 
 export const RELAY_MANAGEMENT_CONTENT_TYPE = "application/nostr+json+rpc";
 export const HTTP_AUTH_KIND = 27235;

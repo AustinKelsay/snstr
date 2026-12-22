@@ -7,35 +7,35 @@
  * @see https://github.com/nostr-protocol/nips/blob/master/66.md
  */
 
-import { NostrEvent } from "../types/nostr";
-import { UnsignedEvent } from "../nip01/event";
-import { createEvent } from "../nip01/event";
-import { isValidRelayUrl } from "../nip19";
+import { NostrEvent } from "../types/nostr.js";
+import { UnsignedEvent } from "../nip01/event.js";
+import { createEvent } from "../nip01/event.js";
+import { isValidRelayUrl } from "../nip19/index.js";
 import {
   normalizeRelayUrl as normalizeRelayUrlUtil,
   RelayUrlValidationError,
-} from "../utils/relayUrl";
+} from "../utils/relayUrl.js";
 import {
   safeArrayAccess,
   SecurityValidationError,
-} from "../utils/security-validator";
+} from "../utils/security-validator.js";
 
 import {
   RelayDiscoveryEventOptions,
   ParsedRelayDiscoveryEvent,
   RelayMonitorAnnouncementOptions,
   ParsedRelayMonitorAnnouncement,
-} from "./types";
-import type { DiagnosticLogger } from "../utils/logger";
+} from "./types.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   reportDiagnostic,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.js";
 
 const defaultLogger = createDefaultDiagnosticLogger({ prefix: "NIP-66" });
 
-export * from "./types";
+export * from "./types.js";
 
 /** Constant for relay discovery event kind */
 export const RELAY_DISCOVERY_KIND = 30166;

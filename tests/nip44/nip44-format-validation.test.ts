@@ -5,7 +5,7 @@ import {
   decodePayload,
   NONCE_SIZE_V2,
   MAC_SIZE_V2,
-} from "../../src/nip44";
+} from "../../src/nip44/index.js";
 
 describe("NIP-44 Format Validation", () => {
   describe("isValidPublicKeyFormat", () => {

@@ -8,8 +8,8 @@
  * event-ordering-integration.test.ts.
  */
 
-import { NostrEvent } from "../../../src/types/nostr";
-import { RelayEventStore } from "../../../src/nip01/relayEventStore";
+import { NostrEvent } from "../../../src/types/nostr.js";
+import { RelayEventStore } from "../../../src/nip01/relayEventStore.js";
 
 describe("Event ordering", () => {
   const sortEvents = RelayEventStore.sortEvents;

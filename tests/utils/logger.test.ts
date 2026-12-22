@@ -1,15 +1,15 @@
 import {
   Logger as CoreLogger,
   LogLevel as CoreLogLevel,
-} from "../../src/utils/logger";
+} from "../../src/utils/logger.js";
 import {
   Logger as CompatibilityLogger,
   LogLevel as CompatibilityLogLevel,
-} from "../../src/nip46/utils/logger";
+} from "../../src/nip46/utils/logger.js";
 
 describe("logger compatibility seam", () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   test("keeps core and NIP-46 exports identical at runtime", () => {
@@ -18,8 +18,8 @@ describe("logger compatibility seam", () => {
   });
 
   test("preserves logger level filtering and message formatting", () => {
-    const log = jest.spyOn(console, "log").mockImplementation(() => undefined);
-    const warn = jest
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const warn = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
 

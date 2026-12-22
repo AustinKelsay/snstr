@@ -2,17 +2,15 @@
  * Tests for Relay Reconnection functionality
  */
 
-import { Relay } from "../../../src";
-import { scheduleRelayReconnect } from "../../../src/testing";
-import { RelayConnectionOptions } from "../../../src/types/protocol";
+import { Relay } from "../../../src/index.js";
+import { scheduleRelayReconnect } from "../../../src/testing/index.js";
+import { RelayConnectionOptions } from "../../../src/types/protocol.js";
 
 // Mock WebSocket
-jest.mock("websocket-polyfill", () => ({}));
-
 // Suppress console output during tests
-jest.spyOn(console, "log").mockImplementation(() => {});
-jest.spyOn(console, "warn").mockImplementation(() => {});
-jest.spyOn(console, "error").mockImplementation(() => {});
+vi.spyOn(console, "log").mockImplementation(() => {});
+vi.spyOn(console, "warn").mockImplementation(() => {});
+vi.spyOn(console, "error").mockImplementation(() => {});
 
 describe("Relay: Reconnection Configuration", () => {
   // Store created relays to clean up after tests
@@ -24,12 +22,12 @@ describe("Relay: Reconnection Configuration", () => {
     relays.length = 0;
 
     // Clear all mocks
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   afterAll(() => {
     // Restore console functionality
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   // Helper to create a relay and track it for cleanup
@@ -49,7 +47,7 @@ describe("Relay: Reconnection Configuration", () => {
   } {
     const callbacks: Array<() => void> = [];
     const delays: number[] = [];
-    const timeoutSpy = jest
+    const timeoutSpy = vi
       .spyOn(globalThis, "setTimeout")
       .mockImplementation((callback: TimerHandler, delay?: number) => {
         const timer = { unref: () => timer } as unknown as NodeJS.Timeout;
@@ -72,7 +70,7 @@ describe("Relay: Reconnection Configuration", () => {
     };
     const timers = captureReconnectTimers();
     const relay = createRelay("wss://test.relay", options);
-    const connectSpy = jest.spyOn(relay, "connect").mockResolvedValue(true);
+    const connectSpy = vi.spyOn(relay, "connect").mockResolvedValue(true);
 
     try {
       scheduleRelayReconnect(relay);
@@ -94,7 +92,7 @@ describe("Relay: Reconnection Configuration", () => {
   test("applies reconnect limit and delay changes to scheduling behavior", () => {
     const relay = createRelay("wss://test.relay");
     const timers = captureReconnectTimers();
-    const connectSpy = jest.spyOn(relay, "connect").mockResolvedValue(true);
+    const connectSpy = vi.spyOn(relay, "connect").mockResolvedValue(true);
 
     try {
       relay.setMaxReconnectAttempts(2);
@@ -136,14 +134,14 @@ describe("Relay: Reconnection Configuration", () => {
   test("disabling auto-reconnect cancels an already queued attempt", () => {
     const relay = createRelay("wss://test.relay");
     const queuedReconnects: Array<() => void> = [];
-    const timeoutSpy = jest
+    const timeoutSpy = vi
       .spyOn(globalThis, "setTimeout")
       .mockImplementation((callback: TimerHandler) => {
         const timer = { unref: () => timer } as unknown as NodeJS.Timeout;
         queuedReconnects.push(callback as () => void);
         return timer;
       });
-    const connectSpy = jest.spyOn(relay, "connect").mockResolvedValue(true);
+    const connectSpy = vi.spyOn(relay, "connect").mockResolvedValue(true);
 
     try {
       scheduleRelayReconnect(relay);
@@ -160,7 +158,7 @@ describe("Relay: Reconnection Configuration", () => {
   test("ignores stale queued callbacks without losing the replacement attempt", () => {
     const relay = createRelay("wss://test.relay");
     const queuedReconnects: Array<() => void> = [];
-    const timeoutSpy = jest
+    const timeoutSpy = vi
       .spyOn(globalThis, "setTimeout")
       .mockImplementation((callback: TimerHandler) => {
         const timer = {
@@ -169,7 +167,7 @@ describe("Relay: Reconnection Configuration", () => {
         queuedReconnects.push(callback as () => void);
         return timer;
       });
-    const connectSpy = jest.spyOn(relay, "connect").mockResolvedValue(true);
+    const connectSpy = vi.spyOn(relay, "connect").mockResolvedValue(true);
 
     try {
       scheduleRelayReconnect(relay);

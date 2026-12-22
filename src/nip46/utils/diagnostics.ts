@@ -4,7 +4,7 @@ import {
   LogLevel,
   Logger,
   LoggerOptions,
-} from "../../utils/logger";
+} from "../../utils/logger.js";
 
 const REDACTED = "[REDACTED]";
 const SENSITIVE_FIELD_NAMES = new Set([

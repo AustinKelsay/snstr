@@ -1,6 +1,6 @@
-import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44";
-import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04";
-import { createSignedEvent, UnsignedEvent } from "../nip01/event";
+import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44/index.js";
+import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04/index.js";
+import { createSignedEvent, UnsignedEvent } from "../nip01/event.js";
 import {
   NIP46Request,
   NIP46Response,
@@ -10,19 +10,19 @@ import {
   NIP46Error,
   NIP46ConnectionError,
   NIP46Method,
-} from "./types";
-import { LogLevel } from "../utils/logger";
-import { NIP46DiagnosticLogger } from "./utils/diagnostics";
+} from "./types.js";
+import { LogLevel } from "../utils/logger.js";
+import { NIP46DiagnosticLogger } from "./utils/diagnostics.js";
 import {
   createSuccessResponse,
   createErrorResponse,
-} from "./utils/request-response";
-import { buildConnectionString } from "./utils/connection";
+} from "./utils/request-response.js";
+import { buildConnectionString } from "./utils/connection.js";
 import {
   validateBeforeDecryption,
   validatePrivateKeySecure,
-} from "./utils/security";
-import { NIP46BunkerEngine } from "./internal/bunker-engine";
+} from "./utils/security.js";
+import { NIP46BunkerEngine } from "./internal/bunker-engine.js";
 
 // Session data for connected clients
 interface ClientSession {

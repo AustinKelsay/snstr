@@ -1,12 +1,14 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "noEmit": false,
+    "types": ["node"],
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true
+  },
   "include": ["./src/**/*.ts"],
-  "exclude": [
-    "node_modules",
-    "./dist",
-    "./coverage",
-    "./tests",
-    "./examples",
-    "./jest.setup.ts"
-  ]
+  "exclude": ["node_modules", "./dist", "./coverage", "./tests", "./examples"]
 }

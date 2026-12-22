@@ -1,9 +1,9 @@
-import { Nostr } from "../../src/nip01/nostr";
-import { createSignedEvent } from "../../src/nip01/event";
-import { generateKeypair } from "../../src/utils/crypto";
-import { NostrRelay } from "../../src/testing";
-import { createSearchFilter } from "../../src/nip50";
-import { Filter, NostrEvent } from "../../src/types/nostr";
+import { Nostr } from "../../src/nip01/nostr.js";
+import { createSignedEvent } from "../../src/nip01/event.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
+import { NostrRelay } from "../../src/testing/index.js";
+import { createSearchFilter } from "../../src/nip50/index.js";
+import { Filter, NostrEvent } from "../../src/types/nostr.js";
 
 describe("NIP-50 Search Filter", () => {
   let relay: NostrRelay;

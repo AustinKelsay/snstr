@@ -3,7 +3,7 @@ import {
   createReportEvent,
   getReportTargets,
   parseReportEvent,
-} from "../../src/nip56";
+} from "../../src/nip56/index.js";
 
 describe("NIP-56 reporting helpers", () => {
   test("createReportEvent round-trips report targets without leaking event context p-tags", () => {

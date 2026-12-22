@@ -19,14 +19,14 @@ export function buildConnectionString(
   return `bunker://${options.pubkey}${queryString ? `?${queryString}` : ""}`;
 }
 
-import { NIP46ConnectionError, NIP46SecurityError } from "../types";
-import type { NIP46ConnectionInfo, NIP46Metadata } from "../types";
+import { NIP46ConnectionError, NIP46SecurityError } from "../types.js";
+import type { NIP46ConnectionInfo, NIP46Metadata } from "../types.js";
 import {
   isValidNip46Pubkey,
   isValidNip46RelayUrl,
   validatePermission,
   sanitizeString,
-} from "./validator";
+} from "./validator.js";
 
 /**
  * Enhanced security patterns to detect potential injection attacks

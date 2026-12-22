@@ -1,17 +1,17 @@
-import { NostrEvent, NostrKind, ContactsEvent } from "../../src/types/nostr";
-import { NostrRelay } from "../../src/testing";
+import { NostrEvent, NostrKind, ContactsEvent } from "../../src/types/nostr.js";
+import { NostrRelay } from "../../src/testing/index.js";
 import {
   createSignedEvent,
   UnsignedEvent,
   validateEvent,
-} from "../../src/nip01/event";
-import { generateKeypair, verifySignature } from "../../src/utils/crypto";
-import { Nostr } from "../../src/nip01/nostr";
+} from "../../src/nip01/event.js";
+import { generateKeypair, verifySignature } from "../../src/utils/crypto.js";
+import { Nostr } from "../../src/nip01/nostr.js";
 import {
   createContactListEvent,
   parseContactsFromEvent,
   Contact,
-} from "../../src/nip02";
+} from "../../src/nip02/index.js";
 
 describe("NIP-02: Contact Lists", () => {
   let relay: NostrRelay;
@@ -824,7 +824,7 @@ describe("NIP-02: Contact Lists", () => {
         expect(receivedEvent.created_at).toBe(time2);
         expect(receivedEvent.tags.filter((t) => t[0] === "p").length).toBe(1);
       } else {
-        fail(
+        expect.fail(
           "latestEventReceivedFromCallback was null after a non-null assertion.",
         );
       }

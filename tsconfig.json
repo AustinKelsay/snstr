@@ -1,31 +1,18 @@
 {
   "compilerOptions": {
-    "target": "es2020",
-    "module": "commonjs",
-    "declaration": true,
-    "outDir": "./dist",
-    "rootDir": ".",
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
+    "isolatedModules": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
-    "moduleResolution": "node",
     "resolveJsonModule": true,
-    "lib": ["es2020", "dom"]
+    "types": ["vitest/globals", "node"],
+    "noEmit": true
   },
-  "include": [
-    "./src/**/*.ts",
-    "./tests/**/*.ts",
-    "./examples/**/*.ts",
-    "./jest.setup.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "./dist",
-    "../dist",
-    "./coverage",
-    "../coverage",
-    "./examples/dist",
-    "../examples/dist"
-  ]
+  "include": ["./src/**/*.ts", "./tests/**/*.ts", "./vitest.config.ts"],
+  "exclude": ["node_modules", "./dist", "./coverage", "./examples"]
 }

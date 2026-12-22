@@ -1,19 +1,19 @@
-import { Relay } from "./relay";
+import { Relay } from "./relay.js";
 import {
   NostrEvent,
   Filter,
   PublishOptions,
   PublishResponse,
-} from "../types/nostr";
-import { RelayConnectionOptions } from "../types/protocol";
-import { normalizeRelayUrl as normalizeRelayUrlUtil } from "../utils/relayUrl";
-import type { DiagnosticLogger } from "../utils/logger";
+} from "../types/nostr.js";
+import { RelayConnectionOptions } from "../types/protocol.js";
+import { normalizeRelayUrl as normalizeRelayUrlUtil } from "../utils/relayUrl.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   protectDiagnosticLogger,
   safeRelayDiagnostic,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.js";
 
 /**
  * Result enum for removeRelay operations to provide clear error diagnostics

@@ -1,5 +1,5 @@
-import { NostrEvent } from "../types/nostr";
-import { SECURITY_LIMITS } from "../utils/security-limits";
+import { NostrEvent } from "../types/nostr.js";
+import { SECURITY_LIMITS } from "../utils/security-limits.js";
 
 export interface RelayEventStoreOptions {
   maxEventBuffers?: number;

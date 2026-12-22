@@ -1,15 +1,15 @@
 // Install the Node WebSocket implementation before loading Relay/Nostr modules.
 // The browser/React Native entry intentionally relies on the platform global.
-import "websocket-polyfill";
+
 
 // Export client classes
-export { Nostr } from "./nip01/nostr";
-export { Relay } from "./nip01/relay";
+export { Nostr } from "./nip01/nostr.js";
+export { Relay } from "./nip01/relay.js";
 export {
   useWebSocketImplementation,
   resetWebSocketImplementation,
-} from "./utils/websocket";
-export { RelayPool } from "./nip01/relayPool";
+} from "./utils/websocket.js";
+export { RelayPool } from "./nip01/relayPool.js";
 
 // Export types from nip01/nostr.ts (Callback types and configuration)
 export type {
@@ -23,7 +23,7 @@ export type {
   RateLimitConfig,
   NostrRateLimits,
   NostrOptions,
-} from "./nip01/nostr";
+} from "./nip01/nostr.js";
 
 // Export types
 // Explicit allowlist instead of a star export so the public type surface stays intentional (ADR 0003).
@@ -34,7 +34,7 @@ export {
   WebSocketReadyState,
   RelayErrorType,
   NIP20Prefix,
-} from "./types/nostr";
+} from "./types/nostr.js";
 export type {
   NostrEvent,
   EventTemplate,
@@ -78,7 +78,7 @@ export type {
   TagValues,
   EventTags,
   ParsedOkReason,
-} from "./types/nostr";
+} from "./types/nostr.js";
 export type {
   NostrClientToServerEventMessage,
   NostrServerToClientEventMessage,
@@ -96,7 +96,7 @@ export type {
   NostrRelayMessage,
   NostrMessage,
   RelayConnectionOptions,
-} from "./types/protocol";
+} from "./types/protocol.js";
 
 // Export utilities
 export {
@@ -105,23 +105,23 @@ export {
   signEvent,
   verifySignature,
   verifySignatureSync,
-} from "./utils/crypto";
+} from "./utils/crypto.js";
 
-export { getUnixTime } from "./utils/time";
+export { getUnixTime } from "./utils/time.js";
 
 // Export the shared diagnostic implementation under an unambiguous public name.
-export { Logger as ConsoleLogger, LogLevel } from "./utils/logger";
+export { Logger as ConsoleLogger, LogLevel } from "./utils/logger.js";
 export type {
   DiagnosticLogArgument,
   DiagnosticLogger,
   LoggerOptions,
-} from "./utils/logger";
+} from "./utils/logger.js";
 
 export {
   createEvent,
   createAddressableEvent,
   getEventHash,
-} from "./nip01/event";
+} from "./nip01/event.js";
 
 // Export NIP-42 utilities
 export {
@@ -131,15 +131,15 @@ export {
   isAuthEvent,
   validateAuthEvent,
   parseAuthRequiredReason,
-} from "./nip42";
-export type { NIP42ValidationOptions } from "./nip42";
+} from "./nip42/index.js";
+export type { NIP42ValidationOptions } from "./nip42/index.js";
 
 // Export NIP-02 utilities
 export {
   createContactListEvent,
   parseContactsFromEvent,
   parseContactsFromEventWithWarnings,
-} from "./nip02";
+} from "./nip02/index.js";
 export type {
   Contact,
   ContactListEvent,
@@ -147,15 +147,15 @@ export type {
   ParseWarning,
   Logger,
   WarningLogger,
-} from "./nip02";
+} from "./nip02/index.js";
 
 // Export NIP-04 utilities
 export {
   encrypt as encryptNIP04,
   decrypt as decryptNIP04,
   getSharedSecret as getNIP04SharedSecret,
-  initializeCrypto as initializeNIP04Crypto,
-} from "./nip04";
+  NIP04DecryptionError,
+} from "./nip04/index.js";
 
 // Export NIP-11 utilities
 export {
@@ -166,8 +166,8 @@ export {
   relayRequiresPayment,
   useFetchImplementation,
   clearRelayInfoCache,
-} from "./nip11";
-export { fetchRelayInformation as getRelayInfo } from "./nip11";
+} from "./nip11/index.js";
+export { fetchRelayInformation as getRelayInfo } from "./nip11/index.js";
 
 // NIP-11 relay-information types are the canonical `types/nostr` declarations exported above.
 
@@ -179,7 +179,7 @@ export {
   getSharedSecret as getNIP44SharedSecret,
   constantTimeEqual as constantTimeEqual,
   secureWipe as secureWipeNIP44,
-} from "./nip44";
+} from "./nip44/index.js";
 
 // Export NIP-17 utilities
 export {
@@ -189,8 +189,7 @@ export {
   FILE_KIND,
   GIFT_WRAP_KIND,
   SEAL_KIND,
-  initializeCrypto as initializeNIP17Crypto,
-} from "./nip17";
+} from "./nip17/index.js";
 
 // Export NIP-19 utilities
 export {
@@ -233,7 +232,7 @@ export {
   filterAddress,
   filterEntity,
   isValidRelayUrl,
-} from "./nip19";
+} from "./nip19/index.js";
 export type {
   ProfileData,
   EventData,
@@ -248,10 +247,10 @@ export type {
   DecodedEntity,
   Bech32Options,
   SecurityOptions,
-} from "./nip19";
+} from "./nip19/index.js";
 
 // Export NIP-21 utilities
-export { encodeNostrURI, decodeNostrURI, NOSTR_URI_PREFIX } from "./nip21";
+export { encodeNostrURI, decodeNostrURI, NOSTR_URI_PREFIX } from "./nip21/index.js";
 
 // Export NIP-05 utilities
 export {
@@ -259,7 +258,7 @@ export {
   lookupNIP05,
   getNIP05PubKey,
   getNIP05Relays,
-} from "./nip05";
+} from "./nip05/index.js";
 
 // Export NIP-07 utilities
 export {
@@ -274,15 +273,15 @@ export {
   decryptNip04 as decryptNip04WithExtension,
   encryptNip44 as encryptNip44WithExtension,
   decryptNip44 as decryptNip44WithExtension,
-} from "./nip07";
-export * from "./nip07/ambient";
+} from "./nip07/index.js";
+export * from "./nip07/ambient.js";
 
 // Export NIP-09 utilities
 export {
   createDeletionRequest,
   parseDeletionTargets,
   isDeletionRequestForEvent,
-} from "./nip09";
+} from "./nip09/index.js";
 
 // Export NIP-29 utilities
 export {
@@ -319,7 +318,7 @@ export {
   buildGroupMetadataFilters,
   buildGroupMembershipFilters,
   buildGroupContentFilters,
-} from "./nip29";
+} from "./nip29/index.js";
 export type {
   GroupMetadata,
   GroupAdmin,
@@ -331,15 +330,15 @@ export type {
   GroupMetadataOptions,
   GroupMetadataEditOptions,
   GroupMembershipEventOptions,
-} from "./nip29";
+} from "./nip29/index.js";
 
 // Export NIP-10 utilities
 export {
   createReplyTags,
   createQuoteTag,
   parseThreadReferences,
-} from "./nip10";
-export type { ThreadPointer, ThreadReferences } from "./nip10";
+} from "./nip10/index.js";
+export type { ThreadPointer, ThreadReferences } from "./nip10/index.js";
 
 // Export signer utilities
 export {
@@ -347,16 +346,16 @@ export {
   Nip07Signer,
   Nip46Signer,
   getSignerCapabilities,
-} from "./signer";
+} from "./signer/index.js";
 export type {
   Signer,
   SignerCapabilities,
   SignerEncryption,
   RemoteSigner,
-} from "./signer";
+} from "./signer/index.js";
 
 // Export NIP-07 adapter
-export { Nip07Nostr } from "./nip07/adapter";
+export { Nip07Nostr } from "./nip07/adapter.js";
 
 // Export NIP-46 utilities
 export {
@@ -365,15 +364,15 @@ export {
   NostrRemoteSignerClient,
   NostrRemoteSignerBunker,
   NIP46Method,
-} from "./nip46/index";
+} from "./nip46/index.js";
 export type {
   NIP46Request,
   NIP46Response,
   NIP46ClientOptions,
   NIP46BunkerOptions,
   NIP46Metadata,
-} from "./nip46/index";
-export { isValidAuthUrl } from "./nip46/utils/auth";
+} from "./nip46/index.js";
+export { isValidAuthUrl } from "./nip46/utils/auth.js";
 
 // NIP-57: Lightning Zaps
 export {
@@ -384,7 +383,7 @@ export {
   calculateZapSplitAmounts,
   ZAP_REQUEST_KIND,
   ZAP_RECEIPT_KIND,
-} from "./nip57";
+} from "./nip57/index.js";
 export type {
   ZapRequestOptions,
   ZapReceiptOptions,
@@ -393,14 +392,14 @@ export type {
   LnurlSuccessAction,
   LnurlInvoiceResponse,
   ZapStats,
-} from "./nip57";
+} from "./nip57/index.js";
 
-export { NostrZapClient, ZapClient } from "./nip57";
+export { NostrZapClient, ZapClient } from "./nip57/index.js";
 export type {
   ZapClientOptions,
   ZapInvoiceResult,
   ZapFilterOptions,
-} from "./nip57";
+} from "./nip57/index.js";
 
 export {
   fetchLnurlPayMetadata,
@@ -409,7 +408,7 @@ export {
   buildZapCallbackUrl,
   extractLnurlMetadata,
   parseBolt11Invoice,
-} from "./nip57/utils";
+} from "./nip57/utils.js";
 
 // NIP-47: Nostr Wallet Connect
 export {
@@ -428,7 +427,7 @@ export {
   NIP47ErrorCode,
   TransactionType,
   NIP47EncryptionScheme,
-} from "./nip47";
+} from "./nip47/index.js";
 export type {
   NostrWalletServiceOptions,
   WalletImplementation,
@@ -443,10 +442,10 @@ export type {
   GetInfoResponseResult,
   PaymentResponseResult,
   MakeInvoiceResponseResult,
-} from "./nip47";
+} from "./nip47/index.js";
 
 // NIP-50 search utilities
-export { createSearchFilter } from "./nip50";
+export { createSearchFilter } from "./nip50/index.js";
 
 // NIP-65: Relay List Metadata
 export {
@@ -455,8 +454,8 @@ export {
   getReadRelays,
   getWriteRelays,
   RELAY_LIST_KIND,
-} from "./nip65";
-export type { RelayListEntry, RelayListEvent } from "./nip65";
+} from "./nip65/index.js";
+export type { RelayListEntry, RelayListEvent } from "./nip65/index.js";
 
 // NIP-56 reporting
 export {
@@ -465,14 +464,14 @@ export {
   createReportEvent,
   getReportTargets,
   parseReportEvent,
-} from "./nip56";
+} from "./nip56/index.js";
 export type {
   ReportType,
   ReportTargetTag,
   ReportTargetInput,
   ParsedReportTarget,
   ParsedReportEvent,
-} from "./nip56";
+} from "./nip56/index.js";
 
 // NIP-70 protected events
 export {
@@ -481,7 +480,7 @@ export {
   hasProtectedTag,
   withProtectedTag,
   inheritProtectedTag,
-} from "./nip70";
+} from "./nip70/index.js";
 
 // NIP-86 relay management
 export {
@@ -493,7 +492,7 @@ export {
   toRelayManagementHttpUrl,
   createHttpAuthEventTemplate,
   createHttpAuthHeader,
-} from "./nip86";
+} from "./nip86/index.js";
 export type {
   RelayManagementRequest,
   RelayManagementResponse,
@@ -501,7 +500,7 @@ export type {
   RelayManagementEventEntry,
   RelayManagementBlockedIpEntry,
   RelayManagementClientOptions,
-} from "./nip86";
+} from "./nip86/index.js";
 
 // NIP-66: Relay Discovery and Liveness Monitoring
 export {
@@ -511,11 +510,6 @@ export {
   parseRelayDiscoveryEvent,
   createRelayMonitorAnnouncement,
   parseRelayMonitorAnnouncement,
-} from "./nip66";
+} from "./nip66/index.js";
 
-// Deprecated alias for backward compatibility
-import { initializeCrypto as initializeNIP17CryptoImport } from "./nip17";
-/**
- * @deprecated Use initializeNIP17Crypto instead. This alias will be removed in the next major version.
- */
-export const initializeCrypto = initializeNIP17CryptoImport;
+

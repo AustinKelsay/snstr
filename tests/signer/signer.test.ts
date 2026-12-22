@@ -1,10 +1,10 @@
-import { verifySignature, generateKeypair } from "../../src/utils/crypto";
+import { verifySignature, generateKeypair } from "../../src/utils/crypto.js";
 import {
   LocalKeySigner,
   Nip07Signer,
   Nip46Signer,
   getSignerCapabilities,
-} from "../../src/signer";
+} from "../../src/signer/index.js";
 
 describe("Signer utilities", () => {
   const globalWithWindow = global as typeof globalThis & { window?: unknown };
@@ -53,8 +53,8 @@ describe("Signer utilities", () => {
   test("Nip07Signer uses the extension surface and detects capabilities", async () => {
     globalWithWindow.window = {
       nostr: {
-        getPublicKey: jest.fn().mockResolvedValue("pubkey-from-extension"),
-        signEvent: jest.fn().mockImplementation(async (event) => ({
+        getPublicKey: vi.fn().mockResolvedValue("pubkey-from-extension"),
+        signEvent: vi.fn().mockImplementation(async (event) => ({
           ...event,
           id: "event-id",
           pubkey: "pubkey-from-extension",
@@ -62,8 +62,8 @@ describe("Signer utilities", () => {
           tags: event.tags || [],
         })),
         nip04: {
-          encrypt: jest.fn().mockResolvedValue("nip04-ciphertext"),
-          decrypt: jest.fn().mockResolvedValue("nip04-plaintext"),
+          encrypt: vi.fn().mockResolvedValue("nip04-ciphertext"),
+          decrypt: vi.fn().mockResolvedValue("nip04-plaintext"),
         },
       },
     } as unknown as Window & typeof globalThis;
@@ -89,16 +89,16 @@ describe("Signer utilities", () => {
 
   test("Nip46Signer reflects remote signer capabilities", async () => {
     const signer = new Nip46Signer({
-      getPublicKey: jest.fn().mockResolvedValue("remote-pubkey"),
-      signEvent: jest.fn().mockImplementation(async (event) => ({
+      getPublicKey: vi.fn().mockResolvedValue("remote-pubkey"),
+      signEvent: vi.fn().mockImplementation(async (event) => ({
         ...event,
         id: "remote-id",
         pubkey: "remote-pubkey",
         sig: "remote-sig",
         tags: event.tags || [],
       })),
-      nip44Encrypt: jest.fn().mockResolvedValue("ciphertext"),
-      nip44Decrypt: jest.fn().mockResolvedValue("plaintext"),
+      nip44Encrypt: vi.fn().mockResolvedValue("ciphertext"),
+      nip44Decrypt: vi.fn().mockResolvedValue("plaintext"),
     });
 
     expect(getSignerCapabilities(signer)).toEqual({

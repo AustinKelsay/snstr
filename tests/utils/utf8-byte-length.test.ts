@@ -1,17 +1,17 @@
-import { Nostr } from "../../src/nip01/nostr";
+import { Nostr } from "../../src/nip01/nostr.js";
 import {
   createTextNote,
   createDirectMessage,
   createAddressableEvent,
-} from "../../src/nip01/event";
-import { generateKeypair } from "../../src/utils/crypto";
+} from "../../src/nip01/event.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 // Import nip04 to register the module for createDirectMessage tests
-import "../../src/nip04";
+import "../../src/nip04/index.js";
 import {
   validateEventContent,
   MAX_CONTENT_SIZE as NIP46_MAX_CONTENT_SIZE,
-} from "../../src/nip46/utils/validator";
-import { SECURITY_LIMITS } from "../../src/utils/security-validator";
+} from "../../src/nip46/utils/validator.js";
+import { SECURITY_LIMITS } from "../../src/utils/security-validator.js";
 
 describe("UTF-8 Byte Length Validation", () => {
   let nostr: Nostr;

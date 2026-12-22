@@ -1,4 +1,4 @@
-import { isValidRelayUrl } from "../nip19";
+import { isValidRelayUrl } from "../nip19/index.js";
 
 /**
  * Custom error class for relay URL validation errors

@@ -2,9 +2,9 @@ import {
   SimpleNIP46Client,
   SimpleNIP46Bunker,
   generateKeypair,
-} from "../../src";
-import { LogLevel } from "../../src/nip46";
-import { NostrRelay } from "../../src/testing";
+} from "../../src/index.js";
+import { LogLevel } from "../../src/nip46/index.js";
+import { NostrRelay } from "../../src/testing/index.js";
 
 describe("NIP-46 Connection Failures", () => {
   let relay: NostrRelay;
@@ -182,7 +182,7 @@ describe("NIP-46 Connection Failures", () => {
 
   test("Client disconnects properly", async () => {
     // Set up a spy on the disconnect method
-    const disconnectSpy = jest.spyOn(client, "disconnect");
+    const disconnectSpy = vi.spyOn(client, "disconnect");
 
     // Disconnect
     await client.disconnect();

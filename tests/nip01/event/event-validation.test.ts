@@ -3,15 +3,15 @@ import {
   createTextNote,
   validateEvent,
   NostrValidationError,
-} from "../../../src/nip01/event";
+} from "../../../src/nip01/event.js";
 import {
   sanitizeNostrEvent,
   validateRelayIngressEvent,
   validateSignedNostrEvent,
   verifySignedNostrEvent,
-} from "../../../src/nip01/validation";
-import { NostrEvent } from "../../../src/types/nostr";
-import { getPublicKey } from "../../../src/utils/crypto";
+} from "../../../src/nip01/validation.js";
+import { NostrEvent } from "../../../src/types/nostr.js";
+import { getPublicKey } from "../../../src/utils/crypto.js";
 
 describe("Nostr Event validation module", () => {
   const privateKey =
@@ -30,7 +30,7 @@ describe("Nostr Event validation module", () => {
   });
 
   it("rejects malformed event shape before signature verification", () => {
-    expect(() =>
+    const run = () =>
       sanitizeNostrEvent({
         id: "a".repeat(64),
         created_at: Math.floor(Date.now() / 1000),
@@ -38,17 +38,13 @@ describe("Nostr Event validation module", () => {
         tags: [],
         content: "missing pubkey",
         sig: "b".repeat(128),
-      }),
-    ).toThrow(
-      new NostrValidationError(
-        "Invalid or missing pubkey: must be a string",
-        "pubkey",
-      ),
-    );
+      });
+    expect(run).toThrow(NostrValidationError);
+    expect(run).toThrow("Invalid or missing pubkey: must be a string");
   });
 
   it("rejects non-finite created_at values during shape validation", () => {
-    expect(() =>
+    const run = () =>
       sanitizeNostrEvent({
         id: "a".repeat(64),
         pubkey: publicKey,
@@ -57,10 +53,9 @@ describe("Nostr Event validation module", () => {
         tags: [],
         content: "non-finite timestamp",
         sig: "b".repeat(128),
-      }),
-    ).toThrow(
-      new NostrValidationError("Invalid created_at timestamp", "created_at"),
-    );
+      });
+    expect(run).toThrow(NostrValidationError);
+    expect(run).toThrow("Invalid created_at timestamp");
   });
 
   it("rejects non-finite created_at values before drift enforcement", async () => {
@@ -81,9 +76,11 @@ describe("Nostr Event validation module", () => {
         validateSignatures: false,
         maxFutureTimestampDrift: 60,
       }),
-    ).rejects.toThrow(
-      new NostrValidationError("Invalid created_at timestamp", "created_at"),
-    );
+    ).rejects.toMatchObject({
+      name: "NostrValidationError",
+      message: "Invalid created_at timestamp",
+      field: "created_at",
+    });
   });
 
   it("verifies a valid signed Nostr Event", async () => {
@@ -100,9 +97,11 @@ describe("Nostr Event validation module", () => {
       content: "different content",
     };
 
-    await expect(validateSignedNostrEvent(tampered)).rejects.toThrow(
-      new NostrValidationError("Event ID does not match content hash", "id"),
-    );
+    await expect(validateSignedNostrEvent(tampered)).rejects.toMatchObject({
+      name: "NostrValidationError",
+      message: "Event ID does not match content hash",
+      field: "id",
+    });
     await expect(verifySignedNostrEvent(tampered)).resolves.toBe(false);
   });
 
@@ -113,9 +112,11 @@ describe("Nostr Event validation module", () => {
       sig: "0".repeat(128),
     };
 
-    await expect(validateSignedNostrEvent(tampered)).rejects.toThrow(
-      new NostrValidationError("Invalid signature", "sig"),
-    );
+    await expect(validateSignedNostrEvent(tampered)).rejects.toMatchObject({
+      name: "NostrValidationError",
+      message: "Invalid signature",
+      field: "sig",
+    });
     await expect(verifySignedNostrEvent(tampered)).resolves.toBe(false);
   });
 
@@ -155,12 +156,11 @@ describe("Nostr Event validation module", () => {
       validateSignedNostrEvent(encryptedRequest, {
         skipIdAndSignatureValidationForKinds: [24133],
       }),
-    ).rejects.toThrow(
-      new NostrValidationError(
-        "Invalid or missing event ID: must be a 64-character hex string",
-        "id",
-      ),
-    );
+    ).rejects.toMatchObject({
+      name: "NostrValidationError",
+      message: "Invalid or missing event ID: must be a 64-character hex string",
+      field: "id",
+    });
   });
 
   it("requires lowercase NIP-46 p tags even when relay tag reference checks are disabled", async () => {
@@ -179,12 +179,11 @@ describe("Nostr Event validation module", () => {
       validateRelayIngressEvent(encryptedRequest, {
         validateRelayTagReferences: false,
       }),
-    ).rejects.toThrow(
-      new NostrValidationError(
-        "NIP-46 Relay ingress events must include at least one p tag",
-        "tags",
-      ),
-    );
+    ).rejects.toMatchObject({
+      name: "NostrValidationError",
+      message: "NIP-46 Relay ingress events must include at least one p tag",
+      field: "tags",
+    });
   });
 
   it("keeps the existing public validateEvent interface compatible", async () => {

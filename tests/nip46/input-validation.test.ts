@@ -2,13 +2,13 @@ import {
   SimpleNIP46Client,
   SimpleNIP46Bunker,
   generateKeypair,
-} from "../../src";
-import { NostrRelay } from "../../src/testing";
-import { NIP46SecurityError } from "../../src/nip46/types";
-import { parseConnectionString } from "../../src/nip46/utils/connection";
-import { isValidAuthUrl } from "../../src/nip46/utils/auth";
+} from "../../src/index.js";
+import { NostrRelay } from "../../src/testing/index.js";
+import { NIP46SecurityError } from "../../src/nip46/types.js";
+import { parseConnectionString } from "../../src/nip46/utils/connection.js";
+import { isValidAuthUrl } from "../../src/nip46/utils/auth.js";
 
-jest.setTimeout(60000); // 60 second timeout for NIP-46 operations to handle full test suite load
+vi.setConfig({ testTimeout: 60000 }); // 60 second timeout for NIP-46 operations to handle full test suite load
 
 // Helper function to race a promise with a timeout that cleans up properly
 function raceWithTimeout<T>(

@@ -1,12 +1,12 @@
-import type { EventTemplate, NostrEvent } from "../types/nostr";
-import { getUnixTime } from "../utils/time";
-import * as nip07 from "../nip07";
+import type { EventTemplate, NostrEvent } from "../types/nostr.js";
+import { getUnixTime } from "../utils/time.js";
+import * as nip07 from "../nip07/index.js";
 import type {
   RemoteSigner,
   Signer,
   SignerCapabilities,
   SignerEncryption,
-} from "./types";
+} from "./types.js";
 
 function normalizeEventTemplate(event: EventTemplate): {
   kind: number;
@@ -109,7 +109,13 @@ export class Nip46Signer implements Signer {
   }
 
   async getPublicKey(): Promise<string> {
-    return this.remoteSigner.getPublicKey();
+    if (typeof this.remoteSigner.getUserPublicKey === "function") {
+      return this.remoteSigner.getUserPublicKey();
+    }
+    if (typeof this.remoteSigner.getPublicKey === "function") {
+      return this.remoteSigner.getPublicKey();
+    }
+    throw new Error("Remote signer does not implement getUserPublicKey()");
   }
 
   async signEvent(event: EventTemplate): Promise<NostrEvent> {

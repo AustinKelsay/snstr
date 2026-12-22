@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, vi, test } from "vitest";
 import {
   NIP47EncryptionScheme,
   NIP47ErrorCode,
@@ -6,13 +6,13 @@ import {
   NostrWalletConnectClient,
   NostrWalletService,
   WalletImplementation,
-} from "../../src/nip47";
-import { NostrRelay } from "../../src/testing";
-import { generateKeypair } from "../../src/utils/crypto";
-import { getUnixTime } from "../../src/utils/time";
+} from "../../src/nip47/index.js";
+import { NostrRelay } from "../../src/testing/index.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
+import { getUnixTime } from "../../src/utils/time.js";
 
 class LifecycleWallet implements WalletImplementation {
-  public getBalance = jest.fn(async () => 42);
+  public getBalance = vi.fn(async () => 42);
 
   public async getInfo() {
     return {

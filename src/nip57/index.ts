@@ -9,21 +9,21 @@
  * @see https://github.com/nostr-protocol/nips/blob/master/57.md
  */
 
-import { NostrEvent, EventTemplate } from "../types/nostr";
-import { createEvent } from "../nip01/event";
-import { sha256Hex, verifySignatureSync } from "../utils/crypto";
-import { parseBolt11Invoice } from "./utils";
-import type { DiagnosticLogger } from "../utils/logger";
-export type { LnurlSuccessAction, LnurlInvoiceResponse } from "./types";
+import { NostrEvent, EventTemplate } from "../types/nostr.js";
+import { createEvent } from "../nip01/event.js";
+import { sha256Hex, verifySignatureSync } from "../utils/crypto.js";
+import { parseBolt11Invoice } from "./utils.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+export type { LnurlSuccessAction, LnurlInvoiceResponse } from "./types.js";
 
 // Export values and types from client.ts
-export { NostrZapClient, ZapClient } from "./client";
+export { NostrZapClient, ZapClient } from "./client.js";
 export type {
   ZapClientOptions,
   ZapInvoiceResult,
   ZapFilterOptions,
   ZapStats,
-} from "./client";
+} from "./client.js";
 
 // Constants
 export const ZAP_REQUEST_KIND = 9734;

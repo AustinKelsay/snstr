@@ -1,20 +1,21 @@
+import { type Mock } from "vitest";
 import {
   Nostr,
   NostrEvent,
   Filter,
   RelayEvent,
   RelayReceivedEvent,
-} from "../../src";
+} from "../../src/index.js";
 import {
   dispatchRelayMessage,
   getRelaySocket,
   installNostrTestRelay,
   NostrRelay,
-} from "../../src/testing";
-import { generateKeypair } from "../../src/utils/crypto";
-import { encrypt as encryptNIP04 } from "../../src/nip04";
-import { createMetadataEvent } from "../../src/nip01/event";
-import { testUtils } from "../types";
+} from "../../src/testing/index.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
+import { encrypt as encryptNIP04 } from "../../src/nip04/index.js";
+import { createMetadataEvent } from "../../src/nip01/event.js";
+import { testUtils } from "../types/index.js";
 
 // Use ephemeral relay for all tests
 let ephemeralRelay: NostrRelay;
@@ -327,7 +328,7 @@ describe("Nostr Client", () => {
       );
 
       if (!dmEvent) {
-        fail("Failed to create direct message");
+        expect.fail("Failed to create direct message");
         return;
       }
 
@@ -448,7 +449,7 @@ describe("Nostr Client", () => {
       expect(connectedSocket?.readyState).toBe(1);
 
       // Spy on relay's unsubscribe method
-      const unsubscribeSpy = jest.spyOn(relay, "unsubscribe");
+      const unsubscribeSpy = vi.spyOn(relay, "unsubscribe");
 
       // Create multiple subscriptions
       const _subIds = [
@@ -1263,16 +1264,16 @@ describe("Detailed subscription cleanup", () => {
   it("should unsubscribe earlier relays when a later detailed subscribe fails", () => {
     const nostr = new Nostr();
     const firstRelay = {
-      disconnect: jest.fn(),
-      subscribe: jest.fn().mockReturnValue("sub-1"),
-      unsubscribe: jest.fn(),
+      disconnect: vi.fn(),
+      subscribe: vi.fn().mockReturnValue("sub-1"),
+      unsubscribe: vi.fn(),
     };
     const secondRelay = {
-      disconnect: jest.fn(),
-      subscribe: jest.fn(() => {
+      disconnect: vi.fn(),
+      subscribe: vi.fn(() => {
         throw new Error("subscribe failed");
       }),
-      unsubscribe: jest.fn(),
+      unsubscribe: vi.fn(),
     };
 
     installNostrTestRelay(nostr, "wss://mock-relay1.com", firstRelay);
@@ -1290,26 +1291,26 @@ describe("Addressable events functionality", () => {
   let nostr: Nostr;
   // Define with specific structure for the test
   let mockRelays: {
-    disconnect: jest.Mock;
-    getLatestAddressableEvent: jest.Mock;
-    getAddressableEventsByPubkey: jest.Mock;
-    getAddressableEventsByKind: jest.Mock;
+    disconnect: Mock;
+    getLatestAddressableEvent: Mock;
+    getAddressableEventsByPubkey: Mock;
+    getAddressableEventsByKind: Mock;
   }[];
 
   beforeEach(() => {
     // Create mock relay objects instead of actual Relay instances
     mockRelays = [
       {
-        disconnect: jest.fn(),
-        getLatestAddressableEvent: jest.fn(),
-        getAddressableEventsByPubkey: jest.fn(),
-        getAddressableEventsByKind: jest.fn(),
+        disconnect: vi.fn(),
+        getLatestAddressableEvent: vi.fn(),
+        getAddressableEventsByPubkey: vi.fn(),
+        getAddressableEventsByKind: vi.fn(),
       },
       {
-        disconnect: jest.fn(),
-        getLatestAddressableEvent: jest.fn(),
-        getAddressableEventsByPubkey: jest.fn(),
-        getAddressableEventsByKind: jest.fn(),
+        disconnect: vi.fn(),
+        getLatestAddressableEvent: vi.fn(),
+        getAddressableEventsByPubkey: vi.fn(),
+        getAddressableEventsByKind: vi.fn(),
       },
     ];
 

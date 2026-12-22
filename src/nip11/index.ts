@@ -14,17 +14,17 @@ export type {
   RelayLimitation,
   RelayFees,
   FeeSchedule,
-} from "../types/nostr";
+} from "../types/nostr.js";
 
 // Import types for internal use
-import type { RelayInfo } from "../types/nostr";
-import type { DiagnosticLogger } from "../utils/logger";
+import type { RelayInfo } from "../types/nostr.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   reportDiagnostic,
   safeRelayDiagnostic,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.js";
 
 const defaultLogger = createDefaultDiagnosticLogger({ prefix: "NIP-11" });
 

@@ -2,13 +2,13 @@ import {
   isValidPrivateKey,
   isValidPublicKeyFormat,
   isValidPublicKeyPoint,
-} from "../../src/utils/key-validation";
+} from "../../src/utils/key-validation.js";
 import {
   isHexOfLength,
   isLowercaseHexOfLength,
   utf8ByteLength,
-} from "../../src/utils/wire-validation";
-import { generateKeypair } from "../../src/utils/crypto";
+} from "../../src/utils/wire-validation.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 
 describe("canonical key validation", () => {
   test("validates case-insensitive fixed-width wire hex", () => {

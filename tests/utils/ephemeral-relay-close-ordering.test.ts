@@ -10,8 +10,8 @@ import {
   RelayEvent,
   resetWebSocketImplementation,
   useWebSocketImplementation,
-} from "../../src";
-import { NostrRelay } from "../../src/testing";
+} from "../../src/index.js";
+import { NostrRelay } from "../../src/testing/index.js";
 
 const isBunRuntime =
   typeof (globalThis as typeof globalThis & { Bun?: unknown }).Bun !==

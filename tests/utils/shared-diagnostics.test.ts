@@ -1,3 +1,4 @@
+import { type Mocked } from "vitest";
 import fs from "fs";
 import path from "path";
 import {
@@ -6,20 +7,20 @@ import {
   RelayPool,
   resetWebSocketImplementation,
   useWebSocketImplementation,
-} from "../../src";
-import type { NostrEvent } from "../../src";
-import type { DiagnosticLogger } from "../../src/utils/logger";
-import { diagnosticFailureType } from "../../src/utils/diagnostics";
-import { createRelayListEvent } from "../../src/nip65";
-import { fetchRelayInformation } from "../../src/nip11";
+} from "../../src/index.js";
+import type { NostrEvent } from "../../src/index.js";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
+import { diagnosticFailureType } from "../../src/utils/diagnostics.js";
+import { createRelayListEvent } from "../../src/nip65/index.js";
+import { fetchRelayInformation } from "../../src/nip11/index.js";
 
-function createLogger(): jest.Mocked<DiagnosticLogger> {
+function createLogger(): Mocked<DiagnosticLogger> {
   return {
-    error: jest.fn(),
-    warn: jest.fn(),
-    info: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   };
 }
 
@@ -70,7 +71,7 @@ describe("shared production diagnostic seam", () => {
   afterEach(() => {
     ControlledWebSocket.latest = undefined;
     resetWebSocketImplementation();
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   test("keeps console ownership inside the canonical logger", () => {
@@ -214,10 +215,10 @@ describe("shared production diagnostic seam", () => {
   test("configures stateless warning and error diagnostics without leaking inputs", async () => {
     const logger = createLogger();
     const secret = "secret-token";
-    const warn = jest
+    const warn = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
-    const error = jest
+    const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
 
@@ -241,7 +242,7 @@ describe("shared production diagnostic seam", () => {
   });
 
   test("keeps default stateless warnings visible through ConsoleLogger", () => {
-    const warn = jest
+    const warn = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
 
@@ -272,7 +273,7 @@ describe("shared production diagnostic seam", () => {
   });
 
   test("propagates default parent logger policies to child Relays", async () => {
-    const error = jest
+    const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     useWebSocketImplementation(
@@ -299,10 +300,10 @@ describe("shared production diagnostic seam", () => {
 
   test("keeps default Relay and RelayPool failures visible through ConsoleLogger", async () => {
     const secret = "secret-token";
-    const warn = jest
+    const warn = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
-    const error = jest
+    const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     useWebSocketImplementation(

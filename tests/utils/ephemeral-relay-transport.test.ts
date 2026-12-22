@@ -1,5 +1,5 @@
-import type { DiagnosticLogger } from "../../src/utils/logger";
-import { createRelayTransport } from "../../src/utils/ephemeral-relay/transport";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
+import { createRelayTransport } from "../../src/utils/ephemeral-relay/transport.js";
 
 const logger: DiagnosticLogger = {
   error: () => {},

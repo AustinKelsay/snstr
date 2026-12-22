@@ -1,20 +1,21 @@
-import { dispatchNIP47Request } from "../../src/nip47/requestDispatcher";
+import { type Mocked } from "vitest";
+import { dispatchNIP47Request } from "../../src/nip47/requestDispatcher.js";
 import {
   NIP47EncryptionScheme,
   NIP47ErrorCode,
   NIP47Method,
   WalletImplementation,
-} from "../../src/nip47/types";
+} from "../../src/nip47/types.js";
 
-function wallet(): jest.Mocked<WalletImplementation> {
+function wallet(): Mocked<WalletImplementation> {
   return {
-    getInfo: jest.fn(async () => ({ methods: ["get_info"] })),
-    getBalance: jest.fn(async () => 42),
-    payInvoice: jest.fn(),
-    makeInvoice: jest.fn(),
-    lookupInvoice: jest.fn(),
-    listTransactions: jest.fn(async () => []),
-    signMessage: jest.fn(),
+    getInfo: vi.fn(async () => ({ methods: ["get_info"] })),
+    getBalance: vi.fn(async () => 42),
+    payInvoice: vi.fn(),
+    makeInvoice: vi.fn(),
+    lookupInvoice: vi.fn(),
+    listTransactions: vi.fn(async () => []),
+    signMessage: vi.fn(),
   };
 }
 

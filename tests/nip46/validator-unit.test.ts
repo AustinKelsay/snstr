@@ -20,15 +20,15 @@ import {
   validateAndParseJson,
   sanitizeString,
   SecureErrorHandler,
-} from "../../src/nip46/utils/validator";
+} from "../../src/nip46/utils/validator.js";
 import {
   NIP46Method,
   NIP46Request,
   NIP46ErrorCode,
   NIP46ErrorUtils,
-} from "../../src/nip46/types";
-import { generateKeypair } from "../../src/utils/crypto";
-import { generateRequestId } from "../../src/nip46/utils/request-response";
+} from "../../src/nip46/types.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
+import { generateRequestId } from "../../src/nip46/utils/request-response.js";
 import {
   validatePrivateKey,
   validateKeypairForCrypto,
@@ -38,8 +38,8 @@ import {
   validatePrivateKeySecure,
   createProductionSafeMessage,
   securePermissionCheck,
-} from "../../src/nip46/utils/security";
-// import { NIP46SecurityError } from "../../src/nip46/types";
+} from "../../src/nip46/utils/security.js";
+// import { NIP46SecurityError } from "../../src/nip46/types.js";
 
 describe("NIP-46 Validator Unit Tests", () => {
   let validKeypair: { publicKey: string; privateKey: string };
@@ -377,12 +377,12 @@ describe("NIP-46 Validator Unit Tests", () => {
 
       test("should initialize custom security logger", () => {
         const mockLogger = {
-          warn: jest.fn(),
-          error: jest.fn(),
-          info: jest.fn(),
-          debug: jest.fn(),
-          trace: jest.fn(),
-          setLevel: jest.fn(),
+          warn: vi.fn(),
+          error: vi.fn(),
+          info: vi.fn(),
+          debug: vi.fn(),
+          trace: vi.fn(),
+          setLevel: vi.fn(),
         };
 
         // Initialize with custom logger
@@ -400,12 +400,12 @@ describe("NIP-46 Validator Unit Tests", () => {
 
       test("should respect security logging enabled/disabled setting", () => {
         const mockLogger = {
-          warn: jest.fn(),
-          error: jest.fn(),
-          info: jest.fn(),
-          debug: jest.fn(),
-          trace: jest.fn(),
-          setLevel: jest.fn(),
+          warn: vi.fn(),
+          error: vi.fn(),
+          info: vi.fn(),
+          debug: vi.fn(),
+          trace: vi.fn(),
+          setLevel: vi.fn(),
         };
 
         SecureErrorHandler.initializeSecurityLogging(
@@ -427,12 +427,12 @@ describe("NIP-46 Validator Unit Tests", () => {
 
       test("should properly redact sensitive fields in security logs", () => {
         const mockLogger = {
-          warn: jest.fn(),
-          error: jest.fn(),
-          info: jest.fn(),
-          debug: jest.fn(),
-          trace: jest.fn(),
-          setLevel: jest.fn(),
+          warn: vi.fn(),
+          error: vi.fn(),
+          info: vi.fn(),
+          debug: vi.fn(),
+          trace: vi.fn(),
+          setLevel: vi.fn(),
         };
 
         SecureErrorHandler.initializeSecurityLogging(mockLogger as never, true);

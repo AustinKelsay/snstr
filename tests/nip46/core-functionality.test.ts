@@ -5,13 +5,13 @@ import {
   NostrRemoteSignerBunker,
   generateKeypair,
   verifySignature,
-} from "../../src";
-import { LogLevel } from "../../src/nip46";
-import { invokeNip46BunkerConnect, NostrRelay } from "../../src/testing";
-import { NIP46ConnectionError, NIP46Method } from "../../src/nip46/types";
-import { validateSecureInitialization } from "../../src/nip46/utils/security";
+} from "../../src/index.js";
+import { LogLevel } from "../../src/nip46/index.js";
+import { invokeNip46BunkerConnect, NostrRelay } from "../../src/testing/index.js";
+import { NIP46ConnectionError, NIP46Method } from "../../src/nip46/types.js";
+import { validateSecureInitialization } from "../../src/nip46/utils/security.js";
 
-jest.setTimeout(60000); // 60 second timeout for NIP-46 operations to handle full test suite load
+vi.setConfig({ testTimeout: 60000 }); // 60 second timeout for NIP-46 operations to handle full test suite load
 
 describe("NIP-46 Core Functionality (Optimized)", () => {
   let relay: NostrRelay;

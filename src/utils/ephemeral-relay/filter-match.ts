@@ -1,5 +1,5 @@
-import type { NostrEvent, NostrFilter } from "../../types/nostr";
-import { safeArrayAccess, validateArrayAccess } from "../security-validator";
+import type { NostrEvent, NostrFilter } from "../../types/nostr.js";
+import { safeArrayAccess, validateArrayAccess } from "../security-validator.js";
 
 /** Return whether a Nostr Event satisfies one Subscription Filter. */
 export function matchesFilter(

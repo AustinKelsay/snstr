@@ -4,10 +4,10 @@ import {
   InMemoryWebSocketServer,
   registerInMemoryServer,
   unregisterInMemoryServer,
-} from "../inMemoryWebSocket";
-import { asDiagnosticArgument } from "../diagnostics";
-import type { DiagnosticLogger } from "../logger";
-import { maybeUnref } from "../timers";
+} from "../inMemoryWebSocket.js";
+import { asDiagnosticArgument } from "../diagnostics.js";
+import type { DiagnosticLogger } from "../logger.js";
+import { maybeUnref } from "../timers.js";
 
 export interface RelayTransport {
   readonly actualPort: number | null;

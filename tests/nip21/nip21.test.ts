@@ -1,5 +1,5 @@
-import { encodePublicKey, Prefix, encodePrivateKey } from "../../src/nip19";
-import { encodeNostrURI, decodeNostrURI } from "../../src/nip21";
+import { encodePublicKey, Prefix, encodePrivateKey } from "../../src/nip19/index.js";
+import { encodeNostrURI, decodeNostrURI } from "../../src/nip21/index.js";
 
 describe("NIP-21: nostr URI scheme", () => {
   test("encodeNostrURI builds the correct URI", () => {

@@ -4,8 +4,8 @@
  * This subpath is supported within the 0.x release line but is not intended
  * for production relay hosting. Its API may evolve between minor 0.x releases.
  */
-export { NostrRelay } from "../utils/ephemeral-relay";
-export type { NostrRelayOptions } from "../utils/ephemeral-relay";
+export { NostrRelay } from "../utils/ephemeral-relay.js";
+export type { NostrRelayOptions } from "../utils/ephemeral-relay.js";
 export {
   dispatchNip47ClientResponse,
   dispatchNip47ServiceRequest,
@@ -21,19 +21,19 @@ export {
   replaceRelayInboundValidator,
   scheduleRelayReconnect,
   waitForRelayValidation,
-} from "./behavior-controls";
+} from "./behavior-controls.js";
 export type {
   NIP46ClientEngineLifecycleHooks,
   NIP47RequestSender,
   NostrTestRelay,
   RelayTestSocket,
-} from "./behavior-controls";
+} from "./behavior-controls.js";
 
 import type {
   RelayEvent,
   RelayEventCallbacks,
   RelayInterface,
-} from "../types/nostr";
+} from "../types/nostr.js";
 
 /**
  * Framework-neutral callable used by relay test doubles. Test doubles need a

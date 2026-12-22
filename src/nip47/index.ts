@@ -6,7 +6,7 @@
  */
 
 // Export types
-export * from "./types";
+export * from "./types.js";
 
 // Export client implementation
 export {
@@ -14,9 +14,9 @@ export {
   parseNWCURL,
   generateNWCURL,
   NIP47ClientError,
-} from "./client";
-export type { RetryOptions } from "./client";
+} from "./client.js";
+export type { RetryOptions } from "./client.js";
 
 // Export service implementation
-export { NostrWalletService } from "./service";
-export type { NostrWalletServiceOptions } from "./service";
+export { NostrWalletService } from "./service.js";
+export type { NostrWalletServiceOptions } from "./service.js";

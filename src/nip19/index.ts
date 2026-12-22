@@ -12,17 +12,17 @@ import {
   DecodedEntity,
   Bech32Result,
   SimpleBech32Result,
-} from "./types";
-import type { DiagnosticLogger } from "../utils/logger";
+} from "./types.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   reportDiagnostic,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.js";
 
 const defaultLogger = createDefaultDiagnosticLogger({ prefix: "NIP-19" });
 
 // Re-export types
-export * from "./types";
+export * from "./types.js";
 
 // Default limit for bech32 length (standard is 90, but we use higher for TLV)
 // Apparently some users even breaking through 1500 limit, lets raise it to 5000 like nostr-tools
@@ -97,7 +97,7 @@ export function decodeBech32(bech32Str: Bech32String): SimpleBech32Result {
   const hrp = bech32Str.slice(0, bech32Str.indexOf("1"));
 
   try {
-    const { prefix, words } = bech32.decode(bech32Str);
+    const { prefix, words } = bech32.decode(bech32Str, DEFAULT_LIMIT);
     const bytes = bech32.fromWords(words);
     const data = bytesToHex(bytes);
     return { prefix, data };
@@ -910,5 +910,5 @@ export function decode(
 }
 
 // Export security utilities
-import { isValidRelayUrl } from "./secure";
-export * from "./secure";
+import { isValidRelayUrl } from "./secure.js";
+export * from "./secure.js";

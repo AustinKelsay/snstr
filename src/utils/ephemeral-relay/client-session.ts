@@ -1,22 +1,22 @@
 import { WebSocket } from "ws";
-import { validateEvent } from "../../nip01/event";
-import type { NostrEvent, NostrFilter } from "../../types/nostr";
+import { validateEvent } from "../../nip01/event.js";
+import type { NostrEvent, NostrFilter } from "../../types/nostr.js";
 import type {
   NostrEoseMessage,
   NostrOkMessage,
   NostrRelayMessage,
-} from "../../types/protocol";
-import { asDiagnosticArgument } from "../diagnostics";
-import { isValidPublicKeyPoint } from "../key-validation";
-import type { DiagnosticLogger } from "../logger";
+} from "../../types/protocol.js";
+import { asDiagnosticArgument } from "../diagnostics.js";
+import { isValidPublicKeyPoint } from "../key-validation.js";
+import type { DiagnosticLogger } from "../logger.js";
 import {
   safeArrayAccess,
   SecurityValidationError,
   validateArrayAccess,
   validateFilters,
-} from "../security-validator";
-import { isHexOfLength } from "../wire-validation";
-import { matchesFilter } from "./filter-match";
+} from "../security-validator.js";
+import { isHexOfLength } from "../wire-validation.js";
+import { matchesFilter } from "./filter-match.js";
 
 function isValid32ByteHex(hex: string): boolean {
   return isHexOfLength(hex, 64);

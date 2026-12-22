@@ -1,4 +1,4 @@
-import { Nostr } from "../../../src/nip01/nostr";
+import { Nostr } from "../../../src/nip01/nostr.js";
 import {
   NostrEvent,
   RelayEvent,
@@ -6,8 +6,8 @@ import {
   PublishResponse,
   RelayStatus,
   NostrFilter,
-} from "../../../src/types/nostr";
-import { installNostrTestRelay } from "../../../src/testing";
+} from "../../../src/types/nostr.js";
+import { installNostrTestRelay } from "../../../src/testing/index.js";
 
 // Simulated relay for testing
 class MockRelay {

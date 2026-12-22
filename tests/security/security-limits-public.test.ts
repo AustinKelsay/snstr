@@ -1,15 +1,15 @@
-import { Nostr } from "../../src/nip01/nostr";
+import { Nostr } from "../../src/nip01/nostr.js";
 import {
   createAddressableEvent,
   createSignedEvent,
   createTextNote,
   validateEvent,
-} from "../../src/nip01/event";
-import { parseThreadReferences } from "../../src/nip10";
-import { LocalKeySigner } from "../../src/signer";
-import type { Filter, NostrEvent } from "../../src/types/nostr";
-import { getPublicKey } from "../../src/utils/crypto";
-import { SECURITY_LIMITS } from "../../src/utils/security-validator";
+} from "../../src/nip01/event.js";
+import { parseThreadReferences } from "../../src/nip10/index.js";
+import { LocalKeySigner } from "../../src/signer/index.js";
+import type { Filter, NostrEvent } from "../../src/types/nostr.js";
+import { getPublicKey } from "../../src/utils/crypto.js";
+import { SECURITY_LIMITS } from "../../src/utils/security-validator.js";
 
 describe("security limits through public behavior", () => {
   const privateKey =
@@ -510,12 +510,12 @@ describe("security limits through public behavior", () => {
 
   describe("public Nostr rate limits", () => {
     afterEach(() => {
-      jest.restoreAllMocks();
+      vi.restoreAllMocks();
     });
 
     it("blocks at the configured boundary and resets exactly when the window expires", () => {
       const windowStart = new Date("2026-07-14T12:00:00.000Z").getTime();
-      const now = jest.spyOn(Date, "now").mockReturnValue(windowStart);
+      const now = vi.spyOn(Date, "now").mockReturnValue(windowStart);
       const client = new Nostr([], {
         rateLimits: {
           subscribe: { limit: 1, windowMs: 1000 },

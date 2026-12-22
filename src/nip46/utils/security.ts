@@ -2,9 +2,9 @@
  * Security validation utilities for NIP-46
  */
 
-import { isValidPrivateKey } from "../../utils/key-validation";
-import { isHexOfLength } from "../../utils/wire-validation";
-import { NIP46SecurityError, NIP46UnsignedEventData } from "../types";
+import { isValidPrivateKey } from "../../utils/key-validation.js";
+import { isHexOfLength } from "../../utils/wire-validation.js";
+import { NIP46SecurityError, NIP46UnsignedEventData } from "../types.js";
 
 /**
  * Constant-time string comparison to prevent timing attacks

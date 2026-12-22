@@ -1,4 +1,4 @@
-import { NostrEvent } from "../types/nostr";
+import { NostrEvent } from "../types/nostr.js";
 
 /**
  * Interface for the window.nostr extension API as defined in NIP-07

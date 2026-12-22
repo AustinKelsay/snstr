@@ -1,9 +1,9 @@
-import { Nostr } from "../nip01/nostr";
-import { NostrEvent } from "../types/nostr";
-import { getPublicKey } from "../utils/crypto";
-import { createEvent, createSignedEvent, getEventHash } from "../nip01/event";
-import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04";
-import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44";
+import { Nostr } from "../nip01/nostr.js";
+import { NostrEvent } from "../types/nostr.js";
+import { getPublicKey } from "../utils/crypto.js";
+import { createEvent, createSignedEvent, getEventHash } from "../nip01/event.js";
+import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04/index.js";
+import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44/index.js";
 import {
   NIP47Method,
   NIP47Request,
@@ -29,11 +29,11 @@ import {
   SignMessageResponseResult,
   NIP47EncryptionScheme,
   GetInfoResponseResult,
-} from "./types";
-import { SecurityValidationError } from "../utils/security-validator";
-import { Logger, LogLevel } from "../utils/logger";
-import type { DiagnosticLogger } from "../utils/logger";
-import { generateNWCURL, parseNIP47Response, parseNWCURL } from "./protocol";
+} from "./types.js";
+import { SecurityValidationError } from "../utils/security-validator.js";
+import { Logger, LogLevel } from "../utils/logger.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import { generateNWCURL, parseNIP47Response, parseNWCURL } from "./protocol.js";
 
 export { generateNWCURL, parseNWCURL };
 

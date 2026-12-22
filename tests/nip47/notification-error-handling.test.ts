@@ -5,20 +5,20 @@
  * for one encryption scheme don't prevent other schemes from succeeding.
  */
 
-import { generateKeypair } from "../../src/utils/crypto";
+import { generateKeypair } from "../../src/utils/crypto.js";
 import {
   NostrWalletService,
   WalletImplementation,
   NIP47Transaction,
   TransactionType,
   NIP47Logger,
-} from "../../src/nip47";
+} from "../../src/nip47/index.js";
 import {
   NIP47Method,
   NIP47NotificationType,
   NIP47EncryptionScheme,
-} from "../../src/nip47/types";
-import { NostrRelay } from "../../src/testing";
+} from "../../src/nip47/types.js";
+import { NostrRelay } from "../../src/testing/index.js";
 
 describe("NIP-47: Notification error handling", () => {
   let relay: NostrRelay;
@@ -40,7 +40,7 @@ describe("NIP-47: Notification error handling", () => {
 
     // Mock wallet implementation
     const mockWallet: WalletImplementation = {
-      getInfo: jest.fn().mockResolvedValue({
+      getInfo: vi.fn().mockResolvedValue({
         alias: "Test Wallet",
         color: "#ff0000",
         pubkey:
@@ -51,24 +51,24 @@ describe("NIP-47: Notification error handling", () => {
         methods: ["get_info", "pay_invoice"],
         notification_types: ["payment_received"],
       }),
-      getBalance: jest.fn().mockResolvedValue(50000000),
-      payInvoice: jest.fn().mockResolvedValue({
+      getBalance: vi.fn().mockResolvedValue(50000000),
+      payInvoice: vi.fn().mockResolvedValue({
         preimage: "test_preimage",
         payment_hash: "test_payment_hash",
       }),
-      makeInvoice: jest.fn().mockResolvedValue({
+      makeInvoice: vi.fn().mockResolvedValue({
         invoice: "lnbc...",
         payment_hash: "test_hash",
       }),
-      lookupInvoice: jest.fn().mockResolvedValue({
+      lookupInvoice: vi.fn().mockResolvedValue({
         type: "incoming" as TransactionType,
         invoice: "lnbc...",
         payment_hash: "test_hash",
         amount: 1000,
         settled_at: Date.now(),
       } as NIP47Transaction),
-      listTransactions: jest.fn().mockResolvedValue([]),
-      signMessage: jest.fn().mockResolvedValue({
+      listTransactions: vi.fn().mockResolvedValue([]),
+      signMessage: vi.fn().mockResolvedValue({
         message: "test",
         signature: "sig",
       }),
@@ -111,7 +111,7 @@ describe("NIP-47: Notification error handling", () => {
       service["client"],
     );
 
-    service["client"].publishEvent = jest.fn(async (event) => {
+    service["client"].publishEvent = vi.fn(async (event) => {
       publishCalls++;
 
       // Simulate failure for NIP-04 encrypted notifications (kind 23196)
@@ -165,7 +165,7 @@ describe("NIP-47: Notification error handling", () => {
     const clientKeys = await generateKeypair();
 
     const mockWallet: WalletImplementation = {
-      getInfo: jest.fn().mockResolvedValue({
+      getInfo: vi.fn().mockResolvedValue({
         alias: "Test Wallet",
         color: "#ff0000",
         pubkey:
@@ -176,12 +176,12 @@ describe("NIP-47: Notification error handling", () => {
         methods: ["get_info"],
         notification_types: ["payment_received"],
       }),
-      getBalance: jest.fn().mockResolvedValue(0),
-      payInvoice: jest.fn(),
-      makeInvoice: jest.fn(),
-      lookupInvoice: jest.fn(),
-      listTransactions: jest.fn(),
-      signMessage: jest.fn(),
+      getBalance: vi.fn().mockResolvedValue(0),
+      payInvoice: vi.fn(),
+      makeInvoice: vi.fn(),
+      lookupInvoice: vi.fn(),
+      listTransactions: vi.fn(),
+      signMessage: vi.fn(),
     };
 
     const diagnosticErrors: string[] = [];
@@ -212,7 +212,7 @@ describe("NIP-47: Notification error handling", () => {
     await service.init();
 
     // Mock publishEvent to always fail
-    service["client"].publishEvent = jest
+    service["client"].publishEvent = vi
       .fn()
       .mockRejectedValue(new Error("Network error"));
 

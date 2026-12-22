@@ -1,3 +1,4 @@
+import { type Mock } from "vitest";
 import {
   Filter,
   createEvent,
@@ -9,22 +10,22 @@ import {
   SubscriptionOptions,
   ZapClient,
   verifySignature,
-} from "../../src";
-import { createSignedEvent } from "../../src/nip01/event";
-import { NostrRelay } from "../../src/testing";
-import type { DiagnosticLogger } from "../../src/utils/logger";
-import * as nip57 from "../../src/nip57";
+} from "../../src/index.js";
+import { createSignedEvent } from "../../src/nip01/event.js";
+import { NostrRelay } from "../../src/testing/index.js";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
+import * as nip57 from "../../src/nip57/index.js";
 
 function createDiagnosticLogger(): DiagnosticLogger & {
-  error: jest.Mock;
-  warn: jest.Mock;
+  error: Mock;
+  warn: Mock;
 } {
   return {
-    error: jest.fn(),
-    warn: jest.fn(),
-    info: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   };
 }
 
@@ -103,19 +104,19 @@ const RECEIPT: NostrEvent = {
 
 async function advanceFakeTimersByTime(milliseconds: number): Promise<void> {
   await Promise.resolve();
-  jest.advanceTimersByTime(milliseconds);
+  vi.advanceTimersByTime(milliseconds);
   await Promise.resolve();
 }
 
 describe("NIP-57 public clients", () => {
   describe("NostrZapClient", () => {
     afterEach(() => {
-      jest.useRealTimers();
-      jest.restoreAllMocks();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
     });
 
     test("releases every Relay subscription when receipt collection times out", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const relayUrls = ["ws://127.0.0.1:45101", "ws://127.0.0.1:45102"];
       const nostr = new Nostr(relayUrls, {
         relayOptions: { autoReconnect: false },
@@ -138,7 +139,7 @@ describe("NIP-57 public clients", () => {
           (relayUrl) => nostr.getRelay(relayUrl)?.getSubscriptionIds().size,
         ),
       ).toEqual([0, 0]);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     test("releases its timeout when a Relay reaches end of stored events", async () => {
@@ -157,7 +158,7 @@ describe("NIP-57 public clients", () => {
           relayOptions: { autoReconnect: false },
         });
         await nostr.connectToRelays();
-        jest.useFakeTimers();
+        vi.useFakeTimers();
         const client = new NostrZapClient({ client: nostr });
 
         const collection = client.fetchZapReceipts();
@@ -165,9 +166,9 @@ describe("NIP-57 public clients", () => {
 
         await expect(collection).resolves.toEqual([]);
         expect(nostr.getRelay(relay.url)?.getSubscriptionIds().size).toBe(0);
-        expect(jest.getTimerCount()).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
       } finally {
-        jest.useRealTimers();
+        vi.useRealTimers();
         nostr?.disconnectFromRelays();
         await relay?.close();
         if (!isBun) {
@@ -245,7 +246,7 @@ describe("NIP-57 public clients", () => {
     });
 
     test("releases IDs returned after a synchronous end-of-stored-events callback", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const nostr = new ScriptedNostr();
       nostr.reachesEoseSynchronously = true;
       const client = new NostrZapClient({ client: nostr });
@@ -257,11 +258,11 @@ describe("NIP-57 public clients", () => {
         ["relay-one"],
         ["relay-two"],
       ]);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     test("ignores an event emitted after synchronous end-of-stored-events", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const nostr = new ScriptedNostr();
       nostr.reachesEoseSynchronously = true;
       nostr.eventAfterSynchronousEose = RECEIPT;
@@ -272,11 +273,11 @@ describe("NIP-57 public clients", () => {
         ["relay-one"],
         ["relay-two"],
       ]);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     test("ignores late events and duplicate terminal signals after settling once", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const nostr = new ScriptedNostr();
       const client = new NostrZapClient({ client: nostr });
 
@@ -295,11 +296,11 @@ describe("NIP-57 public clients", () => {
         ["relay-two"],
       ]);
       expect(nostr.activeSubscriptionIds.size).toBe(0);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     test("rejects a subscribe error without creating a timeout", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const nostr = new ScriptedNostr();
       nostr.subscribeError = new Error("Relay subscription failed");
       const client = new NostrZapClient({ client: nostr });
@@ -309,11 +310,11 @@ describe("NIP-57 public clients", () => {
       );
       expect(nostr.activeSubscriptionIds.size).toBe(0);
       expect(nostr.releasedSubscriptionIds).toEqual([]);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     test("settles and attempts every ID when one Relay cleanup throws", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const logger = createDiagnosticLogger();
       const nostr = new ScriptedNostr();
       const cleanupError = new Error("malformed CLOSE transport");
@@ -335,11 +336,11 @@ describe("NIP-57 public clients", () => {
         ["relay-two"],
       ]);
       expect(nostr.activeSubscriptionIds).toEqual(new Set(["relay-one"]));
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     test("rejects malformed subscription IDs without leaving a timeout", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const nostr = new ScriptedNostr();
       nostr.returnedSubscriptionIds = ["relay-one", null, "relay-two"];
       const client = new NostrZapClient({ client: nostr });
@@ -350,11 +351,11 @@ describe("NIP-57 public clients", () => {
         ["relay-one"],
         ["relay-two"],
       ]);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     test("validates malformed IDs before honoring synchronous end-of-stored-events", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const nostr = new ScriptedNostr();
       nostr.reachesEoseSynchronously = true;
       nostr.returnedSubscriptionIds = ["relay-one", null, "relay-two"];
@@ -366,7 +367,7 @@ describe("NIP-57 public clients", () => {
         ["relay-one"],
         ["relay-two"],
       ]);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     });
 
     test("keeps malformed invoice validation quiet or routes it to the injected logger", async () => {
@@ -399,7 +400,7 @@ describe("NIP-57 public clients", () => {
           ["p", recipient],
         ],
       };
-      const consoleError = jest
+      const consoleError = vi
         .spyOn(console, "error")
         .mockImplementation(() => {});
 
@@ -442,17 +443,17 @@ describe("NIP-57 public clients", () => {
         Object.defineProperty(globalThis, "fetch", {
           configurable: true,
           writable: true,
-          value: jest.fn(),
+          value: vi.fn(),
         });
         installedFetchForTest = true;
       }
 
-      return jest.spyOn(globalThis, "fetch");
+      return vi.spyOn(globalThis, "fetch");
     };
 
     afterEach(() => {
-      jest.useRealTimers();
-      jest.restoreAllMocks();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
       if (installedFetchForTest) {
         delete (globalThis as { fetch?: typeof fetch }).fetch;
         installedFetchForTest = false;
@@ -462,7 +463,7 @@ describe("NIP-57 public clients", () => {
     test("is quiet by default and routes LNURL failures to an injected diagnostic logger", async () => {
       const fetchError = new Error("LNURL endpoint unavailable");
       spyOnGlobalFetch().mockRejectedValue(fetchError);
-      const consoleError = jest
+      const consoleError = vi
         .spyOn(console, "error")
         .mockImplementation(() => {});
       const nostr = new Nostr();
@@ -506,7 +507,7 @@ describe("NIP-57 public clients", () => {
       const callbackError = new Error("invoice callback unavailable");
       spyOnGlobalFetch()
         .mockResolvedValueOnce({
-          json: jest.fn().mockResolvedValue({
+          json: vi.fn().mockResolvedValue({
             callback: "https://lnurl.test/callback",
             maxSendable: 10_000,
             minSendable: 1,
@@ -548,7 +549,7 @@ describe("NIP-57 public clients", () => {
       nostr.setPrivateKey(realPrivateKey);
       spyOnGlobalFetch()
         .mockResolvedValueOnce({
-          json: jest.fn().mockResolvedValue({
+          json: vi.fn().mockResolvedValue({
             callback: "https://lnurl.test/callback",
             maxSendable: 10_000,
             minSendable: 1,
@@ -559,7 +560,7 @@ describe("NIP-57 public clients", () => {
           }),
         } as unknown as Response)
         .mockResolvedValueOnce({
-          json: jest.fn().mockResolvedValue({ pr: "lnbc-valid-invoice" }),
+          json: vi.fn().mockResolvedValue({ pr: "lnbc-valid-invoice" }),
         } as unknown as Response);
       const client = new ZapClient({ nostrClient: nostr });
 
@@ -594,7 +595,7 @@ describe("NIP-57 public clients", () => {
       nostr.setPrivateKey(privateKey);
       spyOnGlobalFetch()
         .mockResolvedValueOnce({
-          json: jest.fn().mockResolvedValue({
+          json: vi.fn().mockResolvedValue({
             callback: "https://lnurl.test/callback",
             maxSendable: 10_000,
             minSendable: 1,
@@ -605,7 +606,7 @@ describe("NIP-57 public clients", () => {
           }),
         } as unknown as Response)
         .mockResolvedValueOnce({
-          json: jest.fn().mockResolvedValue({ status: "OK" }),
+          json: vi.fn().mockResolvedValue({ status: "OK" }),
         } as unknown as Response);
       const client = new ZapClient({ nostrClient: nostr });
 
@@ -626,7 +627,7 @@ describe("NIP-57 public clients", () => {
 
     test("bounds a stalled LNURL invoice callback", async () => {
       const nativeSetTimeout = globalThis.setTimeout;
-      const timeoutSpy = jest
+      const timeoutSpy = vi
         .spyOn(globalThis, "setTimeout")
         .mockImplementation(((callback: () => void) =>
           nativeSetTimeout(callback, 0)) as typeof setTimeout);
@@ -635,7 +636,7 @@ describe("NIP-57 public clients", () => {
       nostr.setPrivateKey(privateKey);
       spyOnGlobalFetch()
         .mockResolvedValueOnce({
-          json: jest.fn().mockResolvedValue({
+          json: vi.fn().mockResolvedValue({
             callback: "https://lnurl.test/callback",
             maxSendable: 10_000,
             minSendable: 1,
@@ -681,17 +682,17 @@ describe("NIP-57 public clients", () => {
         Object.defineProperty(globalThis, "fetch", {
           configurable: true,
           writable: true,
-          value: jest.fn(),
+          value: vi.fn(),
         });
         installedFetchForTest = true;
       }
 
-      return jest.spyOn(globalThis, "fetch");
+      return vi.spyOn(globalThis, "fetch");
     };
 
     afterEach(() => {
-      jest.useRealTimers();
-      jest.restoreAllMocks();
+      vi.useRealTimers();
+      vi.restoreAllMocks();
       if (installedFetchForTest) {
         delete (globalThis as { fetch?: typeof fetch }).fetch;
         installedFetchForTest = false;
@@ -700,7 +701,7 @@ describe("NIP-57 public clients", () => {
 
     test("reuses LNURL state per facade instance without sharing it between instances", async () => {
       const fetchSpy = spyOnGlobalFetch().mockResolvedValue({
-        json: jest.fn().mockResolvedValue({
+        json: vi.fn().mockResolvedValue({
           callback: "https://lnurl.test/callback",
           maxSendable: 10_000,
           minSendable: 1,
@@ -746,7 +747,7 @@ describe("NIP-57 public clients", () => {
 
     test("bounds persistent LNURL state with observable eviction", async () => {
       const fetchSpy = spyOnGlobalFetch().mockResolvedValue({
-        json: jest.fn().mockResolvedValue({
+        json: vi.fn().mockResolvedValue({
           callback: "https://lnurl.test/callback",
           maxSendable: 10_000,
           minSendable: 1,
@@ -771,7 +772,7 @@ describe("NIP-57 public clients", () => {
     });
 
     test("both facades produce equivalent receipt filters", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const nostrForNostrFacade = new ScriptedNostr();
       const nostrForZapFacade = new ScriptedNostr();
       nostrForNostrFacade.reachesEoseSynchronously = true;
@@ -835,7 +836,7 @@ describe("NIP-57 public clients", () => {
     });
 
     test("both facades preserve an explicit zero limit for every receipt filter", async () => {
-      jest.useFakeTimers();
+      vi.useFakeTimers();
       const nostrForNostrFacade = new ScriptedNostr();
       const nostrForZapFacade = new ScriptedNostr();
       nostrForNostrFacade.reachesEoseSynchronously = true;
@@ -859,7 +860,7 @@ describe("NIP-57 public clients", () => {
     });
 
     test("both facades calculate equivalent user and event statistics", async () => {
-      jest.spyOn(nip57, "validateZapReceipt").mockImplementation((receipt) => ({
+      vi.spyOn(nip57, "validateZapReceipt").mockImplementation((receipt) => ({
         valid: true,
         amount: receipt.id === RECEIPT.id ? 1_000 : 3_000,
       }));
@@ -919,7 +920,7 @@ describe("NIP-57 public clients", () => {
     });
 
     test("both facades normalize all-invalid receipts to empty statistics", async () => {
-      jest.spyOn(nip57, "validateZapReceipt").mockReturnValue({
+      vi.spyOn(nip57, "validateZapReceipt").mockReturnValue({
         valid: false,
         message: "invalid receipt",
       });

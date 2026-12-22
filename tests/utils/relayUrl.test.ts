@@ -3,7 +3,7 @@ import {
   normalizeRelayUrl,
   validateAndNormalizeRelayUrl,
   RelayUrlValidationError,
-} from "../../src/utils/relayUrl";
+} from "../../src/utils/relayUrl.js";
 
 describe("relayUrl utils", () => {
   describe("preprocessRelayUrl", () => {

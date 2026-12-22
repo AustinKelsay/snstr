@@ -1,8 +1,8 @@
-import { Relay } from "../../src/nip01/relay";
-import { createEvent, createSignedEvent } from "../../src/nip01/event";
-import { NostrEvent, RelayEvent } from "../../src/types/nostr";
-import { getRelaySocket, NostrRelay } from "../../src/testing";
-import { getPublicKey } from "../../src/utils/crypto";
+import { Relay } from "../../src/nip01/relay.js";
+import { createEvent, createSignedEvent } from "../../src/nip01/event.js";
+import { NostrEvent, RelayEvent } from "../../src/types/nostr.js";
+import { getRelaySocket, NostrRelay } from "../../src/testing/index.js";
+import { getPublicKey } from "../../src/utils/crypto.js";
 
 const PRIVATE_KEY = "1".repeat(64);
 

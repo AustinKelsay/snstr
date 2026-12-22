@@ -1,22 +1,28 @@
-import { randomBytes, utf8ToBytes, concatBytes } from "@noble/hashes/utils";
-import { sha256 } from "@noble/hashes/sha2";
+import {
+  randomBytes,
+  utf8ToBytes,
+  concatBytes,
+  hexToBytes,
+} from "@noble/hashes/utils.js";
+import { base64 } from "@scure/base";
+import { sha256 } from "@noble/hashes/sha2.js";
 import {
   extract as hkdf_extract,
   expand as hkdf_expand,
-} from "@noble/hashes/hkdf";
-import { hmac } from "@noble/hashes/hmac";
-import { secp256k1 } from "@noble/curves/secp256k1";
-import { chacha20 } from "@noble/ciphers/chacha";
+} from "@noble/hashes/hkdf.js";
+import { hmac } from "@noble/hashes/hmac.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { chacha20 } from "@noble/ciphers/chacha.js";
 import {
   isValidPrivateKey,
   isValidPublicKeyPoint,
-} from "../utils/key-validation";
+} from "../utils/key-validation.js";
 
 export {
   isValidPrivateKey,
   isValidPublicKeyFormat,
   isValidPublicKeyPoint,
-} from "../utils/key-validation";
+} from "../utils/key-validation.js";
 
 // NIP-44 constants as specified in https://github.com/nostr-protocol/nips/blob/master/44.md
 // const VERSION = 2; // Original hardcoded version
@@ -46,48 +52,10 @@ const MAX_DECODED_PAYLOAD_LENGTH = 65603; // Maximum decoded payload length
 // const MIN_PAYLOAD_SIZE = MIN_CIPHERTEXT_SIZE + MAC_SIZE;
 // const MIN_BASE64_LENGTH = Math.ceil((MIN_PAYLOAD_SIZE * 4) / 3); // Minimum valid base64 length
 
-// RFC 4648 compliant Base64 implementation with proper environment detection
+// RFC 4648 compliant Base64 implementation using @scure/base
 // NIP-44 spec requires: "Base64 ([RFC 4648](https://datatracker.ietf.org/doc/html/rfc4648), with padding)"
 function base64Encode(bytes: Uint8Array): string {
-  // Try browser environment first (most common)
-  if (typeof globalThis?.btoa === "function") {
-    try {
-      // Browser environment: use btoa with binary string conversion
-      return globalThis.btoa(String.fromCharCode(...bytes));
-    } catch (error) {
-      // Fall through to Node.js or manual implementation
-    }
-  }
-
-  // Try Node.js environment
-  if (typeof Buffer !== "undefined") {
-    try {
-      return Buffer.from(bytes).toString("base64");
-    } catch (error) {
-      // Fall through to manual implementation
-    }
-  }
-
-  // Manual RFC 4648 compliant base64 encoding
-  const chars =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let result = "";
-  let i = 0;
-
-  while (i < bytes.length) {
-    const a = bytes[i++];
-    const b = i < bytes.length ? bytes[i++] : 0;
-    const c = i < bytes.length ? bytes[i++] : 0;
-
-    const bitmap = (a << 16) | (b << 8) | c;
-
-    result += chars.charAt((bitmap >> 18) & 63);
-    result += chars.charAt((bitmap >> 12) & 63);
-    result += i - 2 < bytes.length ? chars.charAt((bitmap >> 6) & 63) : "=";
-    result += i - 1 < bytes.length ? chars.charAt(bitmap & 63) : "=";
-  }
-
-  return result;
+  return base64.encode(bytes);
 }
 
 // Base64 validation regex - compiled once for efficiency
@@ -107,77 +75,11 @@ function base64Decode(str: string): Uint8Array {
     throw new Error("NIP-44: Invalid base64 alphabet in ciphertext");
   }
 
-  // Try browser environment first (most common)
-  if (typeof globalThis?.atob === "function") {
-    try {
-      const binaryString = globalThis.atob(str);
-      const bytes = new Uint8Array(binaryString.length);
-      for (let i = 0; i < binaryString.length; i++) {
-        bytes[i] = binaryString.charCodeAt(i);
-      }
-      return bytes;
-    } catch (error) {
-      throw new Error("NIP-44: Invalid base64 encoding in ciphertext");
-    }
+  try {
+    return base64.decode(str);
+  } catch {
+    throw new Error("NIP-44: Invalid base64 encoding in ciphertext");
   }
-
-  // Try Node.js environment
-  if (typeof Buffer !== "undefined") {
-    try {
-      return new Uint8Array(Buffer.from(str, "base64"));
-    } catch (error) {
-      throw new Error("NIP-44: Invalid base64 encoding in ciphertext");
-    }
-  }
-
-  // Fallback: manual RFC 4648 compliant base64 decoding
-  const chars =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  const lookup = new Array(256).fill(-1);
-
-  // Build lookup table
-  for (let i = 0; i < chars.length; i++) {
-    lookup[chars.charCodeAt(i)] = i;
-  }
-  lookup["=".charCodeAt(0)] = 0; // Padding character
-
-  const len = str.length;
-  let bufferLength = Math.floor(len * 0.75);
-  if (str[len - 1] === "=") {
-    bufferLength--;
-    if (str[len - 2] === "=") {
-      bufferLength--;
-    }
-  }
-
-  const bytes = new Uint8Array(bufferLength);
-  let p = 0;
-
-  for (let i = 0; i < len; i += 4) {
-    const encoded1 = lookup[str.charCodeAt(i)];
-    const encoded2 = lookup[str.charCodeAt(i + 1)];
-    const encoded3 = lookup[str.charCodeAt(i + 2)];
-    const encoded4 = lookup[str.charCodeAt(i + 3)];
-
-    if (
-      encoded1 === -1 ||
-      encoded2 === -1 ||
-      encoded3 === -1 ||
-      encoded4 === -1
-    ) {
-      throw new Error("NIP-44: Invalid base64 encoding in ciphertext");
-    }
-
-    bytes[p++] = (encoded1 << 2) | (encoded2 >> 4);
-    if (p < bufferLength) {
-      bytes[p++] = ((encoded2 & 15) << 4) | (encoded3 >> 2);
-    }
-    if (p < bufferLength) {
-      bytes[p++] = ((encoded3 & 3) << 6) | (encoded4 & 63);
-    }
-  }
-
-  return bytes;
 }
 
 /**
@@ -323,13 +225,20 @@ export function getSharedSecret(
   try {
     // For Nostr, we have x-only public keys, so we need to try both possible y-coordinates
     // First, add '02' prefix (even y-coordinate) and try
+    const privateKeyBytes = hexToBytes(privateKey);
     let sharedPoint: Uint8Array;
     try {
-      sharedPoint = secp256k1.getSharedSecret(privateKey, "02" + publicKey);
+      sharedPoint = secp256k1.getSharedSecret(
+        privateKeyBytes,
+        hexToBytes("02" + publicKey),
+      );
     } catch {
       // If that fails, try with '03' prefix (odd y-coordinate)
       try {
-        sharedPoint = secp256k1.getSharedSecret(privateKey, "03" + publicKey);
+        sharedPoint = secp256k1.getSharedSecret(
+          privateKeyBytes,
+          hexToBytes("03" + publicKey),
+        );
       } catch {
         throw new Error(
           "NIP-44: Invalid public key: not a point on the secp256k1 curve",

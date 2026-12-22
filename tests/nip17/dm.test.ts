@@ -3,8 +3,8 @@ import {
   decryptDirectMessage,
   DM_KIND,
   GIFT_WRAP_KIND,
-} from "../../src/nip17";
-import { generateKeypair } from "../../src/utils/crypto";
+} from "../../src/nip17/index.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 
 /**
  * Tests for NIP-17 direct messaging

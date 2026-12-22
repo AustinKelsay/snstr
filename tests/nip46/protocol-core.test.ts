@@ -1,16 +1,16 @@
-import { getPublicKey } from "../../src/utils/crypto";
-import { NIP46RequestCorrelator } from "../../src/nip46/internal/request-correlator";
-import { NIP46ClientEngine } from "../../src/nip46/internal/client-engine";
-import { NIP46Wire } from "../../src/nip46/internal/wire";
-import { NIP46DiagnosticLogger } from "../../src/nip46/utils/diagnostics";
-import { installNip46ClientEngineLifecycleHooks } from "../../src/testing";
+import { getPublicKey } from "../../src/utils/crypto.js";
+import { NIP46RequestCorrelator } from "../../src/nip46/internal/request-correlator.js";
+import { NIP46ClientEngine } from "../../src/nip46/internal/client-engine.js";
+import { NIP46Wire } from "../../src/nip46/internal/wire.js";
+import { NIP46DiagnosticLogger } from "../../src/nip46/utils/diagnostics.js";
+import { installNip46ClientEngineLifecycleHooks } from "../../src/testing/index.js";
 import {
   NIP46ConnectionError,
   NIP46Method,
   NIP46Request,
   NIP46Response,
   NIP46TimeoutError,
-} from "../../src/nip46/types";
+} from "../../src/nip46/types.js";
 
 async function captureRejection(promise: Promise<unknown>): Promise<Error> {
   try {
@@ -161,17 +161,17 @@ describe("NIP-46 protocol core", () => {
       connectionEntered = resolve;
     });
     const restoreLifecycle = installNip46ClientEngineLifecycleHooks(engine, {
-      prepareConnection: jest.fn(async () => {
+      prepareConnection: vi.fn(async () => {
         events.push("connect-start");
         connectionEntered();
         await connectionGate;
       }),
-      setupSubscription: jest.fn(async () => undefined),
-      cleanup: jest.fn(async () => {
+      setupSubscription: vi.fn(async () => undefined),
+      cleanup: vi.fn(async () => {
         events.push("cleanup");
       }),
     });
-    jest.spyOn(engine, "request").mockImplementation(async (method) => {
+    vi.spyOn(engine, "request").mockImplementation(async (method) => {
       events.push(method);
       return { id: method, result: "ack" };
     });
@@ -209,11 +209,11 @@ describe("NIP-46 protocol core", () => {
     });
     let cleanupCalls = 0;
     const restoreLifecycle = installNip46ClientEngineLifecycleHooks(engine, {
-      prepareConnection: jest.fn(async () => {
+      prepareConnection: vi.fn(async () => {
         events.push("connect-failed");
         throw new Error("expected connect failure");
       }),
-      cleanup: jest.fn(async () => {
+      cleanup: vi.fn(async () => {
         cleanupCalls += 1;
         events.push(`cleanup-${cleanupCalls}-start`);
         if (cleanupCalls === 1) {

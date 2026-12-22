@@ -5,9 +5,9 @@ import {
   getMessageKeys,
   decodePayload,
   hmacWithAAD,
-} from "../../src/nip44";
-import { hexToBytes } from "@noble/hashes/utils";
-import { secp256k1 } from "@noble/curves/secp256k1";
+} from "../../src/nip44/index.js";
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -20,7 +20,7 @@ const testVectors = JSON.parse(
 
 // Helper function to get the public key for a given private key
 function getPublicKeyHex(privateKeyHex: string): string {
-  const publicKey = secp256k1.getPublicKey(privateKeyHex, false); // Get uncompressed public key
+  const publicKey = secp256k1.getPublicKey(hexToBytes(privateKeyHex), false); // Get uncompressed public key
   return Buffer.from(publicKey.slice(1, 33)).toString("hex"); // Return x-coordinate only
 }
 

@@ -2,11 +2,11 @@
  * Utility functions for NIP-57 (Lightning Zaps)
  */
 
-import { LnurlPayResponse } from "./index";
+import { LnurlPayResponse } from "./index.js";
 import { bech32 } from "@scure/base";
 import { decode } from "light-bolt11-decoder";
-import type { DiagnosticLogger } from "../utils/logger";
-import { reportNIP57Diagnostic } from "./diagnostics";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import { reportNIP57Diagnostic } from "./diagnostics.js";
 
 /**
  * Type definition for bolt11 invoice decoding

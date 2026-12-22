@@ -3,11 +3,11 @@ import {
   SimpleNIP46Bunker,
   NostrRemoteSignerBunker,
   generateKeypair,
-} from "../../src";
-import { NostrRelay, replaceNip46RateLimiterDestroy } from "../../src/testing";
-import { NIP46RateLimiter } from "../../src/nip46/utils/rate-limiter";
+} from "../../src/index.js";
+import { NostrRelay, replaceNip46RateLimiterDestroy } from "../../src/testing/index.js";
+import { NIP46RateLimiter } from "../../src/nip46/utils/rate-limiter.js";
 
-jest.setTimeout(60000); // 60 second timeout for performance tests to handle full test suite load
+vi.setConfig({ testTimeout: 60000 }); // 60 second timeout for performance tests to handle full test suite load
 
 describe("[slow] NIP-46 Performance & DoS Protection", () => {
   let relay: NostrRelay;
@@ -559,7 +559,7 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
     test("Stop method handles errors gracefully", async () => {
       const restoreDestroy = replaceNip46RateLimiterDestroy(
         managedBunker,
-        jest.fn(() => {
+        vi.fn(() => {
           throw new Error("Mock rate limiter error");
         }),
       );
@@ -568,7 +568,7 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
       restoreDestroy();
     });
 
-    test("rate limiter should clean up old data", (done) => {
+    test("rate limiter should clean up old data", async () => {
       const rateLimiter = new NIP46RateLimiter({
         cleanupIntervalMs: 100, // Very short for testing
       });
@@ -580,14 +580,13 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
       expect(initialStats.totalClients).toBe(1);
 
       // Wait for cleanup to run
-      setTimeout(() => {
-        // Make sure cleanup doesn't remove active clients immediately
-        const statsAfterShortTime = rateLimiter.getStats();
-        expect(statsAfterShortTime.totalClients).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, 150));
 
-        rateLimiter.destroy();
-        done();
-      }, 150);
+      // Make sure cleanup doesn't remove active clients immediately
+      const statsAfterShortTime = rateLimiter.getStats();
+      expect(statsAfterShortTime.totalClients).toBe(1);
+
+      rateLimiter.destroy();
     });
 
     test("rate limiter should be properly destroyable", () => {

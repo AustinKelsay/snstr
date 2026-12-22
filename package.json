@@ -1,220 +1,168 @@
 {
   "name": "snstr",
-  "version": "0.5.0",
-  "packageManager": "npm@9.8.1",
-  "description": "Secure Nostr Software Toolkit for Renegades - A comprehensive TypeScript library for Nostr protocol implementation",
+  "version": "1.0.0-alpha.0",
+  "type": "module",
+  "sideEffects": false,
+  "description": "Secure Nostr Software Toolkit for Renegades - A modern, modular TypeScript library for the Nostr protocol",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "files": [
-    "dist/src/**",
-    "dist/esm/src/**",
-    "dist/esm/package.json",
+    "dist/**",
     "README.md",
     "LICENSE"
   ],
-  "main": "dist/src/index.js",
-  "types": "dist/src/index.d.ts",
-  "react-native": "./dist/esm/src/entries/index.web.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "react-native": {
-        "types": "./dist/esm/src/entries/index.web.d.ts",
-        "default": "./dist/esm/src/entries/index.web.js"
-      },
-      "browser": {
-        "types": "./dist/esm/src/entries/index.web.d.ts",
-        "default": "./dist/esm/src/entries/index.web.js"
-      },
-      "types": "./dist/src/index.d.ts",
-      "import": "./dist/esm/src/index.js",
-      "require": "./dist/src/index.js",
-      "default": "./dist/src/index.js"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
-    "./nip07-ambient": {
-      "types": "./dist/src/nip07/ambient.d.ts",
-      "import": "./dist/esm/src/nip07/ambient.js",
-      "require": "./dist/src/nip07/ambient.js",
-      "default": "./dist/src/nip07/ambient.js"
+    "./crypto": {
+      "types": "./dist/utils/crypto.d.ts",
+      "import": "./dist/utils/crypto.js"
+    },
+    "./event": {
+      "types": "./dist/nip01/event.d.ts",
+      "import": "./dist/nip01/event.js"
+    },
+    "./validation": {
+      "types": "./dist/nip01/validation.d.ts",
+      "import": "./dist/nip01/validation.js"
+    },
+    "./types": {
+      "types": "./dist/types/nostr.d.ts",
+      "import": "./dist/types/nostr.js"
+    },
+    "./protocol": {
+      "types": "./dist/types/protocol.d.ts",
+      "import": "./dist/types/protocol.js"
+    },
+    "./signer": {
+      "types": "./dist/signer/index.d.ts",
+      "import": "./dist/signer/index.js"
+    },
+    "./relay": {
+      "types": "./dist/nip01/relay.d.ts",
+      "import": "./dist/nip01/relay.js"
+    },
+    "./pool": {
+      "types": "./dist/nip01/relayPool.d.ts",
+      "import": "./dist/nip01/relayPool.js"
+    },
+    "./nip02": {
+      "types": "./dist/nip02/index.d.ts",
+      "import": "./dist/nip02/index.js"
     },
     "./nip04": {
-      "react-native": {
-        "types": "./dist/esm/src/nip04/web.d.ts",
-        "default": "./dist/esm/src/nip04/web.js"
-      },
-      "browser": {
-        "types": "./dist/esm/src/nip04/web.d.ts",
-        "default": "./dist/esm/src/nip04/web.js"
-      },
-      "types": "./dist/src/nip04/index.d.ts",
-      "import": "./dist/esm/src/nip04/index.js",
-      "require": "./dist/src/nip04/index.js",
-      "default": "./dist/src/nip04/index.js"
+      "types": "./dist/nip04/index.d.ts",
+      "import": "./dist/nip04/index.js"
+    },
+    "./nip05": {
+      "types": "./dist/nip05/index.d.ts",
+      "import": "./dist/nip05/index.js"
+    },
+    "./nip07": {
+      "types": "./dist/nip07/index.d.ts",
+      "import": "./dist/nip07/index.js"
+    },
+    "./nip07-ambient": {
+      "types": "./dist/nip07/ambient.d.ts",
+      "import": "./dist/nip07/ambient.js"
+    },
+    "./nip09": {
+      "types": "./dist/nip09/index.d.ts",
+      "import": "./dist/nip09/index.js"
+    },
+    "./nip10": {
+      "types": "./dist/nip10/index.d.ts",
+      "import": "./dist/nip10/index.js"
+    },
+    "./nip11": {
+      "types": "./dist/nip11/index.d.ts",
+      "import": "./dist/nip11/index.js"
+    },
+    "./nip17": {
+      "types": "./dist/nip17/index.d.ts",
+      "import": "./dist/nip17/index.js"
+    },
+    "./nip19": {
+      "types": "./dist/nip19/index.d.ts",
+      "import": "./dist/nip19/index.js"
+    },
+    "./nip21": {
+      "types": "./dist/nip21/index.d.ts",
+      "import": "./dist/nip21/index.js"
+    },
+    "./nip29": {
+      "types": "./dist/nip29/index.d.ts",
+      "import": "./dist/nip29/index.js"
+    },
+    "./nip42": {
+      "types": "./dist/nip42/index.d.ts",
+      "import": "./dist/nip42/index.js"
+    },
+    "./nip44": {
+      "types": "./dist/nip44/index.d.ts",
+      "import": "./dist/nip44/index.js"
+    },
+    "./nip46": {
+      "types": "./dist/nip46/index.d.ts",
+      "import": "./dist/nip46/index.js"
+    },
+    "./nip47": {
+      "types": "./dist/nip47/index.d.ts",
+      "import": "./dist/nip47/index.js"
+    },
+    "./nip50": {
+      "types": "./dist/nip50/index.d.ts",
+      "import": "./dist/nip50/index.js"
+    },
+    "./nip56": {
+      "types": "./dist/nip56/index.d.ts",
+      "import": "./dist/nip56/index.js"
+    },
+    "./nip57": {
+      "types": "./dist/nip57/index.d.ts",
+      "import": "./dist/nip57/index.js"
+    },
+    "./nip65": {
+      "types": "./dist/nip65/index.d.ts",
+      "import": "./dist/nip65/index.js"
+    },
+    "./nip66": {
+      "types": "./dist/nip66/index.d.ts",
+      "import": "./dist/nip66/index.js"
+    },
+    "./nip70": {
+      "types": "./dist/nip70/index.d.ts",
+      "import": "./dist/nip70/index.js"
+    },
+    "./nip86": {
+      "types": "./dist/nip86/index.d.ts",
+      "import": "./dist/nip86/index.js"
     },
     "./testing": {
-      "types": "./dist/src/testing/index.d.ts",
-      "import": "./dist/esm/src/testing/index.js",
-      "require": "./dist/src/testing/index.js",
-      "default": "./dist/src/testing/index.js"
-    },
-    "./utils/ephemeral-relay": {
-      "types": "./dist/src/utils/ephemeral-relay.d.ts",
-      "import": "./dist/esm/src/utils/ephemeral-relay.js",
-      "require": "./dist/src/utils/ephemeral-relay.js",
-      "default": "./dist/src/utils/ephemeral-relay.js"
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/testing/index.js"
     }
   },
   "scripts": {
-    "// Build": "-------------- Build Commands --------------",
-    "build": "npx rimraf dist && npm run build:cjs && npm run build:esm",
-    "build:cjs": "tsc -p tsconfig.build.json",
-    "build:esm": "tsc -p tsconfig.esm.json && node scripts/postbuild-esm.js",
-    "pack:verify": "node scripts/verify-pack.js",
-    "package-manager:verify": "node scripts/verify-package-manager.js",
-    "commands:verify": "node scripts/verify-commands.js",
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "pack:verify": "node scripts/verify-pack.mjs",
     "prepack": "npm run build && npm run pack:verify",
-    "build:examples": "tsc -p examples/tsconfig.json",
-    "// Lint & Format": "-------------- Code Quality --------------",
-    "lint": "eslint . --ext .ts",
-    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\" \"examples/**/*.ts\"",
-    "// Test Main": "-------------- Main Test Commands --------------",
-    "test": "node scripts/run-test-lane.js jest routine",
-    "test:watch": "node scripts/run-test-lane.js jest routine --watch",
-    "test:coverage": "node scripts/run-test-lane.js jest routine --coverage",
-    "test:coverage:all": "node scripts/run-test-lane.js jest all --coverage",
-    "test:slow": "node scripts/run-test-lane.js jest slow",
-    "test:integration": "jest tests/integration.test.ts",
-    "// Bun Migration": "-------------- Bun Test Migration --------------",
-    "test:bun": "node scripts/run-test-lane.js bun routine",
-    "test:bun:watch": "node scripts/run-test-lane.js bun routine --watch",
-    "test:bun:slow": "node scripts/run-test-lane.js bun slow",
-    "test:bun:all": "bun run test:bun && bun run test:bun:slow",
-    "// Test Core": "-------------- Core Component Tests --------------",
-    "test:nip01": "jest tests/nip01",
-    "test:nip01:event": "jest tests/nip01/event",
-    "test:nip01:relay": "jest tests/nip01/relay",
-    "test:event": "jest tests/nip01/event/event.test.ts",
-    "test:event:ordering": "jest tests/nip01/event/event-ordering.test.ts",
-    "test:event:addressable": "jest tests/nip01/event/addressable-events.test.ts",
-    "test:nostr": "jest tests/nip01/nostr.test.ts",
-    "test:nip01:relay:connection": "jest tests/nip01/relay/relay.test.ts",
-    "test:nip01:relay:filter": "jest tests/nip01/relay/filters.test.ts",
-    "test:nip01:relay:reconnect": "jest tests/nip01/relay/relay-reconnect.test.ts",
-    "test:nip01:relay:pool": "jest tests/nip01/relay/relayPool.test.ts",
-    "test:nip01:relay:websocket": "jest tests/nip01/relay/websocket-implementation.test.ts",
-    "test:crypto:core": "jest tests/utils/crypto.test.ts",
-    "test:utils:relayUrl": "jest tests/utils/relayUrl.test.ts",
-    "// Test NIP": "-------------- NIP-specific Tests --------------",
-    "test:nip02": "jest tests/nip02",
-    "test:nip04": "jest tests/nip04",
-    "test:nip05": "jest tests/nip05",
-    "test:nip07": "jest tests/nip07",
-    "test:nip09": "jest tests/nip09",
-    "test:nip10": "jest tests/nip10",
-    "test:nip11": "jest tests/nip11",
-    "test:nip17": "jest tests/nip17",
-    "test:nip19": "jest tests/nip19",
-    "test:nip21": "jest tests/nip21",
-    "test:nip29": "jest tests/nip29",
-    "test:nip42": "jest tests/nip42",
-    "test:nip44": "jest tests/nip44",
-    "test:nip46": "jest tests/nip46",
-    "test:nip47": "jest tests/nip47",
-    "test:nip50": "jest tests/nip50",
-    "test:nip56": "jest tests/nip56",
-    "test:nip57": "jest tests/nip57",
-    "test:nip65": "jest tests/nip65",
-    "test:nip66": "jest tests/nip66",
-    "test:nip70": "jest tests/nip70",
-    "test:nip86": "jest tests/nip86",
-    "// Test Groups": "-------------- Test Category Groups --------------",
-    "test:all": "npm test && npm run test:slow",
-    "test:crypto": "jest tests/utils/crypto.test.ts tests/nip04 tests/nip44",
-    "test:identity": "jest tests/nip05 tests/nip07 tests/nip19",
-    "test:protocols": "jest tests/nip46 tests/nip47 tests/nip57",
-    "// Example Basic": "-------------- Basic Examples --------------",
-    "example": "ts-node examples/basic-example.ts",
-    "example:verbose": "VERBOSE=true ts-node examples/basic-example.ts",
-    "example:debug": "DEBUG=true ts-node examples/basic-example.ts",
-    "example:custom-websocket": "ts-node examples/custom-websocket-example.ts",
-    "example:crypto": "ts-node examples/crypto-demo.ts",
-    "example:rate-limits": "ts-node examples/rate-limit-configuration-example.ts",
-    "// Example NIP-01": "-------------- NIP-01 Examples --------------",
-    "example:nip01:event:ordering": "ts-node examples/nip01/event/event-ordering-demo.ts",
-    "example:nip01:event:addressable": "ts-node examples/nip01/event/addressable-events.ts",
-    "example:nip01:event:replaceable": "ts-node examples/nip01/event/replaceable-events.ts",
-    "example:nip01:relay:connection": "ts-node examples/nip01/relay/relay-connection-example.ts",
-    "example:nip01:relay:filters": "ts-node examples/nip01/relay/filter-types-example.ts",
-    "example:nip01:relay:auto-close": "ts-node examples/nip01/relay/auto-unsubscribe-example.ts",
-    "example:nip01:relay:query": "ts-node examples/nip01/relay/relay-query-example.ts",
-    "example:nip01:relay:reconnect": "ts-node examples/nip01/relay/relay-reconnect-example.ts",
-    "example:nip01:relay:pool": "ts-node examples/nip01/relay/relay-pool-example.ts",
-    "example:nip01:url-preprocessing": "ts-node examples/nip01/url-preprocessing-example.ts",
-    "example:nip01:relay:pool-url-normalization": "ts-node examples/nip01/relay-pool-url-normalization-example.ts",
-    "example:nip01:validation": "ts-node examples/client/validation-flow.ts",
-    "// Example NIP": "-------------- Other NIP Examples --------------",
-    "example:nip02": "ts-node examples/nip02/nip02-demo.ts",
-    "example:nip02:pubkey-normalization": "ts-node examples/nip02/pubkey-normalization-example.ts",
-    "example:nip04": "ts-node examples/nip04/direct-message.ts",
-    "example:nip05": "ts-node examples/nip05/nip05-demo.ts",
-    "example:nip09": "ts-node examples/nip09/deletion-request.ts",
-    "example:nip10": "ts-node examples/nip10/nip10-demo.ts",
-    "example:nip07": "cd examples/nip07 && npm install && npm run build && npm start",
-    "example:nip07:build": "cd examples/nip07 && npm install && npm run build",
-    "example:nip07:dm": "ts-node examples/nip07/direct-message.ts",
-    "example:nip11": "ts-node examples/nip11/relay-info-example.ts",
-    "example:nip19": "ts-node examples/nip19/nip19-demo.ts",
-    "example:nip19:bech32": "ts-node examples/nip19/bech32-example.ts",
-    "example:nip19:tlv": "ts-node examples/nip19/tlv-example.ts",
-    "example:nip19:validation": "ts-node examples/nip19/validation-example.ts",
-    "example:nip19:security": "ts-node examples/nip19/nip19-security.ts",
-    "example:nip19:security-example": "ts-node examples/nip19/security-example.ts",
-    "example:nip21": "ts-node examples/nip21/nip21-demo.ts",
-    "example:nip44": "ts-node examples/nip44/nip44-demo.ts",
-    "example:nip44:version-compat": "ts-node examples/nip44/nip44-version-compatibility.ts",
-    "example:nip44:test-vector": "ts-node examples/nip44/nip44-test-vector.ts",
-    "example:nip44:compliance": "ts-node examples/nip44/nip44-compliance-demo.ts",
-    "example:nip17": "ts-node examples/nip17/nip17-demo.ts",
-    "example:nip46": "ts-node examples/nip46/unified-example.ts",
-    "example:nip46:minimal": "ts-node examples/nip46/minimal.ts",
-    "example:nip46:basic": "ts-node examples/nip46/basic-example.ts",
-    "example:nip46:advanced": "ts-node examples/nip46/advanced/remote-signing-demo.ts",
-    "example:nip46:from-scratch": "ts-node examples/nip46/from-scratch/implementation-from-scratch.ts",
-    "example:nip46:simple": "ts-node examples/nip46/simple/simple-example.ts",
-    "example:nip46:simple-client": "ts-node examples/nip46/simple/simple-client-test.ts",
-    "example:nip46:test-all": "ts-node examples/nip46/test-all-examples.ts",
-    "example:nip46:connection-string-validation": "ts-node examples/nip46/connection-string-validation-example.ts",
-    "example:nip47": "ts-node examples/nip47/basic-example.ts",
-    "example:nip47:verbose": "VERBOSE=true ts-node examples/nip47/basic-example.ts",
-    "example:nip47:client-service": "ts-node examples/nip47/basic-client-service.ts",
-    "example:nip47:error-handling": "ts-node examples/nip47/error-handling-example.ts",
-    "example:nip47:expiration": "ts-node examples/nip47/request-expiration-example.ts",
-    "example:nip47:nip44": "ts-node examples/nip47/nip44-encryption.ts",
-    "example:nip47:encryption-negotiation": "ts-node examples/nip47/encryption-negotiation.ts",
-    "example:nip50": "ts-node examples/nip50/search-demo.ts",
-    "example:nip57": "ts-node examples/nip57/basic-example.ts",
-    "example:nip57:client": "ts-node examples/nip57/zap-client-example.ts",
-    "example:nip57:lnurl": "ts-node examples/nip57/lnurl-server-simulation.ts",
-    "example:nip57:validation": "ts-node examples/nip57/invoice-validation-example.ts",
-    "example:nip65": "ts-node examples/nip65/nip65-demo.ts",
-    "example:nip66": "ts-node examples/nip66/nip66-demo.ts",
-    "// Example Groups": "-------------- Example Category Groups --------------",
-    "example:all": "npm run example",
-    "example:basic": "npm run example && npm run example:crypto && npm run example:nip04",
-    "example:nip01": "npm run example:nip01:event:ordering && npm run example:nip01:relay:connection && npm run example:nip01:relay:query && npm run example:nip01:validation",
-    "example:messaging": "npm run example:nip04 && npm run example:nip44 && npm run example:nip17",
-    "example:identity": "npm run example:nip05 && npm run example:nip07 && npm run example:nip19",
-    "example:payments": "npm run example:nip47 && npm run example:nip57",
-    "example:advanced": "npm run example:nip46 && npm run example:nip47:error-handling",
-    "example:validation": "npm run example:nip01:validation",
-    "// Release": "-------------- Release Commands --------------",
-    "release:prepare": "npm run lint && npm test && npm run build && npm run pack:verify",
-    "release:patch": "npm run release:prepare && npm version patch",
-    "release:minor": "npm run release:prepare && npm version minor",
-    "release:major": "npm run release:prepare && npm version major",
-    "release:push": "git push && git push --tags",
-    "release": "npm run release:patch && npm run release:push",
-    "// Branch Management": "-------------- Branch Management --------------",
-    "promote": "scripts/promote-to-main.sh",
-    "// App Shortcuts": "-------------- Application Shortcuts --------------",
-    "start": "npm run example:nip07"
+    "lint": "eslint src tests",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\"",
+    "test": "vitest run --exclude tests/nip44/nip44-performance-security.test.ts --exclude tests/nip46/performance-security.test.ts",
+    "test:watch": "vitest",
+    "test:slow": "vitest run tests/nip44/nip44-performance-security.test.ts tests/nip46/performance-security.test.ts",
+    "test:all": "vitest run",
+    "test:coverage": "vitest run --coverage --exclude tests/nip44/nip44-performance-security.test.ts --exclude tests/nip46/performance-security.test.ts",
+    "test:coverage:all": "vitest run --coverage",
+    "promote": "scripts/promote-to-main.sh"
   },
   "keywords": [
     "nostr",
@@ -223,7 +171,8 @@
     "client",
     "relay",
     "typescript",
-    "lightweight",
+    "esm",
+    "nip44",
     "nip46",
     "remote-signing",
     "encryption",
@@ -233,29 +182,32 @@
   ],
   "author": "plebdev",
   "license": "MIT",
-  "devDependencies": {
-    "@types/crypto-js": "^4.2.2",
-    "@types/jest": "^29.5.11",
-    "@types/node": "^20.10.6",
-    "@types/ws": "^8.18.0",
-    "@typescript-eslint/eslint-plugin": "^6.17.0",
-    "@typescript-eslint/parser": "^6.17.0",
-    "eslint": "^8.56.0",
-    "jest": "^29.7.0",
-    "prettier": "^3.1.1",
-    "rimraf": "^3.0.2",
-    "ts-jest": "^29.1.1",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.3.3"
-  },
   "dependencies": {
-    "@noble/ciphers": "^0.4.1",
-    "@noble/curves": "^1.8.1",
-    "@noble/hashes": "^1.3.3",
-    "@scure/base": "^1.2.4",
-    "crypto-js": "^4.2.0",
-    "light-bolt11-decoder": "^3.2.0",
-    "websocket-polyfill": "^0.0.3",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1",
+    "@scure/base": "^2.5.1",
+    "light-bolt11-decoder": "^3.2.0"
+  },
+  "peerDependencies": {
+    "ws": "^8.18.0"
+  },
+  "peerDependenciesMeta": {
+    "ws": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.0.0",
+    "prettier": "^3.5.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2",
     "ws": "^8.21.0"
   }
 }

@@ -4,18 +4,18 @@ import {
   NostrRemoteSignerClient,
   SimpleNIP46Bunker,
   SimpleNIP46Client,
-} from "../../src";
-import { LogLevel } from "../../src/nip46";
+} from "../../src/index.js";
+import { LogLevel } from "../../src/nip46/index.js";
 import {
   NIP46ConnectionError,
   NIP46DecryptionError,
   NIP46EncryptionError,
   NIP46Error,
   NIP46SigningError,
-} from "../../src/nip46/types";
-import { NostrRelay } from "../../src/testing";
+} from "../../src/nip46/types.js";
+import { NostrRelay } from "../../src/testing/index.js";
 
-jest.setTimeout(30000);
+vi.setConfig({ testTimeout: 30000 });
 
 describe("NIP-46 public facade seams", () => {
   let relay: NostrRelay;

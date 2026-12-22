@@ -8,11 +8,11 @@ import {
   calculateZapSplitAmounts,
   NostrEvent,
   LnurlPayResponse,
-} from "../../src";
-import { generateKeypair } from "../../src";
-import { createSignedEvent, UnsignedEvent } from "../../src/nip01/event";
-import * as cryptoUtils from "../../src/utils/crypto";
-import * as nip57Utils from "../../src/nip57/utils";
+} from "../../src/index.js";
+import { generateKeypair } from "../../src/index.js";
+import { createSignedEvent, UnsignedEvent } from "../../src/nip01/event.js";
+import * as cryptoUtils from "../../src/utils/crypto.js";
+import * as nip57Utils from "../../src/nip57/utils.js";
 
 // Store originals for restoration
 const originalSha256Hex = cryptoUtils.sha256Hex;
@@ -21,11 +21,11 @@ const originalVerifySignatureSync = cryptoUtils.verifySignatureSync;
 const originalParseBolt11Invoice = nip57Utils.parseBolt11Invoice;
 const originalFetchLnurlPayMetadata = nip57Utils.fetchLnurlPayMetadata;
 
-const sha256HexSpy = jest.spyOn(cryptoUtils, "sha256Hex");
-const verifySignatureSpy = jest.spyOn(cryptoUtils, "verifySignature");
-const verifySignatureSyncSpy = jest.spyOn(cryptoUtils, "verifySignatureSync");
-const parseBolt11InvoiceSpy = jest.spyOn(nip57Utils, "parseBolt11Invoice");
-const fetchLnurlPayMetadataSpy = jest.spyOn(
+const sha256HexSpy = vi.spyOn(cryptoUtils, "sha256Hex");
+const verifySignatureSpy = vi.spyOn(cryptoUtils, "verifySignature");
+const verifySignatureSyncSpy = vi.spyOn(cryptoUtils, "verifySignatureSync");
+const parseBolt11InvoiceSpy = vi.spyOn(nip57Utils, "parseBolt11Invoice");
+const fetchLnurlPayMetadataSpy = vi.spyOn(
   nip57Utils,
   "fetchLnurlPayMetadata",
 );
@@ -44,7 +44,7 @@ describe("NIP-57: Lightning Zaps", () => {
 
   // Reset mocks before each test
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     // Reset to original implementations by default
     sha256HexSpy.mockImplementation(originalSha256Hex);
@@ -805,7 +805,7 @@ describe("NIP-57: Lightning Zaps", () => {
   describe("Integration: Full Zap Flow", () => {
     // Clear mocks before each test
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it("should complete the full zap flow with validation", async () => {

@@ -1,7 +1,7 @@
-import { Nostr } from "../src/nip01/nostr";
-import { NostrEvent, RelayEvent } from "../src/types/nostr";
-import { generateKeypair } from "../src/utils/crypto";
-import { startEphemeralRelay, stopEphemeralRelay } from "./utils/test-helpers";
+import { Nostr } from "../src/nip01/nostr.js";
+import { NostrEvent, RelayEvent } from "../src/types/nostr.js";
+import { generateKeypair } from "../src/utils/crypto.js";
+import { startEphemeralRelay, stopEphemeralRelay } from "./utils/test-helpers.js";
 
 describe("Nostr Client Integration", () => {
   let nostr: Nostr;

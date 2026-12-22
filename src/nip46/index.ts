@@ -29,30 +29,29 @@
  */
 
 // Export types
-export * from "./types";
+export * from "./types.js";
 
 // Export client and bunker implementations
-export { NostrRemoteSignerClient } from "./client";
-export { NostrRemoteSignerBunker } from "./bunker";
+export { NostrRemoteSignerClient } from "./client.js";
+export { NostrRemoteSignerBunker } from "./bunker.js";
 
 // Export simplified implementation
-export { SimpleNIP46Client } from "./simple-client";
-export { SimpleNIP46Bunker } from "./simple-bunker";
+export { SimpleNIP46Client } from "./simple-client.js";
+export { SimpleNIP46Bunker } from "./simple-bunker.js";
 
 // Export utilities
-export { Logger, LogLevel } from "../utils/logger";
+export { Logger, LogLevel } from "../utils/logger.js";
 
 export {
   generateRequestId,
-  initializeCrypto,
   createRequest,
   createSuccessResponse,
   createErrorResponse,
-} from "./utils/request-response";
+} from "./utils/request-response.js";
 export {
   buildConnectionString,
   parseConnectionString,
-} from "./utils/connection";
+} from "./utils/connection.js";
 export {
   // Constants
   MAX_CONTENT_SIZE,
@@ -85,7 +84,7 @@ export {
   validateSignature,
   validatePrivateKey,
   validateRelayUrl,
-} from "./utils/validator";
+} from "./utils/validator.js";
 
 // Re-export utility functions from crypto to make the API more convenient
-export { generateKeypair } from "../utils/crypto";
+export { generateKeypair } from "../utils/crypto.js";

@@ -1,15 +1,15 @@
 // NIP-02 implementation will go here
 
-import { NostrEvent, ContactsEvent } from "../types/nostr";
-import { getUnixTime } from "../utils/time";
-import { isValidPublicKeyPoint } from "../utils/key-validation";
-import { isValidRelayUrl } from "../nip19";
-import { normalizeRelayUrl as canonicalizeRelayUrl } from "../utils/relayUrl";
+import { NostrEvent, ContactsEvent } from "../types/nostr.js";
+import { getUnixTime } from "../utils/time.js";
+import { isValidPublicKeyPoint } from "../utils/key-validation.js";
+import { isValidRelayUrl } from "../nip19/index.js";
+import { normalizeRelayUrl as canonicalizeRelayUrl } from "../utils/relayUrl.js";
 import {
   validateArrayAccess,
   safeArrayAccess,
   SecurityValidationError,
-} from "../utils/security-validator";
+} from "../utils/security-validator.js";
 // Assuming NostrEvent and NostrTag are defined in a central types file.
 // Adjust the import path if necessary.
 

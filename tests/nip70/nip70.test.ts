@@ -1,4 +1,4 @@
-import { hasProtectedTag, inheritProtectedTag, withProtectedTag } from "../../src/nip70";
+import { hasProtectedTag, inheritProtectedTag, withProtectedTag } from "../../src/nip70/index.js";
 
 describe("NIP-70 protected tag helpers", () => {
   test("withProtectedTag adds the protected tag once without mutating the input", () => {

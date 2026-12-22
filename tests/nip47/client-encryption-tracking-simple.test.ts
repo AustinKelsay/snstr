@@ -5,19 +5,19 @@
  * prove the matching response path completes end to end.
  */
 
-import { generateKeypair } from "../../src/utils/crypto";
+import { generateKeypair } from "../../src/utils/crypto.js";
 import {
   NostrWalletConnectClient,
   NostrWalletService,
   WalletImplementation,
-} from "../../src/nip47";
+} from "../../src/nip47/index.js";
 import {
   NIP47Method,
   NIP47EncryptionScheme,
   NIP47ConnectionOptions,
   NIP47Logger,
-} from "../../src/nip47/types";
-import { dispatchNip47ClientResponse, NostrRelay } from "../../src/testing";
+} from "../../src/nip47/types.js";
+import { dispatchNip47ClientResponse, NostrRelay } from "../../src/testing/index.js";
 
 describe("NIP-47: Client encryption negotiation", () => {
   let relay: NostrRelay;
@@ -39,7 +39,7 @@ describe("NIP-47: Client encryption negotiation", () => {
 
     // Mock wallet implementation
     const mockWallet: WalletImplementation = {
-      getInfo: jest.fn().mockResolvedValue({
+      getInfo: vi.fn().mockResolvedValue({
         alias: "Test Wallet",
         color: "#ff0000",
         pubkey:
@@ -47,12 +47,12 @@ describe("NIP-47: Client encryption negotiation", () => {
         network: "bitcoin",
         methods: ["get_info", "get_balance"],
       }),
-      getBalance: jest.fn().mockResolvedValue(50000000),
-      payInvoice: jest.fn(),
-      makeInvoice: jest.fn(),
-      lookupInvoice: jest.fn(),
-      listTransactions: jest.fn().mockResolvedValue([]),
-      signMessage: jest.fn(),
+      getBalance: vi.fn().mockResolvedValue(50000000),
+      payInvoice: vi.fn(),
+      makeInvoice: vi.fn(),
+      lookupInvoice: vi.fn(),
+      listTransactions: vi.fn().mockResolvedValue([]),
+      signMessage: vi.fn(),
     };
 
     // Create service that supports both encryption schemes
@@ -109,16 +109,16 @@ describe("NIP-47: Client encryption negotiation", () => {
     const clientKeys = await generateKeypair();
 
     const mockWallet: WalletImplementation = {
-      getInfo: jest.fn().mockResolvedValue({
+      getInfo: vi.fn().mockResolvedValue({
         alias: "NIP-04 Only Wallet",
         methods: ["get_info"],
       }),
-      getBalance: jest.fn().mockResolvedValue(100000),
-      payInvoice: jest.fn(),
-      makeInvoice: jest.fn(),
-      lookupInvoice: jest.fn(),
-      listTransactions: jest.fn().mockResolvedValue([]),
-      signMessage: jest.fn(),
+      getBalance: vi.fn().mockResolvedValue(100000),
+      payInvoice: vi.fn(),
+      makeInvoice: vi.fn(),
+      lookupInvoice: vi.fn(),
+      listTransactions: vi.fn().mockResolvedValue([]),
+      signMessage: vi.fn(),
     };
 
     // Service that only supports NIP-04

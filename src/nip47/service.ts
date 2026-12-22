@@ -1,11 +1,11 @@
-import { Nostr } from "../nip01/nostr";
-import { NostrEvent } from "../types/nostr";
-import { signEvent } from "../utils/crypto";
-import { getEventHash } from "../nip01/event";
-import { getUnixTime } from "../utils/time";
-import { createEvent, createSignedEvent } from "../nip01/event";
-import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04";
-import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44";
+import { Nostr } from "../nip01/nostr.js";
+import { NostrEvent } from "../types/nostr.js";
+import { signEvent } from "../utils/crypto.js";
+import { getEventHash } from "../nip01/event.js";
+import { getUnixTime } from "../utils/time.js";
+import { createEvent, createSignedEvent } from "../nip01/event.js";
+import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04/index.js";
+import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44/index.js";
 import {
   NIP47Method,
   NIP47Request,
@@ -19,17 +19,17 @@ import {
   NIP47NotificationType,
   NIP47ResponseResult,
   NIP47EncryptionScheme,
-} from "./types";
+} from "./types.js";
 import {
   validateArrayAccess,
   safeArrayAccess,
   SecurityValidationError,
-} from "../utils/security-validator";
-import { maybeUnref } from "../utils/timers";
-import { Logger, LogLevel } from "../utils/logger";
-import type { DiagnosticLogger } from "../utils/logger";
-import { dispatchNIP47Request } from "./requestDispatcher";
-import { NIP47RequestParseError, parseNIP47Request } from "./protocol";
+} from "../utils/security-validator.js";
+import { maybeUnref } from "../utils/timers.js";
+import { Logger, LogLevel } from "../utils/logger.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import { dispatchNIP47Request } from "./requestDispatcher.js";
+import { NIP47RequestParseError, parseNIP47Request } from "./protocol.js";
 
 /**
  * TTL Map implementation with automatic cleanup

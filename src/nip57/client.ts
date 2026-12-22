@@ -9,12 +9,12 @@
  * - Working with zap splits
  */
 
-import { NostrEvent, Filter } from "../types/nostr";
-import { LnurlSuccessAction, LnurlInvoiceResponse } from "./types";
-import { Nostr } from "../nip01/nostr";
-import { createSignedEvent } from "../nip01/event";
-import { getUnixTime } from "../utils/time";
-import { getPublicKey } from "../utils/crypto";
+import { NostrEvent, Filter } from "../types/nostr.js";
+import { LnurlSuccessAction, LnurlInvoiceResponse } from "./types.js";
+import { Nostr } from "../nip01/nostr.js";
+import { createSignedEvent } from "../nip01/event.js";
+import { getUnixTime } from "../utils/time.js";
+import { getPublicKey } from "../utils/crypto.js";
 import {
   createZapRequest,
   validateZapReceipt,
@@ -22,15 +22,15 @@ import {
   ZapValidationResult,
   parseZapSplit,
   calculateZapSplitAmounts,
-} from "./index";
+} from "./index.js";
 import {
   fetchLnurlPayMetadata,
   supportsNostrZaps,
   buildZapCallbackUrl,
-} from "./utils";
-import { Logger } from "../utils/logger";
-import type { DiagnosticLogger } from "../utils/logger";
-import { reportNIP57Diagnostic } from "./diagnostics";
+} from "./utils.js";
+import { Logger } from "../utils/logger.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import { reportNIP57Diagnostic } from "./diagnostics.js";
 
 const LNURL_CACHE_CAPACITY = 256;
 const LNURL_CALLBACK_TIMEOUT_MS = 10_000;

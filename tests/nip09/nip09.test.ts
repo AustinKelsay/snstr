@@ -1,11 +1,11 @@
-import { generateKeypair } from "../../src/utils/crypto";
-import { createSignedEvent, createTextNote } from "../../src/nip01/event";
+import { generateKeypair } from "../../src/utils/crypto.js";
+import { createSignedEvent, createTextNote } from "../../src/nip01/event.js";
 import {
   createDeletionRequest,
   parseDeletionTargets,
   isDeletionRequestForEvent,
-} from "../../src/nip09";
-import { NostrKind, NostrEvent } from "../../src/types/nostr";
+} from "../../src/nip09/index.js";
+import { NostrKind, NostrEvent } from "../../src/types/nostr.js";
 
 describe("NIP-09", () => {
   let keypair: { privateKey: string; publicKey: string };

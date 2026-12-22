@@ -2,9 +2,9 @@ import {
   SimpleNIP46Client,
   SimpleNIP46Bunker,
   LogLevel,
-} from "../../src/nip46";
-import { NostrRelay } from "../../src/testing";
-import { generateKeypair } from "../../src/utils/crypto";
+} from "../../src/nip46/index.js";
+import { NostrRelay } from "../../src/testing/index.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 
 export interface TestSetup {
   relay: NostrRelay;

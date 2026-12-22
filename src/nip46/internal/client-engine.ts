@@ -1,9 +1,9 @@
-import { Nostr } from "../../nip01/nostr";
-import { NostrEvent, NostrFilter } from "../../types/nostr";
-import { generateKeypair } from "../../utils/crypto";
-import { NIP46DiagnosticLogger } from "../utils/diagnostics";
-import { parseConnectionString } from "../utils/connection";
-import { generateRequestId } from "../utils/request-response";
+import { Nostr } from "../../nip01/nostr.js";
+import { NostrEvent, NostrFilter } from "../../types/nostr.js";
+import { generateKeypair } from "../../utils/crypto.js";
+import { NIP46DiagnosticLogger } from "../utils/diagnostics.js";
+import { parseConnectionString } from "../utils/connection.js";
+import { generateRequestId } from "../utils/request-response.js";
 import {
   NIP46ConnectionError,
   NIP46ConnectionInfo,
@@ -13,9 +13,9 @@ import {
   NIP46Request,
   NIP46Response,
   NIP46TimeoutError,
-} from "../types";
-import { NIP46RequestCorrelator } from "./request-correlator";
-import { NIP46_EVENT_KIND, NIP46Wire } from "./wire";
+} from "../types.js";
+import { NIP46RequestCorrelator } from "./request-correlator.js";
+import { NIP46_EVENT_KIND, NIP46Wire } from "./wire.js";
 
 type RelayStrategy = "add" | "replace";
 

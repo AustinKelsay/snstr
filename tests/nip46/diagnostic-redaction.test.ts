@@ -7,8 +7,8 @@ import {
   SimpleNIP46Bunker,
   SimpleNIP46Client,
   generateKeypair,
-} from "../../src";
-import { NostrRelay } from "../../src/testing";
+} from "../../src/index.js";
+import { NostrRelay } from "../../src/testing/index.js";
 
 interface CapturedDiagnostic {
   level: keyof DiagnosticLogger;
@@ -335,7 +335,7 @@ describe("NIP-46 diagnostic redaction", () => {
   test("throwing diagnostics cannot alter public behavior", async () => {
     const userKeys = await generateKeypair();
     const signerKeys = await generateKeypair();
-    const setLevel = jest.fn(() => {
+    const setLevel = vi.fn(() => {
       throw new Error("set level failed");
     });
     const throwDiagnostic = (): never => {

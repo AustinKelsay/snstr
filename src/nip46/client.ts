@@ -1,8 +1,8 @@
-import { NostrEvent } from "../types/nostr";
-import { LogLevel } from "../utils/logger";
-import { NIP46DiagnosticLogger } from "./utils/diagnostics";
-import { generateRequestId } from "./utils/request-response";
-import { NIP46ClientEngine } from "./internal/client-engine";
+import { NostrEvent } from "../types/nostr.js";
+import { LogLevel } from "../utils/logger.js";
+import { NIP46DiagnosticLogger } from "./utils/diagnostics.js";
+import { generateRequestId } from "./utils/request-response.js";
+import { NIP46ClientEngine } from "./internal/client-engine.js";
 import {
   NIP46ClientOptions,
   NIP46ConnectionError,
@@ -13,7 +13,7 @@ import {
   NIP46SigningError,
   NIP46TimeoutError,
   NIP46UnsignedEventData,
-} from "./types";
+} from "./types.js";
 
 const DEFAULT_TIMEOUT = 30000;
 

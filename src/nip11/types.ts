@@ -3,4 +3,4 @@ export type {
   RelayLimitation,
   RelayFees,
   FeeSchedule,
-} from "../types/nostr";
+} from "../types/nostr.js";

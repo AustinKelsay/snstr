@@ -25,9 +25,9 @@ import {
   reduceGroupAdmins,
   reduceGroupMembers,
   reduceGroupMembershipStatus,
-} from "../../src/nip29";
-import { createSignedEvent } from "../../src/nip01/event";
-import { generateKeypair } from "../../src/utils/crypto";
+} from "../../src/nip29/index.js";
+import { createSignedEvent } from "../../src/nip01/event.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 
 describe("NIP-29", () => {
   test("should create and parse group metadata events", async () => {

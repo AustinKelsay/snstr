@@ -1,22 +1,22 @@
-import type { Nostr } from "../nip01/nostr";
-import type { Relay } from "../nip01/relay";
-import type { RelayRegistry } from "../nip01/relayRegistry";
-import type { NostrRemoteSignerBunker } from "../nip46/bunker";
-import type { NIP46ClientEngine } from "../nip46/internal/client-engine";
-import type { NIP46RateLimiter } from "../nip46/utils/rate-limiter";
-import type { NIP46Request, NIP46Response } from "../nip46/types";
-import type { NostrWalletConnectClient } from "../nip47/client";
-import type { NostrWalletService } from "../nip47/service";
+import type { Nostr } from "../nip01/nostr.js";
+import type { Relay } from "../nip01/relay.js";
+import type { RelayRegistry } from "../nip01/relayRegistry.js";
+import type { NostrRemoteSignerBunker } from "../nip46/bunker.js";
+import type { NIP46ClientEngine } from "../nip46/internal/client-engine.js";
+import type { NIP46RateLimiter } from "../nip46/utils/rate-limiter.js";
+import type { NIP46Request, NIP46Response } from "../nip46/types.js";
+import type { NostrWalletConnectClient } from "../nip47/client.js";
+import type { NostrWalletService } from "../nip47/service.js";
 import type {
   NIP47EncryptionScheme,
   NIP47Request,
   NIP47Response,
-} from "../nip47/types";
+} from "../nip47/types.js";
 import type {
   NostrEvent,
   PublishOptions,
   PublishResponse,
-} from "../types/nostr";
+} from "../types/nostr.js";
 
 /** Minimal socket surface used when a test must drive Relay transport behavior. */
 export interface RelayTestSocket {

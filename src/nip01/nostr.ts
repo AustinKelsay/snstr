@@ -1,4 +1,4 @@
-import { Relay } from "./relay";
+import { Relay } from "./relay.js";
 import {
   NostrEvent,
   Filter,
@@ -8,32 +8,32 @@ import {
   PublishOptions,
   PublishResponse,
   SubscriptionOptions,
-} from "../types/nostr";
-import type { RelayConnectionOptions } from "../types/protocol";
-import { getPublicKey, generateKeypair } from "../utils/crypto";
-import { createSignedAuthEvent } from "../nip42";
+} from "../types/nostr.js";
+import type { RelayConnectionOptions } from "../types/protocol.js";
+import { getPublicKey, generateKeypair } from "../utils/crypto.js";
+import { createSignedAuthEvent } from "../nip42/index.js";
 import {
   createSignedEvent,
   createTextNote,
   createDirectMessage,
   createMetadataEvent,
-} from "./event";
-import type { DiagnosticLogger } from "../utils/logger";
+} from "./event.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   protectDiagnosticLogger,
   safeRelayDiagnostic,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.js";
 import {
   validateFilters,
   validateNumber,
   SecurityValidationError,
   checkRateLimit,
   RateLimitState,
-} from "../utils/security-validator";
-import { getRegisteredNIP04 } from "../nip04/registry";
-import { RelayRegistry } from "./relayRegistry";
+} from "../utils/security-validator.js";
+import { decrypt as decryptNIP04 } from "../nip04/index.js";
+import { RelayRegistry } from "./relayRegistry.js";
 
 /**
  * Rate limit configuration for different operation types
@@ -557,10 +557,8 @@ export class Nostr {
     }
 
     // Decrypt the message using our private key and the sender's pubkey
-    // Registry pattern: implementation registered at import time by snstr or snstr/nip04
     try {
-      const { decrypt } = getRegisteredNIP04();
-      return decrypt(this.privateKey, senderPubkey, event.content);
+      return decryptNIP04(this.privateKey, senderPubkey, event.content);
     } catch (error) {
       this.logger.error("Failed to decrypt direct message", {
         eventId: event.id,

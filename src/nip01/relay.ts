@@ -2,7 +2,7 @@ import {
   getInMemoryWebSocket,
   getWebSocketImplementation,
   registerRelayDisconnectObserver,
-} from "../utils/websocket";
+} from "../utils/websocket.js";
 import {
   NostrEvent,
   Filter,
@@ -15,32 +15,32 @@ import {
   NIP20Prefix,
   ParsedOkReason,
   SubscriptionOptions,
-} from "../types/nostr";
+} from "../types/nostr.js";
 import {
   NostrClientMessage,
   NostrCloseMessage,
   NostrReqMessage,
   RelayConnectionOptions,
-} from "../types/protocol";
-import { NostrValidationError, validateRelayIngressEvent } from "./validation";
-import type { DiagnosticLogger } from "../utils/logger";
+} from "../types/protocol.js";
+import { NostrValidationError, validateRelayIngressEvent } from "./validation.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   protectDiagnosticLogger,
   safeRelayDiagnostic,
-} from "../utils/diagnostics";
-import { getSecureRandom, secureRandomHex } from "../utils/security-validator";
-import { maybeUnref } from "../utils/timers";
-import { isLowercaseHexOfLength } from "../utils/wire-validation";
+} from "../utils/diagnostics.js";
+import { getSecureRandom, secureRandomHex } from "../utils/security-validator.js";
+import { maybeUnref } from "../utils/timers.js";
+import { isLowercaseHexOfLength } from "../utils/wire-validation.js";
 import {
   BivariantHandler,
   OpenEventLike,
   CloseEventLike,
   ErrorEventLike,
   MessageEventLike,
-} from "../utils/websocket-types";
-import { RelayEventStore } from "./relayEventStore";
+} from "../utils/websocket-types.js";
+import { RelayEventStore } from "./relayEventStore.js";
 
 type WebSocketLike = {
   readyState: number;

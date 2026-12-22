@@ -7,34 +7,34 @@ import {
   TaggedEvent,
   TagValues,
   EventTags,
-} from "../types/nostr";
-import { getPublicKey, signEvent as signEventCrypto } from "../utils/crypto";
-import { getUnixTime } from "../utils/time";
-import { isValidRelayUrl } from "../nip19";
+} from "../types/nostr.js";
+import { getPublicKey, signEvent as signEventCrypto } from "../utils/crypto.js";
+import { getUnixTime } from "../utils/time.js";
+import { isValidRelayUrl } from "../nip19/index.js";
 import {
   isValidPrivateKey,
   isValidPublicKeyPoint,
-} from "../utils/key-validation";
-import { getRegisteredNIP04 } from "../nip04/registry";
-import { calculateEventHash } from "./serialization";
+} from "../utils/key-validation.js";
+import { encrypt as encryptNIP04 } from "../nip04/index.js";
+import { calculateEventHash } from "./serialization.js";
 import {
   isValidLowercasePublicKeyFormat,
   NostrValidationError,
   sanitizeUnsignedNostrEvent,
   type UnsignedNostrEvent,
   validateSignedNostrEvent,
-} from "./validation";
+} from "./validation.js";
 import {
   validateEventContent,
   validateTags,
   SecurityValidationError,
   validateArrayAccess,
   safeArrayAccess,
-} from "../utils/security-validator";
-import { SECURITY_LIMITS } from "../utils/security-limits";
-import { utf8ByteLength } from "../utils/wire-validation";
+} from "../utils/security-validator.js";
+import { SECURITY_LIMITS } from "../utils/security-limits.js";
+import { utf8ByteLength } from "../utils/wire-validation.js";
 
-export { NostrValidationError } from "./validation";
+export { NostrValidationError } from "./validation.js";
 
 export type UnsignedEvent = UnsignedNostrEvent;
 
@@ -234,9 +234,7 @@ export async function createDirectMessage(
     const pubkey = getPublicKey(privateKey);
 
     // Encrypt the content using NIP-04
-    // Registry pattern: implementation registered at import time by snstr or snstr/nip04
-    const { encrypt } = getRegisteredNIP04();
-    const encryptedContent = encrypt(
+    const encryptedContent = encryptNIP04(
       privateKey,
       recipientPubkey,
       validatedContent,

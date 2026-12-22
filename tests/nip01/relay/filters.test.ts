@@ -9,12 +9,12 @@ import {
   NostrEvent,
   NostrKind,
   RelayEvent,
-} from "../../../src/types/nostr";
-import { Relay } from "../../../src/nip01/relay";
-import { getRelaySocket, NostrRelay } from "../../../src/testing";
-import { createSignedEvent } from "../../../src/nip01/event";
-import { generateKeypair } from "../../../src/utils/crypto";
-import { testUtils } from "../../types";
+} from "../../../src/types/nostr.js";
+import { Relay } from "../../../src/nip01/relay.js";
+import { getRelaySocket, NostrRelay } from "../../../src/testing/index.js";
+import { createSignedEvent } from "../../../src/nip01/event.js";
+import { generateKeypair } from "../../../src/utils/crypto.js";
+import { testUtils } from "../../types/index.js";
 
 // Helper function to wait for events
 const waitForEvents = (

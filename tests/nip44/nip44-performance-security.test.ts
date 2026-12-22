@@ -6,12 +6,13 @@ import {
   getSharedSecret,
   getMessageKeys,
   generateNonce,
-} from "../../src/nip44";
-import { secp256k1 } from "@noble/curves/secp256k1";
+} from "../../src/nip44/index.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { hexToBytes } from "@noble/hashes/utils.js";
 
 // Helper function to get the public key for a given private key
 function getPublicKeyHex(privateKeyHex: string): string {
-  const publicKey = secp256k1.getPublicKey(privateKeyHex, false);
+  const publicKey = secp256k1.getPublicKey(hexToBytes(privateKeyHex), false);
   return Buffer.from(publicKey.slice(1, 33)).toString("hex");
 }
 

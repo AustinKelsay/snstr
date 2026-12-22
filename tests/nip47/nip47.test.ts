@@ -1,12 +1,12 @@
-import { describe, it, expect, beforeAll, afterAll, jest } from "@jest/globals";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import {
   dispatchNip47ServiceRequest,
   NostrRelay,
   replaceNip47CapabilityDiscoveryWait,
   replaceNip47RequestSender,
-} from "../../src/testing";
-import type { NIP47RequestSender } from "../../src/testing";
-import { generateKeypair } from "../../src/utils/crypto";
+} from "../../src/testing/index.js";
+import type { NIP47RequestSender } from "../../src/testing/index.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 import {
   NostrWalletConnectClient,
   NostrWalletService,
@@ -27,17 +27,17 @@ import {
   NIP47Notification,
   NIP47Logger,
   NIP47Response,
-} from "../../src/nip47";
-import { NIP47ClientError } from "../../src/nip47/client";
-import { createEvent, createSignedEvent } from "../../src/nip01/event";
+} from "../../src/nip47/index.js";
+import { NIP47ClientError } from "../../src/nip47/client.js";
+import { createEvent, createSignedEvent } from "../../src/nip01/event.js";
 import {
   decrypt as decryptNIP04,
   encrypt as encryptNIP04,
-} from "../../src/nip04";
-import { getUnixTime } from "../../src/utils/time";
-import type { NostrEvent } from "../../src/types/nostr";
-import { testUtils } from "../types";
-import { validateNIP47Response } from "../../src/nip47/protocol";
+} from "../../src/nip04/index.js";
+import { getUnixTime } from "../../src/utils/time.js";
+import type { NostrEvent } from "../../src/types/nostr.js";
+import { testUtils } from "../types/index.js";
+import { validateNIP47Response } from "../../src/nip47/protocol.js";
 
 // Mock Implementation
 class MockWalletImplementation implements WalletImplementation {
@@ -172,10 +172,10 @@ describe("NIP-47 client initialization fallback", () => {
     );
 
     const transport = fallbackClient.getNostrClient();
-    const connectToRelays = jest
+    const connectToRelays = vi
       .spyOn(transport, "connectToRelays")
       .mockResolvedValue();
-    jest
+    vi
       .spyOn(transport, "subscribe")
       .mockImplementation((_filters, callback) => {
         const ids = [`sub-${subscriptions.length + 1}`];
@@ -183,10 +183,10 @@ describe("NIP-47 client initialization fallback", () => {
         callbacks.push(callback);
         return ids;
       });
-    jest.spyOn(transport, "unsubscribe").mockImplementation((ids) => {
+    vi.spyOn(transport, "unsubscribe").mockImplementation((ids) => {
       unsubscriptions.push([...ids]);
     });
-    jest.spyOn(transport, "disconnectFromRelays").mockImplementation(() => {});
+    vi.spyOn(transport, "disconnectFromRelays").mockImplementation(() => {});
 
     return {
       fallbackClient,
@@ -467,7 +467,7 @@ describe("NIP-47: Nostr Wallet Connect", () => {
     // Clean up resources
     try {
       // Add timeout to ensure cleanup completes
-      jest.setTimeout(5000);
+      vi.setConfig({ testTimeout: 5000 });
 
       // First disconnect the client and service, await if possible
       if (client) {
@@ -536,7 +536,7 @@ describe("NIP-47: Nostr Wallet Connect", () => {
 
   describe("Basic Client-Service Communication", () => {
     it("keeps routine diagnostics quiet by default", async () => {
-      const logSpy = jest.spyOn(console, "log").mockImplementation(() => {});
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
 
       try {
         await client.getInfo();
@@ -558,7 +558,7 @@ describe("NIP-47: Nostr Wallet Connect", () => {
         ),
         serviceKeypair.privateKey,
       );
-      const consoleWarnSpy = jest
+      const consoleWarnSpy = vi
         .spyOn(console, "warn")
         .mockImplementation(() => {});
 
@@ -657,26 +657,26 @@ describe("NIP-47: Nostr Wallet Connect", () => {
     });
 
     it("should get wallet info", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
       const info = await client.getInfo();
       expect(info).toBeDefined();
       if (info) {
         expect(info.methods).toContain(NIP47Method.GET_INFO);
         expect(info.methods).toContain(NIP47Method.GET_BALANCE);
       } else {
-        fail("Info result was null");
+        expect.fail("Info result was null");
       }
     });
 
     it("should get wallet balance", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
       const balance = await client.getBalance();
       expect(typeof balance).toBe("number");
       expect(balance).toBeGreaterThan(0);
     });
 
     it("should create an invoice", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
       const invoice = await client.makeInvoice(1000, "Test invoice");
       expect(invoice).toBeDefined();
       if (invoice) {
@@ -684,12 +684,12 @@ describe("NIP-47: Nostr Wallet Connect", () => {
         expect(invoice.payment_hash).toBeDefined();
         expect(invoice.amount).toBe(1000);
       } else {
-        fail("Invoice was null");
+        expect.fail("Invoice was null");
       }
     });
 
     it("should look up an invoice", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
       const invoice = await client.lookupInvoice({
         payment_hash:
           "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
@@ -699,12 +699,12 @@ describe("NIP-47: Nostr Wallet Connect", () => {
         expect(invoice.payment_hash).toBeDefined();
         expect(invoice.type).toBe(TransactionType.INCOMING);
       } else {
-        fail("Invoice lookup result was null");
+        expect.fail("Invoice lookup result was null");
       }
     });
 
     it("should list transactions", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
       const result = await client.listTransactions({ limit: 10 });
       expect(result).toBeDefined();
       if (result) {
@@ -712,38 +712,38 @@ describe("NIP-47: Nostr Wallet Connect", () => {
         expect(Array.isArray(result.transactions)).toBe(true);
         expect(result.transactions.length).toBeGreaterThan(0);
       } else {
-        fail("Transaction list result was null");
+        expect.fail("Transaction list result was null");
       }
     });
 
     it("should pay an invoice", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
       const payment = await client.payInvoice("lnbc10n1pdummy");
       expect(payment).toBeDefined();
       if (payment) {
         expect(payment.preimage).toBeDefined();
         expect(payment.payment_hash).toBeDefined();
       } else {
-        fail("Payment result was null");
+        expect.fail("Payment result was null");
       }
     });
 
     it("should sign a message", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
       const result = await client.signMessage("Test message");
       expect(result).toBeDefined();
       if (result) {
         expect(result.signature).toBeDefined();
         expect(result.message).toBe("Test message");
       } else {
-        fail("Sign message result was null");
+        expect.fail("Sign message result was null");
       }
     });
   });
 
   describe("Notifications", () => {
     it("should receive notifications from service", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
       // Set up notification handler
       const notificationPromise = new Promise<
         NIP47Notification<NIP47Transaction>
@@ -784,14 +784,14 @@ describe("NIP-47: Nostr Wallet Connect", () => {
 
   describe("Error Handling", () => {
     it("should handle expired requests", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
 
       // Create a request with an already expired timestamp
       const expiredTime = Math.floor(Date.now() / 1000) - 60; // 60 seconds in the past
 
       try {
         await client.getBalance({ expiration: expiredTime });
-        fail("Should have thrown an error for expired request");
+        expect.fail("Should have thrown an error for expired request");
       } catch (error) {
         expect(error).toBeDefined();
         expect((error as NIP47ClientError).code).toBe(
@@ -801,12 +801,12 @@ describe("NIP-47: Nostr Wallet Connect", () => {
     });
 
     it("should handle invalid method errors", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
 
       try {
         // @ts-expect-error - deliberately call with invalid parameters
         await client.makeInvoice(null);
-        fail("Should have thrown an INVALID_REQUEST error");
+        expect.fail("Should have thrown an INVALID_REQUEST error");
       } catch (error) {
         expect(error).toBeDefined();
         expect((error as NIP47ClientError).code).toBe(
@@ -816,11 +816,11 @@ describe("NIP-47: Nostr Wallet Connect", () => {
     });
 
     it("should handle not found errors", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
 
       // Create a more specific mocking that replicates a real NOT_FOUND error
       const testPaymentHash = "nonexistent_hash_123";
-      const lookupSpy = jest
+      const lookupSpy = vi
         .spyOn(wallet, "lookupInvoice")
         .mockImplementation(async (params) => {
           throw {
@@ -831,7 +831,7 @@ describe("NIP-47: Nostr Wallet Connect", () => {
 
       try {
         await client.lookupInvoice({ payment_hash: testPaymentHash });
-        fail("Should have thrown a NOT_FOUND error");
+        expect.fail("Should have thrown a NOT_FOUND error");
       } catch (error) {
         expect(error).toBeDefined();
         const nip47Error = error as NIP47ClientError;
@@ -854,11 +854,11 @@ describe("NIP-47: Nostr Wallet Connect", () => {
     });
 
     it("should handle not found errors with invoice parameter", async () => {
-      jest.setTimeout(10000);
+      vi.setConfig({ testTimeout: 10000 });
 
       // Create a test with invoice parameter instead of payment_hash
       const testInvoice = "lnbc10n1pdummy";
-      const lookupSpy = jest
+      const lookupSpy = vi
         .spyOn(wallet, "lookupInvoice")
         .mockImplementation(async (params) => {
           throw {
@@ -869,7 +869,7 @@ describe("NIP-47: Nostr Wallet Connect", () => {
 
       try {
         await client.lookupInvoice({ invoice: testInvoice });
-        fail("Should have thrown a NOT_FOUND error");
+        expect.fail("Should have thrown a NOT_FOUND error");
       } catch (error) {
         expect(error).toBeDefined();
         const nip47Error = error as NIP47ClientError;
@@ -963,7 +963,7 @@ describe("NIP-47: Nostr Wallet Connect", () => {
         );
 
         // Spy on console.error to verify the error is logged
-        const consoleErrorSpy = jest
+        const consoleErrorSpy = vi
           .spyOn(console, "error")
           .mockImplementation(() => {});
 
@@ -1029,7 +1029,7 @@ describe("NIP-47: Nostr Wallet Connect", () => {
         );
 
         // Spy on console.error to verify the error is logged
-        const consoleErrorSpy = jest
+        const consoleErrorSpy = vi
           .spyOn(console, "error")
           .mockImplementation(() => {});
 

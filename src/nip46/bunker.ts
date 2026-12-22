@@ -1,9 +1,9 @@
-import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44";
-import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04";
-import { NostrEvent } from "../types/nostr";
-import { createSignedEvent } from "../nip01/event";
-import { getUnixTime } from "../utils/time";
-import { generateRequestId } from "./utils/request-response";
+import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44/index.js";
+import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04/index.js";
+import { NostrEvent } from "../types/nostr.js";
+import { createSignedEvent } from "../nip01/event.js";
+import { getUnixTime } from "../utils/time.js";
+import { generateRequestId } from "./utils/request-response.js";
 import {
   NIP46Method,
   NIP46Request,
@@ -16,9 +16,9 @@ import {
   NIP46UnsignedEventData,
   NIP46ErrorCode,
   NIP46ErrorUtils,
-} from "./types";
-import { buildConnectionString } from "./utils/connection";
-import { NIP46RateLimiter } from "./utils/rate-limiter";
+} from "./types.js";
+import { buildConnectionString } from "./utils/connection.js";
+import { NIP46RateLimiter } from "./utils/rate-limiter.js";
 import {
   validateBunkerInitialization,
   validateSecureInitialization,
@@ -28,11 +28,11 @@ import {
   validateBeforeDecryption,
   validateKeypairForCrypto,
   securePermissionCheck,
-} from "./utils/security";
-import { LogLevel } from "../utils/logger";
-import { NIP46DiagnosticLogger } from "./utils/diagnostics";
-import { NIP46BunkerEngine } from "./internal/bunker-engine";
-import { NIP46ReplayGuard } from "./internal/replay-guard";
+} from "./utils/security.js";
+import { LogLevel } from "../utils/logger.js";
+import { NIP46DiagnosticLogger } from "./utils/diagnostics.js";
+import { NIP46BunkerEngine } from "./internal/bunker-engine.js";
+import { NIP46ReplayGuard } from "./internal/replay-guard.js";
 
 export class NostrRemoteSignerBunker {
   private readonly engine: NIP46BunkerEngine;

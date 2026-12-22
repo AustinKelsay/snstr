@@ -1,13 +1,13 @@
-import { Nostr } from "../../nip01/nostr";
-import { NostrEvent, NostrFilter } from "../../types/nostr";
-import { NIP46DiagnosticLogger } from "../utils/diagnostics";
+import { Nostr } from "../../nip01/nostr.js";
+import { NostrEvent, NostrFilter } from "../../types/nostr.js";
+import { NIP46DiagnosticLogger } from "../utils/diagnostics.js";
 import {
   NIP46KeyPair,
   NIP46Method,
   NIP46Request,
   NIP46Response,
-} from "../types";
-import { NIP46_EVENT_KIND, NIP46Wire } from "./wire";
+} from "../types.js";
+import { NIP46_EVENT_KIND, NIP46Wire } from "./wire.js";
 
 const DEFAULT_PUBLISH_TIMEOUT = 10000;
 
