@@ -1,9 +1,9 @@
-import type { EventTemplate, NostrEvent } from "../types/nostr";
+import type { EventTemplate, NostrEvent } from "../types/nostr.js";
 import {
   sanitizeString,
   validateEventContent,
-} from "../utils/security-validator";
-import { SECURITY_LIMITS } from "../utils/security-limits";
+} from "../utils/security-validator.js";
+import { SECURITY_LIMITS } from "../utils/security-limits.js";
 
 export const REPORT_KIND = 1984;
 

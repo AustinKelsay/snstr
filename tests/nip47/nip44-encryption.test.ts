@@ -1,14 +1,6 @@
-import {
-  describe,
-  it,
-  expect,
-  beforeAll,
-  afterAll,
-  beforeEach,
-  afterEach,
-} from "@jest/globals";
-import { NostrRelay } from "../../src/testing";
-import { generateKeypair } from "../../src/utils/crypto";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
+import { NostrRelay } from "../../src/testing/index.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 import {
   NostrWalletConnectClient,
   NostrWalletService,
@@ -23,14 +15,14 @@ import {
   NIP47Transaction,
   TransactionType,
   NIP47Notification,
-} from "../../src/nip47";
-import { NostrEvent } from "../../src/types/nostr";
+} from "../../src/nip47/index.js";
+import { NostrEvent } from "../../src/types/nostr.js";
 import {
   encrypt as encryptNIP04,
   decrypt as decryptNIP04,
-} from "../../src/nip04";
-import { decrypt as decryptNIP44 } from "../../src/nip44";
-import { createSignedEvent } from "../../src/nip01/event";
+} from "../../src/nip04/index.js";
+import { decrypt as decryptNIP44 } from "../../src/nip44/index.js";
+import { createSignedEvent } from "../../src/nip01/event.js";
 
 // Mock Implementation that tracks encryption
 class MockWalletImplementation implements WalletImplementation {

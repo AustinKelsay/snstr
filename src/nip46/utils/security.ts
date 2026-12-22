@@ -2,9 +2,9 @@
  * Security validation utilities for NIP-46
  */
 
-import { isValidPrivateKey } from "../../utils/key-validation";
-import { isHexOfLength } from "../../utils/wire-validation";
-import { NIP46SecurityError, NIP46UnsignedEventData } from "../types";
+import { isValidPrivateKey } from "../../utils/key-validation.js";
+import { isHexOfLength } from "../../utils/wire-validation.js";
+import { NIP46SecurityError, NIP46UnsignedEventData } from "../types.js";
 
 /**
  * Constant-time string comparison to prevent timing attacks
@@ -61,7 +61,9 @@ export function createProductionSafeMessage(
   debugMessage: string,
   prodMessage: string = "Security validation failed",
 ): string {
-  return process.env.NODE_ENV === "production" ? prodMessage : debugMessage;
+  const isProd =
+    typeof process !== "undefined" && process.env?.NODE_ENV === "production";
+  return isProd ? prodMessage : debugMessage;
 }
 
 /**

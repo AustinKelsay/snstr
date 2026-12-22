@@ -1,9 +1,9 @@
-import { Nostr } from "../nip01/nostr";
-import { NostrEvent } from "../types/nostr";
-import { getPublicKey } from "../utils/crypto";
-import { createEvent, createSignedEvent, getEventHash } from "../nip01/event";
-import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04";
-import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44";
+import { RelayPool, type SubscriptionHandle } from "../nip01/relayPool.js";
+import { NostrEvent } from "../types/nostr.js";
+import { getPublicKey } from "../utils/crypto.js";
+import { createEvent, createSignedEvent, getEventHash } from "../nip01/event.js";
+import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04/index.js";
+import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44/index.js";
 import {
   NIP47Method,
   NIP47Request,
@@ -29,11 +29,12 @@ import {
   SignMessageResponseResult,
   NIP47EncryptionScheme,
   GetInfoResponseResult,
-} from "./types";
-import { SecurityValidationError } from "../utils/security-validator";
-import { Logger, LogLevel } from "../utils/logger";
-import type { DiagnosticLogger } from "../utils/logger";
-import { generateNWCURL, parseNIP47Response, parseNWCURL } from "./protocol";
+} from "./types.js";
+import { SecurityValidationError } from "../utils/security-validator.js";
+import { Logger, LogLevel } from "../utils/logger.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import { maybeUnref } from "../utils/timers.js";
+import { generateNWCURL, parseNIP47Response, parseNWCURL } from "./protocol.js";
 
 export { generateNWCURL, parseNWCURL };
 
@@ -147,7 +148,8 @@ export class NostrWalletConnectClient {
   private clientPrivkey: string;
   private clientPubkey: string;
   private relays: string[];
-  private client: Nostr;
+  private pool: RelayPool;
+  private ownsPool: boolean;
   private logger: DiagnosticLogger;
   private supportedMethods: string[] = [];
   private supportedNotifications: string[] = [];
@@ -169,7 +171,7 @@ export class NostrWalletConnectClient {
   private lifecycleGeneration = 0;
   private waitForCapabilityDiscovery = (): Promise<void> =>
     new Promise((resolve) => setTimeout(resolve, 3000));
-  private subIds: string[] = [];
+  private subscription: SubscriptionHandle | null = null;
 
   constructor(options: NIP47ConnectionOptions) {
     if (!options.pubkey) {
@@ -188,7 +190,18 @@ export class NostrWalletConnectClient {
     this.clientPrivkey = options.secret;
     this.clientPubkey = getPublicKey(this.clientPrivkey);
     this.relays = options.relays;
-    this.client = new Nostr(this.relays);
+    if (options.pool) {
+      this.pool = options.pool;
+      this.ownsPool = false;
+      for (const relay of this.relays) {
+        this.pool.addRelay(relay);
+      }
+    } else {
+      this.pool = new RelayPool(this.relays, {
+        relayOptions: { autoReconnect: false },
+      });
+      this.ownsPool = true;
+    }
     this.logger =
       options.logger ??
       new Logger({ level: LogLevel.WARN, prefix: "nip47-client" });
@@ -217,16 +230,16 @@ export class NostrWalletConnectClient {
 
   /** Perform one initialization attempt. */
   private async initialize(generation: number): Promise<void> {
-    let attemptSubIds: string[] = [];
+    let attemptSub: SubscriptionHandle | null = null;
     try {
       // Connect to relays
-      await this.client.connectToRelays();
+      await this.pool.connect(this.relays);
       this.assertInitializationCurrent(generation);
       this.logger.info("Client connected to configured relays");
 
       // Set up subscription to receive responses
-      attemptSubIds = this.setupSubscription();
-      this.subIds = attemptSubIds;
+      attemptSub = await this.setupSubscription();
+      this.subscription = attemptSub;
       this.logger.info("Client subscribed to service events");
 
       // Wait for capabilities to be discovered via events
@@ -257,11 +270,11 @@ export class NostrWalletConnectClient {
 
       this.initialized = true;
     } catch (error) {
-      if (attemptSubIds.length > 0) {
-        this.client.unsubscribe(attemptSubIds);
+      if (attemptSub) {
+        attemptSub.close();
       }
-      if (this.subIds === attemptSubIds) {
-        this.subIds = [];
+      if (this.subscription === attemptSub) {
+        this.subscription = null;
       }
       if (generation === this.lifecycleGeneration) {
         this.initialized = false;
@@ -312,10 +325,10 @@ export class NostrWalletConnectClient {
   }
 
   /**
-   * Get access to the underlying Nostr client for logging configuration
+   * Get access to the underlying RelayPool
    */
-  public getNostrClient(): Nostr {
-    return this.client;
+  public getRelayPool(): RelayPool {
+    return this.pool;
   }
 
   /**
@@ -327,9 +340,9 @@ export class NostrWalletConnectClient {
     return new Promise<void>((resolve) => {
       try {
         // Clean up any pending subscriptions
-        if (this.subIds.length > 0) {
-          this.client.unsubscribe(this.subIds);
-          this.subIds = [];
+        if (this.subscription) {
+          this.subscription.close();
+          this.subscription = null;
         }
 
         // Reject any pending requests
@@ -355,22 +368,23 @@ export class NostrWalletConnectClient {
         this.supportedNotifications = [];
         this.supportedEncryption = [];
 
-        // Disconnect from relay (don't wait for it)
-        try {
-          this.client.disconnectFromRelays();
-        } catch (error) {
-          this.logger.error(
-            "Error disconnecting from relays:",
-            error instanceof Error ? error : String(error),
-          );
+        // Disconnect owned pool
+        if (this.ownsPool) {
+          void this.pool.close().catch((error) => {
+            this.logger.error(
+              "Error disconnecting from relays:",
+              error instanceof Error ? error : String(error),
+            );
+          });
         }
 
         this.initialized = false;
 
         // Short delay to allow relay disconnection to complete
-        setTimeout(() => {
+        const disconnectTimer = setTimeout(() => {
           resolve();
-        }, 100).unref();
+        }, 100);
+        maybeUnref(disconnectTimer);
       } catch (error) {
         this.logger.error(
           "Error during client disconnect:",
@@ -384,7 +398,7 @@ export class NostrWalletConnectClient {
   /**
    * Set up subscription to receive responses from the wallet service
    */
-  private setupSubscription(): string[] {
+  private async setupSubscription(): Promise<SubscriptionHandle> {
     // Subscribe to events from the wallet service directed to us
     const responseFilter = {
       kinds: [
@@ -404,16 +418,20 @@ export class NostrWalletConnectClient {
 
     this.logger.debug("Setting up client subscriptions");
 
-    const subIds = this.client.subscribe(
+    const sub = await this.pool.subscribe(
+      this.relays,
       [responseFilter, infoFilter],
-      (event: NostrEvent, _relay: string) => {
-        this.logger.debug(`Received event of kind ${event.kind}`);
-
-        this.handleEvent(event);
+      {
+        onEvent: (event: NostrEvent, _relay: string) => {
+          this.logger.debug(`Received event of kind ${event.kind}`);
+          this.handleEvent(event);
+        },
       },
     );
-    this.logger.debug(`Established ${subIds.length} client subscription(s)`);
-    return subIds;
+    this.logger.debug(
+      `Established client subscription across ${sub.relays.length} relay(s)`,
+    );
+    return sub;
   }
 
   /**
@@ -739,20 +757,25 @@ export class NostrWalletConnectClient {
     }
 
     // Create a promise to wait for the response
+    let requestTimeout: ReturnType<typeof setTimeout> | null = null;
     const responsePromise = new Promise<NIP47Response>((resolve, reject) => {
       // Set timeout for request
       const timeoutMs = 30000; // 30 seconds
-      const timeout = setTimeout(() => {
+      requestTimeout = setTimeout(() => {
         this.pendingRequests.delete(eventId);
         reject(
           new NIP47ClientError("Request timed out", NIP47ErrorCode.TIMEOUT),
         );
       }, timeoutMs);
+      maybeUnref(requestTimeout);
 
       // Store the resolve function and encryption scheme for later
       this.pendingRequests.set(eventId, {
         resolve: (response: NIP47Response) => {
-          clearTimeout(timeout);
+          if (requestTimeout) {
+            clearTimeout(requestTimeout);
+            requestTimeout = null;
+          }
 
           // Check for errors in the response
           if (response.error) {
@@ -769,9 +792,30 @@ export class NostrWalletConnectClient {
     try {
       // Sign and publish the event
       const signedEvent = await createSignedEvent(event, this.clientPrivkey);
-      await this.client.publishEvent(signedEvent);
+      const report = await this.pool.publish(this.relays, signedEvent);
+      if (!report.ok) {
+        const failureDetail =
+          Array.from(report.failed.values())[0]?.message ??
+          (() => {
+            const firstRejected = Array.from(report.rejected.values())[0];
+            if (!firstRejected) return "No relay accepted the request";
+            return typeof firstRejected === "string"
+              ? firstRejected
+              : firstRejected.rawMessage;
+          })();
+        throw new NIP47ClientError(
+          `Failed to publish request: ${failureDetail}`,
+          NIP47ErrorCode.PUBLISH_FAILED,
+        );
+      }
     } catch (error: unknown) {
+      if (requestTimeout) {
+        clearTimeout(requestTimeout);
+        requestTimeout = null;
+      }
       this.pendingRequests.delete(eventId);
+      // Avoid unhandled rejection if responsePromise rejects after publish fails
+      responsePromise.catch(() => {});
       if (error instanceof NIP47ClientError) {
         throw error;
       }

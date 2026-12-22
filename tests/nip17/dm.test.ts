@@ -3,8 +3,11 @@ import {
   decryptDirectMessage,
   DM_KIND,
   GIFT_WRAP_KIND,
-} from "../../src/nip17";
-import { generateKeypair } from "../../src/utils/crypto";
+  SEAL_KIND,
+} from "../../src/nip17/index.js";
+import { encrypt as encryptNIP44 } from "../../src/nip44/index.js";
+import { createSignedEvent } from "../../src/nip01/event.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 
 /**
  * Tests for NIP-17 direct messaging
@@ -39,5 +42,53 @@ describe("NIP-17 Gift Wrap", () => {
       bob.publicKey,
     );
     expect(() => decryptDirectMessage(wrap, eve.privateKey)).toThrow();
+  });
+
+  test("rejects forged kind 13 seal with invalid signature", async () => {
+    const alice = await generateKeypair();
+    const bob = await generateKeypair();
+    const ephemeral = await generateKeypair();
+
+    const rumor = {
+      pubkey: alice.publicKey,
+      created_at: Math.floor(Date.now() / 1000),
+      kind: DM_KIND,
+      tags: [["p", bob.publicKey]],
+      content: "forged message",
+    };
+
+    // Build a kind 13 seal with a bogus signature
+    const forgedSeal = {
+      id: "a".repeat(64),
+      pubkey: alice.publicKey,
+      created_at: Math.floor(Date.now() / 1000),
+      kind: SEAL_KIND,
+      tags: [],
+      content: encryptNIP44(
+        JSON.stringify(rumor),
+        alice.privateKey,
+        bob.publicKey,
+      ),
+      sig: "b".repeat(128),
+    };
+
+    const wrap = await createSignedEvent(
+      {
+        pubkey: ephemeral.publicKey,
+        created_at: Math.floor(Date.now() / 1000),
+        kind: GIFT_WRAP_KIND,
+        tags: [["p", bob.publicKey]],
+        content: encryptNIP44(
+          JSON.stringify(forgedSeal),
+          ephemeral.privateKey,
+          bob.publicKey,
+        ),
+      },
+      ephemeral.privateKey,
+    );
+
+    expect(() => decryptDirectMessage(wrap, bob.privateKey)).toThrow(
+      "Invalid seal signature",
+    );
   });
 });

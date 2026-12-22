@@ -1,12 +1,12 @@
-import { schnorr } from "@noble/curves/secp256k1";
-import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
-import { sha256 as nobleSha256 } from "@noble/hashes/sha2";
-import type { DiagnosticLogger } from "./logger";
+import { schnorr } from "@noble/curves/secp256k1.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { sha256 as nobleSha256 } from "@noble/hashes/sha2.js";
+import type { DiagnosticLogger } from "./logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   reportDiagnostic,
-} from "./diagnostics";
+} from "./diagnostics.js";
 
 const defaultLogger = createDefaultDiagnosticLogger({ prefix: "crypto" });
 
@@ -63,7 +63,7 @@ export async function generateKeypair(): Promise<{
 }> {
   // Use the library's built-in private key generation
   // This ensures the private key is in the valid range (1 <= privateKey < curve order)
-  const privateKey = bytesToHex(schnorr.utils.randomPrivateKey());
+  const privateKey = bytesToHex(schnorr.utils.randomSecretKey());
   const publicKey = getPublicKey(privateKey);
   return { privateKey, publicKey };
 }
@@ -78,7 +78,7 @@ export function getPublicKey(privateKey: string): string {
 }
 
 // NIP-04 functions have been moved to the dedicated module at src/nip04/index.ts
-// For NIP-04 encryption/decryption, please import from '../nip04' instead
+// For NIP-04 encryption/decryption, please import from '../nip04/index.js' instead
 
 /**
  * Compute SHA-256 hash of data

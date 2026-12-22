@@ -1,15 +1,15 @@
-import { Nostr } from "../../src/nip01/nostr";
+import { NostrClient } from "../../src/nip01/client.js";
 import {
   createAddressableEvent,
   createSignedEvent,
   createTextNote,
   validateEvent,
-} from "../../src/nip01/event";
-import { parseThreadReferences } from "../../src/nip10";
-import { LocalKeySigner } from "../../src/signer";
-import type { Filter, NostrEvent } from "../../src/types/nostr";
-import { getPublicKey } from "../../src/utils/crypto";
-import { SECURITY_LIMITS } from "../../src/utils/security-validator";
+} from "../../src/nip01/event.js";
+import { parseThreadReferences } from "../../src/nip10/index.js";
+import { LocalKeySigner } from "../../src/signer/index.js";
+import type { Filter, NostrEvent } from "../../src/types/nostr.js";
+import { getPublicKey } from "../../src/utils/crypto.js";
+import { SECURITY_LIMITS } from "../../src/utils/security-validator.js";
 
 describe("security limits through public behavior", () => {
   const privateKey =
@@ -243,11 +243,11 @@ describe("security limits through public behavior", () => {
     });
   });
 
-  describe("public Nostr subscription filters", () => {
-    const subscribe = (filters: unknown): string[] =>
-      new Nostr().subscribe(filters as Filter[], () => {});
+  describe("public NostrClient subscription filters", () => {
+    const subscribe = (filters: unknown) =>
+      new NostrClient().subscribe(filters as Filter[], { onEvent: () => {} });
 
-    it("accepts each filter collection and field at the documented boundary", () => {
+    it("accepts each filter collection and field at the documented boundary", async () => {
       const boundaryFilter = {
         ids: Array.from(
           { length: SECURITY_LIMITS.MAX_FILTER_IDS },
@@ -284,14 +284,18 @@ describe("security limits through public behavior", () => {
         (_, index) => (index === 0 ? boundaryFilter : {}),
       );
 
-      expect(subscribe(filters)).toEqual([]);
+      const sub1 = await subscribe(filters);
+      expect(sub1.relays).toEqual([]);
+      sub1.close();
       expect(boundaryFilter.ids[0]).toHaveLength(
         SECURITY_LIMITS.MAX_ID_LENGTH,
       );
       expect(boundaryFilter.authors[0]).toHaveLength(
         SECURITY_LIMITS.MAX_PUBKEY_LENGTH,
       );
-      expect(subscribe([{ limit: SECURITY_LIMITS.MIN_LIMIT }])).toEqual([]);
+      const sub2 = await subscribe([{ limit: SECURITY_LIMITS.MIN_LIMIT }]);
+      expect(sub2.relays).toEqual([]);
+      sub2.close();
     });
 
     it.each([
@@ -503,37 +507,41 @@ describe("security limits through public behavior", () => {
         ],
         message: "String exceeds maximum length",
       },
-    ])("rejects $name", ({ value, message }) => {
-      expect(() => subscribe(value)).toThrow(message);
+    ])("rejects $name", async ({ value, message }) => {
+      await expect(subscribe(value)).rejects.toThrow(message);
     });
   });
 
-  describe("public Nostr rate limits", () => {
+  describe("public NostrClient rate limits", () => {
     afterEach(() => {
-      jest.restoreAllMocks();
+      vi.restoreAllMocks();
     });
 
-    it("blocks at the configured boundary and resets exactly when the window expires", () => {
+    it("blocks at the configured boundary and resets exactly when the window expires", async () => {
       const windowStart = new Date("2026-07-14T12:00:00.000Z").getTime();
-      const now = jest.spyOn(Date, "now").mockReturnValue(windowStart);
-      const client = new Nostr([], {
+      const now = vi.spyOn(Date, "now").mockReturnValue(windowStart);
+      const client = new NostrClient({
         rateLimits: {
           subscribe: { limit: 1, windowMs: 1000 },
         },
       });
 
-      expect(() => client.subscribe([], () => {})).not.toThrow();
-      expect(() => client.subscribe([], () => {})).toThrow(
-        "Subscription rate limit exceeded. Try again in 1 seconds",
-      );
+      await expect(
+        client.subscribe([], { onEvent: () => {} }),
+      ).resolves.toBeDefined();
+      await expect(
+        client.subscribe([], { onEvent: () => {} }),
+      ).rejects.toThrow("subscribe rate limit exceeded. Try again in 1 seconds");
 
       now.mockReturnValue(windowStart + 999);
-      expect(() => client.subscribe([], () => {})).toThrow(
-        "Subscription rate limit exceeded. Try again in 1 seconds",
-      );
+      await expect(
+        client.subscribe([], { onEvent: () => {} }),
+      ).rejects.toThrow("subscribe rate limit exceeded. Try again in 1 seconds");
 
       now.mockReturnValue(windowStart + 1000);
-      expect(() => client.subscribe([], () => {})).not.toThrow();
+      await expect(
+        client.subscribe([], { onEvent: () => {} }),
+      ).resolves.toBeDefined();
     });
   });
 });

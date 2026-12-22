@@ -1,14 +1,12 @@
-import { generateKeypair } from "../../../src/utils/crypto";
+import { generateKeypair } from "../../../src/utils/crypto.js";
 import {
   createAddressableEvent,
   createSignedEvent,
-} from "../../../src/nip01/event";
-import { RelayEventStore } from "../../../src/nip01/relayEventStore";
-import { NostrEvent } from "../../../src/types/nostr";
+} from "../../../src/nip01/event.js";
+import { RelayEventStore } from "../../../src/nip01/relayEventStore.js";
+import { NostrEvent } from "../../../src/types/nostr.js";
 
 // Mock WebSocket
-jest.mock("websocket-polyfill", () => ({}));
-
 describe("Addressable Events (NIP-01 §7.1)", () => {
   let store: RelayEventStore;
   let user1Keypair: { privateKey: string; publicKey: string };

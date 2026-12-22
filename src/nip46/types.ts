@@ -2,8 +2,9 @@
  * NIP-46 request message format
  */
 
-import type { RateLimitConfig } from "./utils/rate-limiter";
-import type { DiagnosticLogger } from "../utils/logger";
+import type { RateLimitConfig } from "./utils/rate-limiter.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import type { RelayPool } from "../nip01/relayPool.js";
 
 export interface NIP46Request {
   id: string;
@@ -89,6 +90,8 @@ export interface NIP46ConnectionOptions {
  * Client-specific options extending base connection options
  */
 export interface NIP46ClientOptions extends NIP46ConnectionOptions {
+  /** Optional shared RelayPool instance */
+  pool?: RelayPool;
   name?: string;
   url?: string;
   image?: string;
@@ -104,6 +107,8 @@ export interface NIP46ClientOptions extends NIP46ConnectionOptions {
  * Bunker-specific options
  */
 export interface NIP46BunkerOptions {
+  /** Optional shared RelayPool instance */
+  pool?: RelayPool;
   userPubkey: string;
   signerPubkey?: string;
   relays?: string[];
@@ -321,28 +326,4 @@ export class NIP46ErrorUtils {
 export interface NIP46KeyPair {
   publicKey: string;
   privateKey: string;
-}
-
-/**
- * Simplified bunker options
- */
-export interface SimpleNIP46BunkerOptions {
-  timeout?: number;
-  logLevel?: number; // Using LogLevel enum
-  defaultPermissions?: string[];
-  secret?: string;
-  debug?: boolean;
-  /** Receives redacted NIP-46 diagnostics. The logger controls its own level. */
-  logger?: DiagnosticLogger;
-}
-
-/**
- * Simplified client options
- */
-export interface SimpleNIP46ClientOptions {
-  timeout?: number;
-  logLevel?: number; // Using LogLevel enum
-  debug?: boolean;
-  /** Receives redacted NIP-46 diagnostics. The logger controls its own level. */
-  logger?: DiagnosticLogger;
 }

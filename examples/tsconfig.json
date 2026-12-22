@@ -1,14 +1,9 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "outDir": "../dist-examples",
-    "rootDir": "..",
-    "baseUrl": "..",
-    "paths": {
-      "snstr": ["src"],
-      "snstr/*": ["src/*"]
-    }
+    "noEmit": true,
+    "types": ["node"]
   },
-  "include": ["./**/*"],
-  "exclude": ["node_modules", "dist"]
-} 
+  "include": ["./**/*.ts"],
+  "exclude": []
+}

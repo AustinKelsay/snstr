@@ -1,12 +1,13 @@
-import type { EventTemplate, NostrEvent } from "../types/nostr";
-import { getUnixTime } from "../utils/time";
-import * as nip07 from "../nip07";
+import type { EventTemplate, NostrEvent } from "../types/nostr.js";
+import { getUnixTime } from "../utils/time.js";
+import * as nip07 from "../nip07/index.js";
 import type {
+  Nip07Provider,
   RemoteSigner,
   Signer,
   SignerCapabilities,
   SignerEncryption,
-} from "./types";
+} from "./types.js";
 
 function normalizeEventTemplate(event: EventTemplate): {
   kind: number;
@@ -31,14 +32,19 @@ export function getSignerCapabilities(signer: Signer): SignerCapabilities {
 
 export class Nip07Signer implements Signer {
   private publicKey?: string;
+  private readonly provider?: Nip07Provider;
 
-  constructor() {
-    if (!nip07.hasNip07Support()) {
+  constructor(provider?: Nip07Provider) {
+    this.provider = provider;
+    if (!provider && !nip07.hasNip07Support()) {
       throw new Error("NIP-07 extension not available");
     }
   }
 
   get nip04(): SignerEncryption | undefined {
+    if (this.provider) {
+      return this.provider.nip04;
+    }
     if (!nip07.hasNip04Support()) {
       return undefined;
     }
@@ -50,6 +56,9 @@ export class Nip07Signer implements Signer {
   }
 
   get nip44(): SignerEncryption | undefined {
+    if (this.provider) {
+      return this.provider.nip44;
+    }
     if (!nip07.hasNip44Support()) {
       return undefined;
     }
@@ -62,14 +71,19 @@ export class Nip07Signer implements Signer {
 
   async getPublicKey(): Promise<string> {
     if (!this.publicKey) {
-      this.publicKey = await nip07.getPublicKey();
+      this.publicKey = this.provider
+        ? await this.provider.getPublicKey()
+        : await nip07.getPublicKey();
     }
 
     return this.publicKey;
   }
 
   async signEvent(event: EventTemplate): Promise<NostrEvent> {
-    return nip07.signEvent(normalizeEventTemplate(event));
+    const normalized = normalizeEventTemplate(event);
+    return this.provider
+      ? this.provider.signEvent(normalized)
+      : nip07.signEvent(normalized);
   }
 }
 
@@ -109,7 +123,13 @@ export class Nip46Signer implements Signer {
   }
 
   async getPublicKey(): Promise<string> {
-    return this.remoteSigner.getPublicKey();
+    if (typeof this.remoteSigner.getUserPublicKey === "function") {
+      return this.remoteSigner.getUserPublicKey();
+    }
+    if (typeof this.remoteSigner.getPublicKey === "function") {
+      return this.remoteSigner.getPublicKey();
+    }
+    throw new Error("Remote signer does not implement getUserPublicKey()");
   }
 
   async signEvent(event: EventTemplate): Promise<NostrEvent> {

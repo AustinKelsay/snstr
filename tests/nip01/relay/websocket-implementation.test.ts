@@ -1,10 +1,14 @@
-import { Relay } from "../../../src";
+import { Relay } from "../../../src/index.js";
 import {
   useWebSocketImplementation,
   resetWebSocketImplementation,
-} from "../../../src/utils/websocket";
+} from "../../../src/utils/websocket.js";
 
 class MockWebSocket {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
   static instances: MockWebSocket[] = [];
   readyState = MockWebSocket.CONNECTING;
   onopen: (() => void) | null = null;
@@ -23,13 +27,13 @@ class MockWebSocket {
     this.readyState = MockWebSocket.CLOSED;
     this.onclose?.();
   }
+}
+
+class StrictDispatchWebSocket {
   static CONNECTING = 0;
   static OPEN = 1;
   static CLOSING = 2;
   static CLOSED = 3;
-}
-
-class StrictDispatchWebSocket {
   static instances: StrictDispatchWebSocket[] = [];
   static lifecycle:
     | "open"
@@ -112,11 +116,6 @@ class StrictDispatchWebSocket {
     });
     this.readyState = StrictDispatchWebSocket.CLOSED;
   }
-
-  static CONNECTING = 0;
-  static OPEN = 1;
-  static CLOSING = 2;
-  static CLOSED = 3;
 }
 
 describe("useWebSocketImplementation", () => {

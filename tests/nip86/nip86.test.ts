@@ -1,5 +1,6 @@
-import { sha256Hex } from "../../src/utils/crypto";
-import type { Signer } from "../../src/signer";
+import { type Mock } from "vitest";
+import { sha256Hex } from "../../src/utils/crypto.js";
+import type { Signer } from "../../src/signer/index.js";
 import {
   HTTP_AUTH_KIND,
   RelayManagementClient,
@@ -7,7 +8,7 @@ import {
   createHttpAuthEventTemplate,
   toRelayManagementHttpUrl,
   useRelayManagementFetchImplementation,
-} from "../../src/nip86";
+} from "../../src/nip86/index.js";
 
 const isBunRuntime =
   typeof (globalThis as typeof globalThis & { Bun?: unknown }).Bun !==
@@ -15,17 +16,17 @@ const isBunRuntime =
 
 async function advanceFakeTimersByTime(milliseconds: number): Promise<void> {
   await Promise.resolve();
-  jest.advanceTimersByTime(milliseconds);
+  vi.advanceTimersByTime(milliseconds);
   await Promise.resolve();
 }
 
 describe("NIP-86 relay management helpers", () => {
   const originalFetch = global.fetch;
-  let mockFetch: jest.Mock;
+  let mockFetch: Mock;
 
   const signer: Signer = {
-    getPublicKey: jest.fn().mockResolvedValue("pubkey"),
-    signEvent: jest.fn().mockImplementation(async (event) => ({
+    getPublicKey: vi.fn().mockResolvedValue("pubkey"),
+    signEvent: vi.fn().mockImplementation(async (event) => ({
       ...event,
       created_at: event.created_at ?? 123,
       id: "auth-id",
@@ -36,13 +37,13 @@ describe("NIP-86 relay management helpers", () => {
   };
 
   beforeEach(() => {
-    mockFetch = jest.fn();
+    mockFetch = vi.fn();
     useRelayManagementFetchImplementation(mockFetch as unknown as typeof fetch);
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
     useRelayManagementFetchImplementation(originalFetch);
   });
 
@@ -163,7 +164,7 @@ describe("NIP-86 relay management helpers", () => {
   });
 
   test("RelayManagementClient releases its timeout after fetch rejects", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     mockFetch.mockRejectedValue(new Error("network"));
 
     const client = new RelayManagementClient("wss://relay.example.com");
@@ -172,11 +173,11 @@ describe("NIP-86 relay management helpers", () => {
       name: "RelayManagementError",
       message: "Relay management request failed: network",
     });
-    expect(jest.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test("RelayManagementClient releases its timeout after a successful response", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     mockFetch.mockResolvedValue({
       ok: true,
       status: 200,
@@ -188,11 +189,11 @@ describe("NIP-86 relay management helpers", () => {
     await expect(client.listAllowedPubkeys()).resolves.toEqual([
       { pubkey: "allowed" },
     ]);
-    expect(jest.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test("RelayManagementClient releases its timeout after a non-OK response", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     mockFetch.mockResolvedValue({
       ok: false,
       status: 503,
@@ -206,11 +207,11 @@ describe("NIP-86 relay management helpers", () => {
       message: "Relay management request failed with 503",
       status: 503,
     });
-    expect(jest.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test("RelayManagementClient releases its timeout after a protocol error", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     mockFetch.mockResolvedValue({
       ok: true,
       status: 200,
@@ -224,11 +225,11 @@ describe("NIP-86 relay management helpers", () => {
       message: "unsupported method",
       status: 200,
     });
-    expect(jest.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test("RelayManagementClient releases its timeout after invalid JSON", async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     mockFetch.mockResolvedValue({
       ok: true,
       status: 200,
@@ -244,11 +245,11 @@ describe("NIP-86 relay management helpers", () => {
       message: "Relay management endpoint returned invalid JSON",
       status: 200,
     });
-    expect(jest.getTimerCount()).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test("RelayManagementClient aborts a stalled fetch once and releases its timeout", async () => {
-    if (!isBunRuntime) jest.useFakeTimers();
+    if (!isBunRuntime) vi.useFakeTimers();
     let abortCount = 0;
     mockFetch.mockImplementation(
       (_url: string, init?: RequestInit) =>
@@ -279,7 +280,7 @@ describe("NIP-86 relay management helpers", () => {
 
     await request;
     expect(abortCount).toBe(1);
-    if (!isBunRuntime) expect(jest.getTimerCount()).toBe(0);
+    if (!isBunRuntime) expect(vi.getTimerCount()).toBe(0);
   });
 
   test("RelayManagementClient rejects non-serializable circular params", async () => {
@@ -309,7 +310,7 @@ describe("NIP-86 relay management helpers", () => {
   });
 
   test("RelayManagementClient aborts a stalled response body once and releases its timeout", async () => {
-    if (!isBunRuntime) jest.useFakeTimers();
+    if (!isBunRuntime) vi.useFakeTimers();
     let capturedSignal: AbortSignal | undefined;
     let abortCount = 0;
     mockFetch.mockImplementation(async (_url: string, init?: RequestInit) => {
@@ -351,7 +352,7 @@ describe("NIP-86 relay management helpers", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(capturedSignal).toBeDefined();
     expect(capturedSignal?.aborted).toBe(true);
-    if (!isBunRuntime) expect(jest.getTimerCount()).toBe(0);
+    if (!isBunRuntime) expect(vi.getTimerCount()).toBe(0);
   });
 
   test("toRelayManagementHttpUrl converts websocket URLs", () => {

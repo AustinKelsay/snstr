@@ -1,5 +1,5 @@
-import { matchesFilter } from "../../src/utils/ephemeral-relay/filter-match";
-import type { NostrEvent } from "../../src/types/nostr";
+import { matchesFilter } from "../../src/utils/ephemeral-relay/filter-match.js";
+import type { NostrEvent } from "../../src/types/nostr.js";
 
 const event: NostrEvent = {
   id: "a".repeat(64),

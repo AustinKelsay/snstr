@@ -10,14 +10,14 @@
  *********************************************************************/
 
 import { EventEmitter } from "events";
-import { useInMemoryWebSocketFactory } from "./websocket";
+import { useInMemoryWebSocketFactory } from "./websocket.js";
 import {
   BivariantHandler,
   OpenEventLike,
   CloseEventLike,
   ErrorEventLike,
   MessageEventLike,
-} from "./websocket-types";
+} from "./websocket-types.js";
 
 export interface InMemoryServerSocket extends EventEmitter {
   readyState: number;

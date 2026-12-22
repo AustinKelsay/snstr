@@ -1,8 +1,8 @@
-import { createAddressableEvent, createEvent, UnsignedEvent } from "../nip01/event";
-import { NostrEvent, Filter } from "../types/nostr";
-import { getPublicKey } from "../utils/crypto";
-import { getUnixTime } from "../utils/time";
-import { isLowercaseHexOfLength } from "../utils/wire-validation";
+import { createAddressableEvent, createEvent, UnsignedEvent } from "../nip01/event.js";
+import { NostrEvent, Filter } from "../types/nostr.js";
+import { getPublicKey } from "../utils/crypto.js";
+import { getUnixTime } from "../utils/time.js";
+import { isLowercaseHexOfLength } from "../utils/wire-validation.js";
 
 export const GROUP_METADATA_KIND = 39000;
 export const GROUP_ADMINS_KIND = 39001;

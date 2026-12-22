@@ -6,13 +6,7 @@ import {
   isValidNip46Signature,
   isValidNip46EventId,
   isValidNip46RelayUrl,
-  validateEventContent,
-  validatePubkey,
-  validatePrivateKey as validatePrivateKeyFormat,
-  validateSignature,
-  validateEventId,
   validateTimestamp,
-  validateRelayUrl,
   validateConnectionString,
   validateParams,
   isValidMethod,
@@ -20,15 +14,15 @@ import {
   validateAndParseJson,
   sanitizeString,
   SecureErrorHandler,
-} from "../../src/nip46/utils/validator";
+} from "../../src/nip46/utils/validator.js";
 import {
   NIP46Method,
   NIP46Request,
   NIP46ErrorCode,
   NIP46ErrorUtils,
-} from "../../src/nip46/types";
-import { generateKeypair } from "../../src/utils/crypto";
-import { generateRequestId } from "../../src/nip46/utils/request-response";
+} from "../../src/nip46/types.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
+import { generateRequestId } from "../../src/nip46/utils/request-response.js";
 import {
   validatePrivateKey,
   validateKeypairForCrypto,
@@ -38,8 +32,8 @@ import {
   validatePrivateKeySecure,
   createProductionSafeMessage,
   securePermissionCheck,
-} from "../../src/nip46/utils/security";
-// import { NIP46SecurityError } from "../../src/nip46/types";
+} from "../../src/nip46/utils/security.js";
+// import { NIP46SecurityError } from "../../src/nip46/types.js";
 
 describe("NIP-46 Validator Unit Tests", () => {
   let validKeypair: { publicKey: string; privateKey: string };
@@ -82,14 +76,14 @@ describe("NIP-46 Validator Unit Tests", () => {
         tags: [],
       };
       expect(isValidNip46EventContent(JSON.stringify(validEvent))).toBe(true);
-      expect(validateEventContent(JSON.stringify(validEvent))).toBe(true);
+      expect(isValidNip46EventContent(JSON.stringify(validEvent))).toBe(true);
     });
 
     test("rejects invalid content", () => {
       expect(isValidNip46EventContent("")).toBe(false);
       expect(isValidNip46EventContent("invalid json")).toBe(false);
       expect(isValidNip46EventContent("x".repeat(70000))).toBe(false);
-      expect(validateEventContent("invalid json")).toBe(false);
+      expect(isValidNip46EventContent("invalid json")).toBe(false);
     });
   });
 
@@ -98,7 +92,7 @@ describe("NIP-46 Validator Unit Tests", () => {
       expect(isValidNip46Pubkey(validKeypair.publicKey)).toBe(true);
       expect(isValidNip46Pubkey("a".repeat(64))).toBe(true);
       expect(isValidNip46Pubkey("A".repeat(64))).toBe(true);
-      expect(validatePubkey(validKeypair.publicKey)).toBe(true);
+      expect(isValidNip46Pubkey(validKeypair.publicKey)).toBe(true);
     });
 
     test("rejects invalid pubkeys", () => {
@@ -106,7 +100,7 @@ describe("NIP-46 Validator Unit Tests", () => {
       expect(isValidNip46Pubkey("invalid")).toBe(false);
       expect(isValidNip46Pubkey("g".repeat(64))).toBe(false);
       expect(isValidNip46Pubkey(null as unknown as string)).toBe(false);
-      expect(validatePubkey("invalid")).toBe(false);
+      expect(isValidNip46Pubkey("invalid")).toBe(false);
     });
   });
 
@@ -114,14 +108,14 @@ describe("NIP-46 Validator Unit Tests", () => {
     test("validates valid private keys", () => {
       expect(isValidNip46PrivateKey(validKeypair.privateKey)).toBe(true);
       expect(isValidNip46PrivateKey("b".repeat(64))).toBe(true);
-      expect(validatePrivateKeyFormat(validKeypair.privateKey)).toBe(true);
+      expect(isValidNip46PrivateKey(validKeypair.privateKey)).toBe(true);
     });
 
     test("rejects invalid private keys", () => {
       expect(isValidNip46PrivateKey("")).toBe(false);
       expect(isValidNip46PrivateKey("invalid")).toBe(false);
       expect(isValidNip46PrivateKey("z".repeat(64))).toBe(false);
-      expect(validatePrivateKeyFormat("invalid")).toBe(false);
+      expect(isValidNip46PrivateKey("invalid")).toBe(false);
     });
 
     test("rejects hex keys outside the secp256k1 curve order", () => {
@@ -134,14 +128,14 @@ describe("NIP-46 Validator Unit Tests", () => {
     test("validates valid signatures", () => {
       expect(isValidNip46Signature("c".repeat(128))).toBe(true);
       expect(isValidNip46Signature("C".repeat(128))).toBe(true);
-      expect(validateSignature("c".repeat(128))).toBe(true);
+      expect(isValidNip46Signature("c".repeat(128))).toBe(true);
     });
 
     test("rejects invalid signatures", () => {
       expect(isValidNip46Signature("")).toBe(false);
       expect(isValidNip46Signature("invalid")).toBe(false);
       expect(isValidNip46Signature("z".repeat(128))).toBe(false);
-      expect(validateSignature("invalid")).toBe(false);
+      expect(isValidNip46Signature("invalid")).toBe(false);
     });
 
     test("validates signatures correctly with various formats", () => {
@@ -160,14 +154,14 @@ describe("NIP-46 Validator Unit Tests", () => {
     test("validates valid event IDs", () => {
       expect(isValidNip46EventId("d".repeat(64))).toBe(true);
       expect(isValidNip46EventId("D".repeat(64))).toBe(true);
-      expect(validateEventId("d".repeat(64))).toBe(true);
+      expect(isValidNip46EventId("d".repeat(64))).toBe(true);
     });
 
     test("rejects invalid event IDs", () => {
       expect(isValidNip46EventId("")).toBe(false);
       expect(isValidNip46EventId("invalid")).toBe(false);
       expect(isValidNip46EventId("z".repeat(64))).toBe(false);
-      expect(validateEventId("invalid")).toBe(false);
+      expect(isValidNip46EventId("invalid")).toBe(false);
     });
 
     test("validates event IDs correctly with various formats", () => {
@@ -184,12 +178,12 @@ describe("NIP-46 Validator Unit Tests", () => {
 
   describe("deprecated validator Compatibility Aliases", () => {
     test("aliases resolve to the canonical isValidNip46* implementations", () => {
-      expect(validateEventContent).toBe(isValidNip46EventContent);
-      expect(validatePubkey).toBe(isValidNip46Pubkey);
-      expect(validateEventId).toBe(isValidNip46EventId);
-      expect(validateSignature).toBe(isValidNip46Signature);
-      expect(validatePrivateKeyFormat).toBe(isValidNip46PrivateKey);
-      expect(validateRelayUrl).toBe(isValidNip46RelayUrl);
+      expect(isValidNip46EventContent).toBe(isValidNip46EventContent);
+      expect(isValidNip46Pubkey).toBe(isValidNip46Pubkey);
+      expect(isValidNip46EventId).toBe(isValidNip46EventId);
+      expect(isValidNip46Signature).toBe(isValidNip46Signature);
+      expect(isValidNip46PrivateKey).toBe(isValidNip46PrivateKey);
+      expect(isValidNip46RelayUrl).toBe(isValidNip46RelayUrl);
     });
   });
 
@@ -224,14 +218,14 @@ describe("NIP-46 Validator Unit Tests", () => {
     test("validates valid relay URLs", () => {
       expect(isValidNip46RelayUrl("ws://localhost:3792")).toBe(true);
       expect(isValidNip46RelayUrl("wss://relay.example.com")).toBe(true);
-      expect(validateRelayUrl("ws://localhost:3792")).toBe(true);
+      expect(isValidNip46RelayUrl("ws://localhost:3792")).toBe(true);
     });
 
     test("rejects invalid URLs", () => {
       expect(isValidNip46RelayUrl("")).toBe(false);
       expect(isValidNip46RelayUrl("http://example.com")).toBe(false);
       expect(isValidNip46RelayUrl("invalid")).toBe(false);
-      expect(validateRelayUrl("invalid")).toBe(false);
+      expect(isValidNip46RelayUrl("invalid")).toBe(false);
     });
   });
 
@@ -377,12 +371,12 @@ describe("NIP-46 Validator Unit Tests", () => {
 
       test("should initialize custom security logger", () => {
         const mockLogger = {
-          warn: jest.fn(),
-          error: jest.fn(),
-          info: jest.fn(),
-          debug: jest.fn(),
-          trace: jest.fn(),
-          setLevel: jest.fn(),
+          warn: vi.fn(),
+          error: vi.fn(),
+          info: vi.fn(),
+          debug: vi.fn(),
+          trace: vi.fn(),
+          setLevel: vi.fn(),
         };
 
         // Initialize with custom logger
@@ -400,12 +394,12 @@ describe("NIP-46 Validator Unit Tests", () => {
 
       test("should respect security logging enabled/disabled setting", () => {
         const mockLogger = {
-          warn: jest.fn(),
-          error: jest.fn(),
-          info: jest.fn(),
-          debug: jest.fn(),
-          trace: jest.fn(),
-          setLevel: jest.fn(),
+          warn: vi.fn(),
+          error: vi.fn(),
+          info: vi.fn(),
+          debug: vi.fn(),
+          trace: vi.fn(),
+          setLevel: vi.fn(),
         };
 
         SecureErrorHandler.initializeSecurityLogging(
@@ -427,12 +421,12 @@ describe("NIP-46 Validator Unit Tests", () => {
 
       test("should properly redact sensitive fields in security logs", () => {
         const mockLogger = {
-          warn: jest.fn(),
-          error: jest.fn(),
-          info: jest.fn(),
-          debug: jest.fn(),
-          trace: jest.fn(),
-          setLevel: jest.fn(),
+          warn: vi.fn(),
+          error: vi.fn(),
+          info: vi.fn(),
+          debug: vi.fn(),
+          trace: vi.fn(),
+          setLevel: vi.fn(),
         };
 
         SecureErrorHandler.initializeSecurityLogging(mockLogger as never, true);

@@ -1,8 +1,8 @@
-import { NostrEvent } from "../types/nostr";
-import { LogLevel } from "../utils/logger";
-import { NIP46DiagnosticLogger } from "./utils/diagnostics";
-import { generateRequestId } from "./utils/request-response";
-import { NIP46ClientEngine } from "./internal/client-engine";
+import { NostrEvent } from "../types/nostr.js";
+import { LogLevel } from "../utils/logger.js";
+import { NIP46DiagnosticLogger } from "./utils/diagnostics.js";
+import { generateRequestId } from "./utils/request-response.js";
+import { NIP46ClientEngine } from "./internal/client-engine.js";
 import {
   NIP46ClientOptions,
   NIP46ConnectionError,
@@ -13,7 +13,7 @@ import {
   NIP46SigningError,
   NIP46TimeoutError,
   NIP46UnsignedEventData,
-} from "./types";
+} from "./types.js";
 
 const DEFAULT_TIMEOUT = 30000;
 
@@ -43,17 +43,9 @@ export class NostrRemoteSignerClient {
     });
     this.engine = new NIP46ClientEngine({
       relays: this.options.relays || [],
+      pool: this.options.pool,
       timeout: this.options.timeout || DEFAULT_TIMEOUT,
       logger: this.logger,
-      relayStrategy: "replace",
-      parseBeforeInitialConnect: false,
-      regenerateKeysOnConnect: false,
-      filterResponsesBySigner: true,
-      rejectProtocolErrors: false,
-      requireConnectedForRequests: true,
-      inspectPublishResult: false,
-      connectDelayMs: 0,
-      disconnectDelayMs: 0,
       buildConnectParams: (info) => {
         const params = [info.pubkey];
         if (info.secret) params.push(info.secret);
@@ -115,11 +107,6 @@ export class NostrRemoteSignerClient {
     }
     this.engine.cachedUserPubkey = response.result!;
     return response.result!;
-  }
-
-  /** @deprecated Use getUserPublicKey() instead. */
-  async getPublicKey(): Promise<string> {
-    return this.getUserPublicKey();
   }
 
   async ping(): Promise<string> {

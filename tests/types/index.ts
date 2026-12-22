@@ -1,3 +1,4 @@
+import { type Mock } from "vitest";
 import {
   NostrEvent,
   PublishOptions,
@@ -5,9 +6,9 @@ import {
   Relay,
   RelayEvent,
   RelayEventCallbacks,
-} from "../../src";
-import { NostrRelay } from "../../src/testing";
-import { normalizeRelayUrl as normalizeRelayUrlUtil } from "../../src/utils/relayUrl";
+} from "../../src/index.js";
+import { NostrRelay } from "../../src/testing/index.js";
+import { normalizeRelayUrl as normalizeRelayUrlUtil } from "../../src/utils/relayUrl.js";
 
 /**
  * Interface for mocking a Relay in tests
@@ -138,7 +139,7 @@ export const testUtils = {
  * Interface for mock objects that use Jest's mocking functionality
  */
 export interface MockRelayWithJest {
-  getLatestAddressableEvent: jest.Mock;
-  getAddressableEventsByPubkey: jest.Mock;
-  getAddressableEventsByKind: jest.Mock;
+  getLatestAddressableEvent: Mock;
+  getAddressableEventsByPubkey: Mock;
+  getAddressableEventsByKind: Mock;
 }

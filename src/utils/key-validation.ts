@@ -1,5 +1,6 @@
-import { secp256k1 } from "@noble/curves/secp256k1";
-import { isHexOfLength } from "./wire-validation";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { isHexOfLength } from "./wire-validation.js";
 
 const FIELD_PRIME = BigInt(
   "0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
@@ -21,7 +22,7 @@ export function isValidPublicKeyPoint(publicKey: string): boolean {
 
   for (const prefix of ["02", "03"]) {
     try {
-      secp256k1.ProjectivePoint.fromHex(prefix + publicKey);
+      secp256k1.Point.fromHex(prefix + publicKey);
       return true;
     } catch {
       // Try the other possible y-coordinate.
@@ -33,8 +34,7 @@ export function isValidPublicKeyPoint(publicKey: string): boolean {
 export function isValidPrivateKey(privateKey: string): boolean {
   if (!isHexOfLength(privateKey, 64)) return false;
   try {
-    secp256k1.getPublicKey(privateKey);
-    return true;
+    return secp256k1.utils.isValidSecretKey(hexToBytes(privateKey));
   } catch {
     return false;
   }

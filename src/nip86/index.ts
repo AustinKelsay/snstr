@@ -1,11 +1,11 @@
-import type { EventTemplate } from "../types/nostr";
-import { sha256Hex } from "../utils/crypto";
-import type { Signer } from "../signer";
-import { normalizeRelayUrl } from "../utils/relayUrl";
+import type { EventTemplate } from "../types/nostr.js";
+import { sha256Hex } from "../utils/crypto.js";
+import type { Signer } from "../signer/index.js";
+import { normalizeRelayUrl } from "../utils/relayUrl.js";
 import {
   sanitizeString,
   validateNumber,
-} from "../utils/security-validator";
+} from "../utils/security-validator.js";
 
 export const RELAY_MANAGEMENT_CONTENT_TYPE = "application/nostr+json+rpc";
 export const HTTP_AUTH_KIND = 27235;
@@ -38,6 +38,8 @@ export interface RelayManagementBlockedIpEntry {
 export interface RelayManagementClientOptions {
   signer?: Signer;
   timeoutMs?: number;
+  /** Optional instance-level fetch implementation (defaults to globalThis.fetch). */
+  fetch?: typeof globalThis.fetch;
 }
 
 export class RelayManagementError extends Error {
@@ -222,12 +224,14 @@ async function parseManagementResponse<T>(
 export class RelayManagementClient {
   private readonly relayUrl: string;
   private readonly timeoutMs: number;
+  private readonly customFetch?: typeof globalThis.fetch;
   private signer?: Signer;
 
   constructor(relayUrl: string, options: RelayManagementClientOptions = {}) {
     const validatedRelayUrl = sanitizeString(relayUrl);
     this.relayUrl = toRelayManagementHttpUrl(validatedRelayUrl);
     this.signer = options.signer;
+    this.customFetch = options.fetch;
     this.timeoutMs =
       options.timeoutMs === undefined
         ? 5000
@@ -242,7 +246,8 @@ export class RelayManagementClient {
     method: string,
     params: unknown[] = [],
   ): Promise<T> {
-    if (!fetchImplementation) {
+    const activeFetch = this.customFetch ?? fetchImplementation;
+    if (!activeFetch) {
       throw new Error("Fetch implementation is not available");
     }
 
@@ -293,7 +298,7 @@ export class RelayManagementClient {
     try {
       let response: Response;
       try {
-        response = await fetchImplementation(this.relayUrl, {
+        response = await activeFetch(this.relayUrl, {
           method: "POST",
           headers,
           body,

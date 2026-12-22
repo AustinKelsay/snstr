@@ -1,11 +1,11 @@
-import { describe, it, expect } from "@jest/globals";
+import { describe, it, expect } from "vitest";
 import {
   NIP47ClientError,
   NIP47ErrorCode,
   ERROR_RECOVERY_HINTS,
   ERROR_CATEGORIES,
   NIP47ErrorCategory,
-} from "../../src/nip47";
+} from "../../src/nip47/index.js";
 
 describe("NIP-47 Error Handling", () => {
   describe("NIP47ClientError", () => {

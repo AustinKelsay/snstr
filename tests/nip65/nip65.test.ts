@@ -4,9 +4,9 @@ import {
   getReadRelays,
   getWriteRelays,
   RelayListEvent,
-} from "../../src/nip65";
-import { generateKeypair } from "../../src/utils/crypto";
-import { createSignedEvent } from "../../src/nip01/event";
+} from "../../src/nip65/index.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
+import { createSignedEvent } from "../../src/nip01/event.js";
 
 describe("NIP-65", () => {
   test("createRelayListEvent builds correct tags", () => {

@@ -1,3 +1,4 @@
+import { type Mocked } from "vitest";
 /**
  * Security tests for NIP-19 implementation (Comprehensive)
  *
@@ -19,18 +20,18 @@ import {
   encodeAddress,
   ProfileData,
   Bech32String,
-} from "../../src/nip19/index";
-import { isValidRelayUrl, filterProfile } from "../../src/nip19/secure";
+} from "../../src/nip19/index.js";
+import { isValidRelayUrl, filterProfile } from "../../src/nip19/secure.js";
 import { bech32 } from "@scure/base";
-import type { DiagnosticLogger } from "../../src/utils/logger";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
 
-function createLogger(): jest.Mocked<DiagnosticLogger> {
+function createLogger(): Mocked<DiagnosticLogger> {
   return {
-    error: jest.fn(),
-    warn: jest.fn(),
-    info: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   };
 }
 

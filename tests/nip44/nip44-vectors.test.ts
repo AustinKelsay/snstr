@@ -1,5 +1,5 @@
-import { encrypt, decrypt } from "../../src/nip44";
-import { generateKeypair } from "../../src/utils/crypto";
+import { encrypt, decrypt } from "../../src/nip44/index.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 
 describe("NIP-44 Test Vectors", () => {
   // Since our implementation might use a different key derivation method

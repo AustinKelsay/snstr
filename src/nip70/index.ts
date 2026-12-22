@@ -1,4 +1,4 @@
-import type { NostrEvent } from "../types/nostr";
+import type { NostrEvent } from "../types/nostr.js";
 
 export const PROTECTED_TAG_NAME = "-";
 export const PROTECTED_TAG = [PROTECTED_TAG_NAME] as const;

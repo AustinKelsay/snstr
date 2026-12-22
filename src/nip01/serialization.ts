@@ -1,5 +1,5 @@
-import { NostrEvent } from "../types/nostr";
-import { sha256Hex } from "../utils/crypto";
+import { NostrEvent } from "../types/nostr.js";
+import { sha256Hex } from "../utils/crypto.js";
 
 export type EventHashInput = Pick<
   NostrEvent,

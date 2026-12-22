@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
-import { hexToBytes } from "@noble/hashes/utils";
-import { secp256k1 } from "@noble/curves/secp256k1";
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 
 // Import the functions we want to test
 import {
@@ -12,7 +12,7 @@ import {
   decrypt,
   decodePayload,
   constantTimeEqual,
-} from "../../src/nip44";
+} from "../../src/nip44/index.js";
 
 // Load official test vectors
 const testVectors = JSON.parse(
@@ -237,7 +237,7 @@ describe("NIP-44 HMAC Implementation", () => {
 
       try {
         // Get the public key from private key
-        const pub1 = secp256k1.getPublicKey(sec1, false).slice(1, 33);
+        const pub1 = secp256k1.getPublicKey(hexToBytes(sec1), false).slice(1, 33);
         const pub1Hex = Buffer.from(pub1).toString("hex");
 
         // Get the conversation key
@@ -277,7 +277,7 @@ describe("NIP-44 Comprehensive Test Vector Compatibility", () => {
 
       try {
         // Get the public key from private key
-        const pub1 = secp256k1.getPublicKey(sec1, false).slice(1, 33);
+        const pub1 = secp256k1.getPublicKey(hexToBytes(sec1), false).slice(1, 33);
         const pub1Hex = Buffer.from(pub1).toString("hex");
 
         // Decrypt the test vector payload

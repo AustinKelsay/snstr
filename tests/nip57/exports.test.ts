@@ -1,5 +1,5 @@
-import { parseBolt11Invoice } from "../../src";
-import { parseBolt11Invoice as parseBolt11InvoiceDirect } from "../../src/nip57/utils";
+import { parseBolt11Invoice } from "../../src/index.js";
+import { parseBolt11Invoice as parseBolt11InvoiceDirect } from "../../src/nip57/utils.js";
 
 describe("NIP-57 exports", () => {
   it("re-exports parseBolt11Invoice from the package root", () => {

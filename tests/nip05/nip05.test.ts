@@ -1,3 +1,4 @@
+import { type Mock } from "vitest";
 /**
  * NIP-05 Tests
  *
@@ -13,15 +14,15 @@ import {
   lookupNIP05,
   getNIP05PubKey,
   getNIP05Relays,
-} from "../../src/nip05";
+} from "../../src/nip05/index.js";
 
 // Mock implementations for testing without network
-global.fetch = jest.fn();
+global.fetch = vi.fn();
 
 describe("NIP-05", () => {
   beforeEach(() => {
     // Clear all mocks before each test
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   describe("lookupNIP05", () => {
@@ -37,7 +38,7 @@ describe("NIP-05", () => {
 
     it("should handle network errors gracefully", async () => {
       // Mock a network error
-      (global.fetch as jest.Mock).mockRejectedValueOnce(
+      (global.fetch as Mock).mockRejectedValueOnce(
         new Error("Network error"),
       );
 
@@ -55,7 +56,7 @@ describe("NIP-05", () => {
 
     it("should handle non-200 responses gracefully", async () => {
       // Mock a 404 response
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: false,
         status: 404,
       });
@@ -67,9 +68,9 @@ describe("NIP-05", () => {
 
     it("should handle invalid JSON responses gracefully", async () => {
       // Mock an invalid JSON response
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockRejectedValueOnce(new Error("Invalid JSON")),
+        json: vi.fn().mockRejectedValueOnce(new Error("Invalid JSON")),
       });
 
       const result = await lookupNIP05("user@example.com");
@@ -79,9 +80,9 @@ describe("NIP-05", () => {
 
     it("should handle responses without names field gracefully", async () => {
       // Mock a response missing the names field
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce({}),
+        json: vi.fn().mockResolvedValueOnce({}),
       });
 
       const result = await lookupNIP05("user@example.com");
@@ -104,9 +105,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await lookupNIP05("user@example.com");
@@ -126,9 +127,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await lookupNIP05("USER@example.com");
@@ -150,9 +151,9 @@ describe("NIP-05", () => {
         },
       };
 
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await lookupNIP05("example.com");
@@ -165,7 +166,7 @@ describe("NIP-05", () => {
     });
 
     it("should return null for domain-only identifiers if fetch fails", async () => {
-      (global.fetch as jest.Mock).mockRejectedValueOnce(
+      (global.fetch as Mock).mockRejectedValueOnce(
         new Error("Network error"),
       );
       const result = await lookupNIP05("example.com");
@@ -190,7 +191,7 @@ describe("NIP-05", () => {
 
     it("should return false when lookup fails", async () => {
       // Mock a failed lookup
-      (global.fetch as jest.Mock).mockRejectedValueOnce(
+      (global.fetch as Mock).mockRejectedValueOnce(
         new Error("Network error"),
       );
 
@@ -208,9 +209,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response with matching pubkey
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await verifyNIP05("user@example.com", pubkey);
@@ -227,9 +228,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response with non-matching pubkey
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await verifyNIP05("user@example.com", pubkey);
@@ -246,9 +247,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response with matching pubkey
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await verifyNIP05("USER@example.com", pubkey);
@@ -264,9 +265,9 @@ describe("NIP-05", () => {
         },
       };
 
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       // When verifying "example.com", it's treated as "_@example.com"
@@ -280,16 +281,16 @@ describe("NIP-05", () => {
       );
 
       // Test with a non-matching pubkey
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse), // Same response
+        json: vi.fn().mockResolvedValueOnce(mockResponse), // Same response
       });
       const resultNonMatch = await verifyNIP05("example.com", "another_pubkey");
       expect(resultNonMatch).toBe(false);
     });
 
     it("should return false for domain-only identifiers if lookup fails during verification", async () => {
-      (global.fetch as jest.Mock).mockRejectedValueOnce(
+      (global.fetch as Mock).mockRejectedValueOnce(
         new Error("Network error"),
       );
       const result = await verifyNIP05("example.com", "pubkey_for_root");
@@ -314,7 +315,7 @@ describe("NIP-05", () => {
 
     it("should return null when lookup fails", async () => {
       // Mock a failed lookup
-      (global.fetch as jest.Mock).mockRejectedValueOnce(
+      (global.fetch as Mock).mockRejectedValueOnce(
         new Error("Network error"),
       );
 
@@ -332,9 +333,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await getNIP05PubKey("user@example.com");
@@ -350,9 +351,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response but without the requested name
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await getNIP05PubKey("user@example.com");
@@ -369,9 +370,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await getNIP05PubKey("USER@example.com");
@@ -387,9 +388,9 @@ describe("NIP-05", () => {
         },
       };
 
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
       // getNIP05PubKey calls lookupNIP05 with "example.com"
       const result = await getNIP05PubKey("example.com");
@@ -407,16 +408,16 @@ describe("NIP-05", () => {
           user: "some_other_pubkey",
         },
       };
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
       const result = await getNIP05PubKey("example.com");
       expect(result).toBeNull();
     });
 
     it("should return null for domain-only identifiers if lookup fails", async () => {
-      (global.fetch as jest.Mock).mockRejectedValueOnce(
+      (global.fetch as Mock).mockRejectedValueOnce(
         new Error("Network error"),
       );
       const result = await getNIP05PubKey("example.com");
@@ -431,7 +432,7 @@ describe("NIP-05", () => {
   describe("getNIP05Relays", () => {
     it("should return null when lookup fails", async () => {
       // Mock a failed lookup
-      (global.fetch as jest.Mock).mockRejectedValueOnce(
+      (global.fetch as Mock).mockRejectedValueOnce(
         new Error("Network error"),
       );
 
@@ -449,9 +450,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response without relays
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await getNIP05Relays("user@example.com", "pubkey");
@@ -473,9 +474,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await getNIP05Relays("user@example.com", pubkey);
@@ -498,9 +499,9 @@ describe("NIP-05", () => {
       };
 
       // Mock a successful response
-      (global.fetch as jest.Mock).mockResolvedValueOnce({
+      (global.fetch as Mock).mockResolvedValueOnce({
         ok: true,
-        json: jest.fn().mockResolvedValueOnce(mockResponse),
+        json: vi.fn().mockResolvedValueOnce(mockResponse),
       });
 
       const result = await getNIP05Relays("user@example.com", pubkey);

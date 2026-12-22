@@ -1,9 +1,9 @@
-import { createSignedEvent, validateEvent } from "../nip01/event";
-import { EventTemplate, NIP20Prefix, NostrEvent } from "../types/nostr";
-import { getPublicKey } from "../utils/crypto";
-import { normalizeRelayUrl } from "../utils/relayUrl";
-import { sanitizeString } from "../utils/security-validator";
-import { SECURITY_LIMITS } from "../utils/security-limits";
+import { createSignedEvent, validateEvent } from "../nip01/event.js";
+import { EventTemplate, NIP20Prefix, NostrEvent } from "../types/nostr.js";
+import { getPublicKey } from "../utils/crypto.js";
+import { normalizeRelayUrl } from "../utils/relayUrl.js";
+import { sanitizeString } from "../utils/security-validator.js";
+import { SECURITY_LIMITS } from "../utils/security-limits.js";
 
 export const AUTH_EVENT_KIND = 22242;
 

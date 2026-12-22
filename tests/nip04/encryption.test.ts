@@ -1,23 +1,24 @@
+import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import {
   getSharedSecret,
   encrypt,
   decrypt,
   NIP04DecryptionError,
-} from "../../src/nip04";
-import { secp256k1 } from "@noble/curves/secp256k1";
-import { bytesToHex } from "@noble/hashes/utils";
+} from "../../src/nip04/index.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { bytesToHex , hexToBytes } from "@noble/hashes/utils.js";
 
 // Keys for testing
 const alicePrivateKey =
   "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 const alicePublicKey = bytesToHex(
-  secp256k1.getPublicKey(alicePrivateKey, true).slice(1),
+  secp256k1.getPublicKey(hexToBytes(alicePrivateKey), true).slice(1),
 );
 
 const bobPrivateKey =
   "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
 const bobPublicKey = bytesToHex(
-  secp256k1.getPublicKey(bobPrivateKey, true).slice(1),
+  secp256k1.getPublicKey(hexToBytes(bobPrivateKey), true).slice(1),
 );
 
 describe("NIP-04 Shared Secret", () => {
@@ -189,5 +190,30 @@ describe("NIP-04 nostr-tools compatibility", () => {
     const decrypted = decrypt(bobPrivKey, alicePubKey, encrypted);
 
     expect(decrypted).toBe("Hello, Bob!");
+  });
+
+  test("interoperates byte-for-byte with Node OpenSSL AES-256-CBC", () => {
+    const plaintext = "Cross-runtime NIP-04 interop payload 🔐✨";
+    const sharedX = getSharedSecret(alicePrivateKey, bobPublicKey);
+
+    // 1. Encrypt with SNSTR (@noble/ciphers), decrypt with Node OpenSSL
+    const fromSnstr = encrypt(alicePrivateKey, bobPublicKey, plaintext);
+    const [ctB64, ivB64] = fromSnstr.split("?iv=");
+    const decipher = createDecipheriv(
+      "aes-256-cbc",
+      Buffer.from(sharedX),
+      Buffer.from(ivB64, "base64"),
+    );
+    const decodedByNode =
+      decipher.update(ctB64, "base64", "utf8") + decipher.final("utf8");
+    expect(decodedByNode).toBe(plaintext);
+
+    // 2. Encrypt with Node OpenSSL, decrypt with SNSTR (@noble/ciphers)
+    const iv = randomBytes(16);
+    const cipher = createCipheriv("aes-256-cbc", Buffer.from(sharedX), iv);
+    const ctFromNode =
+      cipher.update(plaintext, "utf8", "base64") + cipher.final("base64");
+    const fromNode = `${ctFromNode}?iv=${iv.toString("base64")}`;
+    expect(decrypt(bobPrivateKey, alicePublicKey, fromNode)).toBe(plaintext);
   });
 });

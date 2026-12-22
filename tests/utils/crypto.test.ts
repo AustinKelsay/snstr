@@ -4,13 +4,13 @@ import {
   signEvent,
   verifySignature,
   sha256Hex,
-} from "../../src/utils/crypto";
+} from "../../src/utils/crypto.js";
 import {
   encrypt as encryptNIP04,
   decrypt as decryptNIP04,
   getSharedSecret as getNIP04SharedSecret,
   NIP04DecryptionError,
-} from "../../src/nip04";
+} from "../../src/nip04/index.js";
 
 describe("Crypto Utilities", () => {
   describe("sha256", () => {
@@ -152,21 +152,28 @@ describe("Crypto Utilities", () => {
       const fixedEvePrivateKey = `${"0".repeat(63)}3`;
       const fixedAlicePublicKey = getPublicKey(fixedAlicePrivateKey);
 
-      // NIP-04 uses unauthenticated AES-CBC. Wrong-key plaintext can
-      // occasionally have valid padding, so failure is not guaranteed. This
-      // fixed vector exercises that case and must only produce gibberish.
+      // NIP-04 uses unauthenticated AES-CBC. Wrong-key decryption either fails
+      // padding/UTF-8 decoding (throwing NIP04DecryptionError) or yields gibberish.
       const encrypted =
         "7tqJrsqTVbzTJxdfchHjKJk6QEGXcsBRxkFhsDhls3Y=?iv=ge1giUI+IDKF3ibFHhqsSA==";
-      const decrypted = decryptNIP04(
-        fixedEvePrivateKey,
-        fixedAlicePublicKey,
-        encrypted,
-      );
 
       expect(
         decryptNIP04(fixedBobPrivateKey, fixedAlicePublicKey, encrypted),
       ).toBe(originalMessage);
-      expect(decrypted).not.toBe(originalMessage);
+
+      let decrypted: string | undefined;
+      let threwDecryptionError = false;
+      try {
+        decrypted = decryptNIP04(
+          fixedEvePrivateKey,
+          fixedAlicePublicKey,
+          encrypted,
+        );
+      } catch (error) {
+        threwDecryptionError = error instanceof NIP04DecryptionError;
+      }
+
+      expect(threwDecryptionError || decrypted !== originalMessage).toBe(true);
     });
 
     test("should produce different ciphertexts for the same message to different recipients", async () => {

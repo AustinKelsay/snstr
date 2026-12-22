@@ -1,22 +1,27 @@
-import { WebSocket } from "ws";
-import { validateEvent } from "../../nip01/event";
-import type { NostrEvent, NostrFilter } from "../../types/nostr";
+import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
+import type { WebSocket } from "ws";
+
+const WS_CONNECTING = 0;
+const WS_OPEN = 1;
+const WS_CLOSED = 3;
+import { validateEvent } from "../../nip01/event.js";
+import type { NostrEvent, NostrFilter } from "../../types/nostr.js";
 import type {
   NostrEoseMessage,
   NostrOkMessage,
   NostrRelayMessage,
-} from "../../types/protocol";
-import { asDiagnosticArgument } from "../diagnostics";
-import { isValidPublicKeyPoint } from "../key-validation";
-import type { DiagnosticLogger } from "../logger";
+} from "../../types/protocol.js";
+import { asDiagnosticArgument } from "../diagnostics.js";
+import { isValidPublicKeyPoint } from "../key-validation.js";
+import type { DiagnosticLogger } from "../logger.js";
 import {
   safeArrayAccess,
   SecurityValidationError,
   validateArrayAccess,
   validateFilters,
-} from "../security-validator";
-import { isHexOfLength } from "../wire-validation";
-import { matchesFilter } from "./filter-match";
+} from "../security-validator.js";
+import { isHexOfLength } from "../wire-validation.js";
+import { matchesFilter } from "./filter-match.js";
 
 function isValid32ByteHex(hex: string): boolean {
   return isHexOfLength(hex, 64);
@@ -102,48 +107,7 @@ class ClientSession implements RelaySession {
       this._resolveClosed = resolve;
     });
     // Generate cryptographically secure session ID
-    if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-      const array = new Uint8Array(3);
-      crypto.getRandomValues(array);
-      this._sid = Array.from(array, (byte) =>
-        byte.toString(16).padStart(2, "0"),
-      ).join("");
-    } else if (
-      typeof process !== "undefined" &&
-      process.versions &&
-      process.versions.node
-    ) {
-      try {
-        // Try to use require for CommonJS environments
-        // eslint-disable-next-line @typescript-eslint/no-var-requires
-        const nodeCrypto = require("crypto");
-        this._sid = nodeCrypto.randomBytes(3).toString("hex");
-      } catch (requireError) {
-        // If require fails (ESM environment), generate a fallback ID
-        // that will remain immutable for the session lifetime
-        const tempArray = new Uint8Array(3);
-        // Use Math.random as permanent fallback
-        for (let i = 0; i < tempArray.length; i++) {
-          tempArray[i] = Math.floor(Math.random() * 256);
-        }
-        this._sid = Array.from(tempArray, (byte) =>
-          byte.toString(16).padStart(2, "0"),
-        ).join("");
-
-        // Log warning but keep the generated ID immutable
-        this._logger.warn(
-          "Using Math.random for session ID generation; provide crypto for stronger identifiers",
-        );
-      }
-    } else {
-      // As a last resort, use Math.random with a timestamp component
-      // to ensure uniqueness even without crypto
-      const timestamp = Date.now();
-      const random = Math.floor(Math.random() * 0xffffff);
-      this._sid = ((timestamp & 0xffffff) ^ random)
-        .toString(16)
-        .padStart(6, "0");
-    }
+    this._sid = bytesToHex(randomBytes(3));
     this._socket = socket;
     this._subs = new Set();
 
@@ -171,11 +135,11 @@ class ClientSession implements RelaySession {
 
     try {
       if (
-        this.socket.readyState === WebSocket.OPEN ||
-        this.socket.readyState === WebSocket.CONNECTING
+        this.socket.readyState === WS_OPEN ||
+        this.socket.readyState === WS_CONNECTING
       ) {
         this.socket.close(1000, "Relay shutting down");
-      } else if (this.socket.readyState === WebSocket.CLOSED) {
+      } else if (this.socket.readyState === WS_CLOSED) {
         this.cleanup(1000);
       }
     } catch (error) {
@@ -210,7 +174,7 @@ class ClientSession implements RelaySession {
       this._subs.clear();
 
       // Close the socket if it's still open
-      if (this.socket.readyState === WebSocket.OPEN) {
+      if (this.socket.readyState === WS_OPEN) {
         this.socket.close();
       }
 
@@ -521,7 +485,7 @@ class ClientSession implements RelaySession {
 
   send(message: NostrRelayMessage) {
     try {
-      if (this.socket.readyState === WebSocket.OPEN) {
+      if (this.socket.readyState === WS_OPEN) {
         this.socket.send(JSON.stringify(message));
       }
     } catch (e) {

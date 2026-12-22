@@ -1,14 +1,14 @@
-import { createSignedEvent } from "../../nip01/event";
-import { decrypt as decryptNIP44, encrypt as encryptNIP44 } from "../../nip44";
-import { NostrEvent } from "../../types/nostr";
-import { getUnixTime } from "../../utils/time";
-import { NIP46KeyPair, NIP46Request, NIP46Response } from "../types";
+import { createSignedEvent } from "../../nip01/event.js";
+import { decrypt as decryptNIP44, encrypt as encryptNIP44 } from "../../nip44/index.js";
+import { NostrEvent } from "../../types/nostr.js";
+import { getUnixTime } from "../../utils/time.js";
+import { NIP46KeyPair, NIP46Request, NIP46Response } from "../types.js";
 import {
   MAX_CONTENT_SIZE,
   MAX_ID_LENGTH,
   MAX_PARAMS_COUNT,
   isValidNip46Pubkey,
-} from "../utils/validator";
+} from "../utils/validator.js";
 
 export const NIP46_EVENT_KIND = 24133;
 

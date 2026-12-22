@@ -1,17 +1,18 @@
-import { NostrEvent } from "../../src/types/nostr";
-import * as nip07 from "../../src/nip07";
+import { type Mock } from "vitest";
+import { NostrEvent } from "../../src/types/nostr.js";
+import * as nip07 from "../../src/nip07/index.js";
 
 // Create interface for our test environment
 interface NostrMock {
-  getPublicKey: jest.Mock;
-  signEvent: jest.Mock;
+  getPublicKey: Mock;
+  signEvent: Mock;
   nip04?: {
-    encrypt: jest.Mock;
-    decrypt: jest.Mock;
+    encrypt: Mock;
+    decrypt: Mock;
   };
   nip44?: {
-    encrypt: jest.Mock;
-    decrypt: jest.Mock;
+    encrypt: Mock;
+    decrypt: Mock;
   };
 }
 
@@ -40,17 +41,17 @@ const mockSignedEvent: NostrEvent = {
 };
 
 // Mock implementation functions
-const mockGetPublicKey = jest.fn().mockResolvedValue("test-pubkey");
-const mockSignEvent = jest.fn().mockResolvedValue(mockSignedEvent);
-const mockEncryptNip04 = jest.fn().mockResolvedValue("encrypted-with-nip04");
-const mockDecryptNip04 = jest.fn().mockResolvedValue("decrypted-with-nip04");
-const mockEncryptNip44 = jest.fn().mockResolvedValue("encrypted-with-nip44");
-const mockDecryptNip44 = jest.fn().mockResolvedValue("decrypted-with-nip44");
+const mockGetPublicKey = vi.fn().mockResolvedValue("test-pubkey");
+const mockSignEvent = vi.fn().mockResolvedValue(mockSignedEvent);
+const mockEncryptNip04 = vi.fn().mockResolvedValue("encrypted-with-nip04");
+const mockDecryptNip04 = vi.fn().mockResolvedValue("decrypted-with-nip04");
+const mockEncryptNip44 = vi.fn().mockResolvedValue("encrypted-with-nip44");
+const mockDecryptNip44 = vi.fn().mockResolvedValue("decrypted-with-nip44");
 
 describe("NIP-07 Core Functions", () => {
   beforeEach(() => {
     // Reset mocks between tests
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     // Setup the mock window object
     mockWindow = {
@@ -100,7 +101,7 @@ describe("NIP-07 Core Functions", () => {
     it("should require callable nip04 methods", () => {
       if (mockWindow?.nostr) {
         mockWindow.nostr.nip04 = {
-          encrypt: "yes" as unknown as jest.Mock,
+          encrypt: "yes" as unknown as Mock,
           decrypt: mockDecryptNip04,
         };
       }
@@ -112,7 +113,7 @@ describe("NIP-07 Core Functions", () => {
       if (mockWindow?.nostr) {
         mockWindow.nostr.nip44 = {
           encrypt: mockEncryptNip44,
-          decrypt: "yes" as unknown as jest.Mock,
+          decrypt: "yes" as unknown as Mock,
         };
       }
 

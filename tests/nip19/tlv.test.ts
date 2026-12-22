@@ -16,7 +16,7 @@ import {
   Bech32String,
   DecodedEntity,
   Prefix,
-} from "../../src/nip19";
+} from "../../src/nip19/index.js";
 
 // Test data fixtures for TLV entities
 const TEST_FIXTURES = {

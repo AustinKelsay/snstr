@@ -5,10 +5,10 @@ import {
   isAuthEvent,
   parseAuthRequiredReason,
   validateAuthEvent,
-} from "../../src/nip42";
-import { createEvent, createSignedEvent } from "../../src/nip01/event";
-import { createAuthEventTemplate as createAuthEventTemplateFromEntry } from "../../src";
-import { generateKeypair } from "../../src/utils/crypto";
+} from "../../src/nip42/index.js";
+import { createEvent, createSignedEvent } from "../../src/nip01/event.js";
+import { createAuthEventTemplate as createAuthEventTemplateFromEntry } from "../../src/index.js";
+import { generateKeypair } from "../../src/utils/crypto.js";
 
 describe("NIP-42", () => {
   test("should create an auth event template with normalized relay tag", () => {

@@ -3,15 +3,15 @@ import {
   getMessageKeys,
   encrypt,
   decrypt,
-} from "../../src/nip44";
-import { hexToBytes } from "@noble/hashes/utils";
-import { secp256k1 } from "@noble/curves/secp256k1";
+} from "../../src/nip44/index.js";
+import { hexToBytes } from "@noble/hashes/utils.js";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import * as fs from "fs";
 import * as path from "path";
 
 // Helper function to get the public key for a given private key (x-coordinate only)
 function getPublicKeyHex(privateKeyHex: string): string {
-  const publicKey = secp256k1.getPublicKey(privateKeyHex, false); // Get uncompressed public key
+  const publicKey = secp256k1.getPublicKey(hexToBytes(privateKeyHex), false); // Get uncompressed public key
   return Buffer.from(publicKey.slice(1, 33)).toString("hex"); // Return x-coordinate only
 }
 
@@ -152,7 +152,7 @@ describe("NIP-44 Official Compatibility Tests", () => {
           // Should match the original plaintext
           expect(decrypted).toBe(plaintext);
         } catch (error) {
-          fail(
+          expect.fail(
             `Failed to decrypt test vector with plaintext "${plaintext}": ${error}`,
           );
         }
@@ -162,8 +162,8 @@ describe("NIP-44 Official Compatibility Tests", () => {
     test("should complete roundtrip encrypt/decrypt with random keys", () => {
       // Generate 10 random key pairs to test with
       for (let i = 0; i < 10; i++) {
-        const sec1 = secp256k1.utils.randomPrivateKey();
-        const sec2 = secp256k1.utils.randomPrivateKey();
+        const sec1 = secp256k1.utils.randomSecretKey();
+        const sec2 = secp256k1.utils.randomSecretKey();
 
         const sec1Hex = Buffer.from(sec1).toString("hex");
         const sec2Hex = Buffer.from(sec2).toString("hex");

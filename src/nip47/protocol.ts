@@ -3,7 +3,7 @@ import {
   NIP47Method,
   NIP47Request,
   NIP47Response,
-} from "./types";
+} from "./types.js";
 
 export function parseNWCURL(url: string): NIP47ConnectionOptions {
   if (!url.startsWith("nostr+walletconnect://")) {

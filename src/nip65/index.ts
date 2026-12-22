@@ -1,11 +1,11 @@
-import { NostrEvent } from "../types/nostr";
-import { isValidRelayUrl } from "../nip19/secure";
-import { getUnixTime } from "../utils/time";
-import type { DiagnosticLogger } from "../utils/logger";
+import { NostrEvent } from "../types/nostr.js";
+import { isValidRelayUrl } from "../nip19/secure.js";
+import { getUnixTime } from "../utils/time.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   reportDiagnostic,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.js";
 
 const defaultLogger = createDefaultDiagnosticLogger({ prefix: "NIP-65" });
 

@@ -3,31 +3,24 @@
  * This test validates that events are properly ordered according to the NIP-01 specification.
  */
 
-import { Relay } from "../../../src/nip01/relay";
-import { NostrEvent } from "../../../src/types/nostr";
+import { Relay } from "../../../src/nip01/relay.js";
+import { NostrEvent } from "../../../src/types/nostr.js";
 import {
   replaceRelayInboundValidator,
   waitForRelayValidation,
-} from "../../../src/testing";
+} from "../../../src/testing/index.js";
 import {
   useWebSocketImplementation,
   resetWebSocketImplementation,
-} from "../../../src/utils/websocket";
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  jest,
-  test,
-} from "@jest/globals";
+} from "../../../src/utils/websocket.js";
+import { afterEach, beforeEach, describe, expect, vi, test, type Mock } from "vitest";
 
 /**
  * Mock WebSocket interface for testing
  */
 interface MockWebSocket {
-  send: jest.Mock;
-  close: jest.Mock;
+  send: Mock;
+  close: Mock;
   readyState: number;
   onopen: (() => void) | null;
   onclose: ((event: CloseEvent) => void) | null;
@@ -45,21 +38,21 @@ describe("Relay Event Ordering Integration", () => {
   // Mock the WebSocket module at a higher level
   let mockSocketInstance: MockWebSocket;
   let relay: Relay;
-  let onEventCallback: jest.Mock;
-  let onEOSECallback: jest.Mock;
+  let onEventCallback: Mock;
+  let onEOSECallback: Mock;
   let restoreValidator: () => void;
 
   beforeEach(() => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
 
     // Create mock callbacks
-    onEventCallback = jest.fn();
-    onEOSECallback = jest.fn();
+    onEventCallback = vi.fn();
+    onEOSECallback = vi.fn();
 
     // Create a mock WebSocket implementation
     mockSocketInstance = {
-      send: jest.fn(),
-      close: jest.fn(),
+      send: vi.fn(),
+      close: vi.fn(),
       readyState: 1, // WebSocket.OPEN
       onopen: null,
       onclose: null,
@@ -68,9 +61,9 @@ describe("Relay Event Ordering Integration", () => {
     };
 
     // Mock the WebSocket constructor
-    global.WebSocket = jest.fn(
-      () => mockSocketInstance,
-    ) as unknown as typeof WebSocket;
+    global.WebSocket = vi.fn(function () {
+      return mockSocketInstance;
+    }) as unknown as typeof WebSocket;
     useWebSocketImplementation(global.WebSocket as unknown as typeof WebSocket);
 
     // Create a relay with a 50ms buffer flush delay
@@ -83,8 +76,8 @@ describe("Relay Event Ordering Integration", () => {
   });
 
   afterEach(() => {
-    jest.clearAllMocks();
-    jest.useRealTimers();
+    vi.clearAllMocks();
+    vi.useRealTimers();
     resetWebSocketImplementation();
     restoreValidator?.();
     if (relay) {
@@ -156,7 +149,7 @@ describe("Relay Event Ordering Integration", () => {
       } as MessageEvent);
     }
     await waitForRelayValidation(relay, subscriptionId);
-    jest.advanceTimersByTime(50);
+    vi.advanceTimersByTime(50);
 
     // Now events should be delivered in the correct order
     expect(onEventCallback).toHaveBeenCalledTimes(4);

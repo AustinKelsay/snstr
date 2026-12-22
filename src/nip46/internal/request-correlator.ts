@@ -1,4 +1,4 @@
-import { NIP46Response } from "../types";
+import { NIP46Response } from "../types.js";
 
 export interface PendingNIP46Request {
   resolve: (response: NIP46Response) => void;

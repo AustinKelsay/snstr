@@ -16,7 +16,7 @@ Thank you for your interest in contributing to SNSTR! This document provides gui
 
 1. Fork the repository
 2. Clone your fork: `git clone https://github.com/your-username/snstr.git`
-3. Activate the canonical npm version: `corepack prepare npm@9.8.1 --activate`
+3. Use Node.js >= 22 LTS
 4. Install dependencies: `npm ci`
 5. Build the project: `npm run build`
 
@@ -43,16 +43,18 @@ Thank you for your interest in contributing to SNSTR! This document provides gui
 SNSTR has a comprehensive test suite. Make sure to add tests for any new features or bug fixes.
 
 ```bash
-# Run all tests
+# Run routine tests (Vitest)
 npm test
 
-# Run tests for specific NIPs
-npm run test:nip01
-npm run test:nip44
-# etc.
+# Run tests for a specific NIP directory
+npx vitest run tests/nip01
+npx vitest run tests/nip44
+
+# Run all tests (including slow security/performance suites)
+npm run test:all
 
 # Run tests with coverage
-npm run test:coverage
+npm run test:coverage:all
 ```
 
 ## Coding Standards
@@ -94,18 +96,11 @@ The CI pipeline runs tests for both `main` and `staging` branches, but releases 
 
 ### Package-manager policy
 
-npm 9.8.1 is the canonical package manager for dependency changes, clean
-installs, scripts, and releases. Use `npm install` when intentionally changing
-dependencies, commit the resulting `package-lock.json`, and use `npm ci` for a
-reproducible clean install. Do not add pnpm, Yarn, or shrinkwrap lockfiles.
-Activate it with `corepack prepare npm@9.8.1 --activate`, then confirm
-`npm --version` prints `9.8.1` before running canonical workflows.
-
-Bun 1.3.9 is a supported compatibility runner, pinned in `.bun-version`.
-When dependencies change, refresh and commit `bun.lock`, then confirm
-`bun install --frozen-lockfile` succeeds. Bun does not own releases or the
-canonical dependency graph. Run `npm run package-manager:verify` before
-submitting dependency or CI changes.
+npm (bundled with Node.js >= 22 LTS) is the canonical package manager for
+dependency changes, clean installs, scripts, and releases. Use `npm install`
+when intentionally changing dependencies, commit the resulting
+`package-lock.json`, and use `npm ci` for a reproducible clean install. Do not
+add pnpm, Yarn, Bun, or shrinkwrap lockfiles.
 
 SNSTR releases are currently performed manually from `main` after verified
 changes are promoted from `staging`.
@@ -114,7 +109,7 @@ changes are promoted from `staging`.
 
 1. Ensure the release candidate is merged to `main` and CI is green.
 2. Update [CHANGELOG.md](CHANGELOG.md) with release notes.
-3. Run `npm run release:prepare` and `npm publish --dry-run` from a clean checkout.
-4. Follow the versioning, tag, publish, and GitHub release commands in [RELEASE.md](RELEASE.md).
+3. Run `npm run lint && npm run typecheck && npm run test:all && npm run build && npm run build:examples && npm run pack:verify` from a clean checkout.
+4. Run `npm publish --dry-run` and follow the release steps in [RELEASE.md](RELEASE.md).
 
 For the complete release process, requirements, and troubleshooting, refer to [RELEASE.md](RELEASE.md).

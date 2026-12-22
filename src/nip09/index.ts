@@ -5,20 +5,20 @@
  * https://github.com/nostr-protocol/nips/blob/master/09.md
  */
 
-import { createEvent } from "../nip01/event";
-import { NostrEvent, NostrKind } from "../types/nostr";
-import { UnsignedEvent } from "../nip01/event";
+import { createEvent } from "../nip01/event.js";
+import { NostrEvent, NostrKind } from "../types/nostr.js";
+import { UnsignedEvent } from "../nip01/event.js";
 import {
   validateArrayAccess,
   safeArrayAccess,
   SecurityValidationError,
-} from "../utils/security-validator";
-import type { DiagnosticLogger } from "../utils/logger";
+} from "../utils/security-validator.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   reportDiagnostic,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.js";
 
 const defaultLogger = createDefaultDiagnosticLogger({ prefix: "NIP-09" });
 

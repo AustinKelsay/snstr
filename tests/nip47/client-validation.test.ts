@@ -1,10 +1,10 @@
-import { describe, it, expect } from "@jest/globals";
+import { describe, it, expect } from "vitest";
 import {
   NostrWalletConnectClient,
   NIP47ClientError,
   NIP47ErrorCode,
   ERROR_RECOVERY_HINTS,
-} from "../../src/nip47";
+} from "../../src/nip47/index.js";
 
 describe("NIP-47 Client Parameter Validation", () => {
   describe("lookupInvoice method", () => {

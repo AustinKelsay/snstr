@@ -1,5 +1,5 @@
-import { RelayEventStore } from "../../../src/nip01/relayEventStore";
-import { NostrEvent } from "../../../src/types/nostr";
+import { RelayEventStore } from "../../../src/nip01/relayEventStore.js";
+import { NostrEvent } from "../../../src/types/nostr.js";
 
 function event(
   id: string,

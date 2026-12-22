@@ -2,8 +2,8 @@ import {
   createReplyTags,
   createQuoteTag,
   parseThreadReferences,
-} from "../../src/nip10";
-import { NostrEvent } from "../../src/types/nostr";
+} from "../../src/nip10/index.js";
+import { NostrEvent } from "../../src/types/nostr.js";
 
 describe("NIP-10 utilities", () => {
   test("createReplyTags should build root and reply tags", () => {

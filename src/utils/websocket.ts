@@ -1,5 +1,6 @@
-// Capture the platform WebSocket. The Node package entry installs its polyfill
-// before loading this module; browser/React Native use their native global.
+// Capture the platform WebSocket (native in Node 22+, browsers, React Native,
+// Bun, Deno, and Edge runtimes). Callers can also inject a per-instance
+// `webSocket` constructor on Relay / RelayPool / NostrClient.
 const OriginalWebSocket: typeof WebSocket | undefined = globalThis.WebSocket;
 
 type InMemoryWebSocketFactory = (url: string) => unknown | undefined;
@@ -83,7 +84,7 @@ export function resetWebSocketImplementation() {
 export function getWebSocketImplementation(): typeof WebSocket {
   if (!WebSocketImpl) {
     throw new Error(
-      "WebSocket implementation not available. Make sure websocket-polyfill is properly loaded.",
+      "WebSocket implementation not available. Use Node >= 22, a browser/Edge runtime with global WebSocket, or pass a custom `webSocket` option.",
     );
   }
   return WebSocketImpl;

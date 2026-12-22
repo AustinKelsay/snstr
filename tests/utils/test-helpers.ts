@@ -1,4 +1,4 @@
-import { NostrRelay } from "../../src/testing";
+import { NostrRelay } from "../../src/testing/index.js";
 
 let relay: NostrRelay | null = null;
 
