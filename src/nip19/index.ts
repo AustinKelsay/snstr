@@ -35,16 +35,6 @@ const MAX_IDENTIFIER_LENGTH = 1024; // Max length for an identifier (d tag)
 const MAX_TLV_ENTRIES = 20; // Max number of TLV entries to prevent DoS (reduced from 100)
 
 /**
- * Validates a relay URL format
- * Relay URLs must start with wss:// or ws:// and contain a valid hostname
- * No credentials are allowed in URLs
- * @deprecated Use isValidRelayUrl from './secure' instead. Will be removed in next major version.
- */
-export function validateRelayUrl(url: string): boolean {
-  return isValidRelayUrl(url);
-}
-
-/**
  * Helper function to safely encode using bech32 with a higher limit
  */
 function encodeBech32WithLimit(

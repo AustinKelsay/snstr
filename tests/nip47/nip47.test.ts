@@ -25,9 +25,9 @@ import {
   MakeInvoiceResponseResult,
   SignMessageResponseResult,
   NIP47Notification,
-  NIP47Logger,
   NIP47Response,
 } from "../../src/nip47/index.js";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
 import { NIP47ClientError } from "../../src/nip47/client.js";
 import { createEvent, createSignedEvent } from "../../src/nip01/event.js";
 import {
@@ -171,22 +171,31 @@ describe("NIP-47 client initialization fallback", () => {
       requestSender(...args),
     );
 
-    const transport = fallbackClient.getNostrClient();
+    const transport = fallbackClient.getRelayPool();
+    const targetRelays = transport.getRelayUrls();
     const connectToRelays = vi
-      .spyOn(transport, "connectToRelays")
-      .mockResolvedValue();
-    vi
-      .spyOn(transport, "subscribe")
-      .mockImplementation((_filters, callback) => {
-        const ids = [`sub-${subscriptions.length + 1}`];
+      .spyOn(transport, "connect")
+      .mockResolvedValue(new Map(targetRelays.map((u) => [u, true])));
+    vi.spyOn(transport, "subscribe").mockImplementation(
+      async (relays, _filters, options) => {
+        const id = `sub-${subscriptions.length + 1}`;
+        const ids = [id];
         subscriptions.push(ids);
-        callbacks.push(callback);
-        return ids;
-      });
-    vi.spyOn(transport, "unsubscribe").mockImplementation((ids) => {
-      unsubscriptions.push([...ids]);
-    });
-    vi.spyOn(transport, "disconnectFromRelays").mockImplementation(() => {});
+        callbacks.push(options.onEvent);
+        return {
+          id,
+          relays,
+          closed: Promise.resolve(),
+          close: () => {
+            unsubscriptions.push([...ids]);
+          },
+          [Symbol.dispose]: () => {
+            unsubscriptions.push([...ids]);
+          },
+        };
+      },
+    );
+    vi.spyOn(transport, "close").mockResolvedValue();
 
     return {
       fallbackClient,
@@ -376,6 +385,7 @@ describe("NIP-47 client initialization fallback", () => {
       if (connectionAttempt === 1) {
         await firstConnectionGate;
       }
+      return new Map();
     });
     useRequestSender(async () => ({
       result_type: NIP47Method.GET_INFO,
@@ -563,7 +573,9 @@ describe("NIP-47: Nostr Wallet Connect", () => {
         .mockImplementation(() => {});
 
       try {
-        await client.getNostrClient().publishEvent(malformedResponse);
+        await client
+          .getRelayPool()
+          .publish(client.getRelayPool().getRelayUrls(), malformedResponse);
         await testUtils.waitFor(
           () =>
             consoleWarnSpy.mock.calls.some(([message]) =>
@@ -586,7 +598,7 @@ describe("NIP-47: Nostr Wallet Connect", () => {
     it("routes diagnostics through an injected logger", async () => {
       const serviceKeys = await generateKeypair();
       const messages: string[] = [];
-      const logger: NIP47Logger = {
+      const logger: DiagnosticLogger = {
         error: (message) => messages.push(message),
         warn: (message) => messages.push(message),
         info: (message) => messages.push(message),
@@ -622,7 +634,7 @@ describe("NIP-47: Nostr Wallet Connect", () => {
 
     it("routes client diagnostics through an injected logger", async () => {
       const messages: string[] = [];
-      const logger: NIP47Logger = {
+      const logger: DiagnosticLogger = {
         error: (message) => messages.push(message),
         warn: (message) => messages.push(message),
         info: (message) => messages.push(message),

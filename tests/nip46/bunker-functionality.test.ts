@@ -1,7 +1,6 @@
 import {
-  SimpleNIP46Client,
-  SimpleNIP46Bunker,
-  Nostr,
+  createClient,
+  NostrRemoteSignerClient,
   NostrRemoteSignerBunker,
   generateKeypair,
   verifySignature,
@@ -42,13 +41,11 @@ describe("NIP-46 Bunker Functionality", () => {
 
   describe("Bunker Configuration", () => {
     test("Bunker with different user and signer keys", async () => {
-      const bunker = new SimpleNIP46Bunker(
-        [relayUrl],
-        userKeypair.publicKey,
-        signerKeypair.publicKey,
-        {
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
+      const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+          debug: false, // Disabled for performance // Only errors for performance
         },
       );
 
@@ -63,15 +60,17 @@ describe("NIP-46 Bunker Functionality", () => {
         expect(connectionString).toContain(signerKeypair.publicKey);
 
         // Test with client
-        const client = new SimpleNIP46Client([relayUrl], {
+        const client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
           timeout: 5000,
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
-        });
+          debug: false, // Disabled for performance // Only errors for performance
+        
+    
+    });
 
         try {
           await client.connect(connectionString);
-          const publicKey = await client.getPublicKey();
+          const publicKey = await client.getUserPublicKey();
           expect(publicKey).toBe(userKeypair.publicKey); // Should return user key, not signer key
         } finally {
           await client.disconnect().catch(() => {});
@@ -82,15 +81,12 @@ describe("NIP-46 Bunker Functionality", () => {
     });
 
     test("Bunker with same user and signer keys", async () => {
-      const bunker = new SimpleNIP46Bunker(
-        [relayUrl],
-        userKeypair.publicKey,
-        userKeypair.publicKey, // Same as user
-        {
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
-        },
-      );
+      const bunker = new NostrRemoteSignerBunker({
+        relays: [relayUrl],
+        userPubkey: userKeypair.publicKey,
+        signerPubkey: userKeypair.publicKey,
+        debug: false,
+      });
 
       try {
         bunker.setUserPrivateKey(userKeypair.privateKey);
@@ -103,15 +99,16 @@ describe("NIP-46 Bunker Functionality", () => {
         expect(connectionString).toContain(userKeypair.publicKey);
 
         // Test with client
-        const client = new SimpleNIP46Client([relayUrl], {
+        const client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
           timeout: 5000,
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
-        });
+          debug: false, // Disabled for performance // Only errors for performance
+        
+    });
 
         try {
           await client.connect(connectionString);
-          const publicKey = await client.getPublicKey();
+          const publicKey = await client.getUserPublicKey();
           expect(publicKey).toBe(userKeypair.publicKey);
         } finally {
           await client.disconnect().catch(() => {});
@@ -122,15 +119,11 @@ describe("NIP-46 Bunker Functionality", () => {
     });
 
     test("Bunker without signer key (defaults to user key)", async () => {
-      const bunker = new SimpleNIP46Bunker(
-        [relayUrl],
-        userKeypair.publicKey,
-        undefined, // No signer key provided
-        {
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
-        },
-      );
+      const bunker = new NostrRemoteSignerBunker({
+        relays: [relayUrl],
+        userPubkey: userKeypair.publicKey,
+        debug: false,
+      });
 
       try {
         bunker.setUserPrivateKey(userKeypair.privateKey);
@@ -149,13 +142,11 @@ describe("NIP-46 Bunker Functionality", () => {
 
   describe("Permission System", () => {
     test("Granular event kind permissions", async () => {
-      const bunker = new SimpleNIP46Bunker(
-        [relayUrl],
-        userKeypair.publicKey,
-        signerKeypair.publicKey,
-        {
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
+      const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+          debug: false, // Disabled for performance // Only errors for performance
         },
       );
 
@@ -170,11 +161,13 @@ describe("NIP-46 Bunker Functionality", () => {
 
         await bunker.start();
 
-        const client = new SimpleNIP46Client([relayUrl], {
+        const client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
           timeout: 5000,
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
-        });
+          debug: false, // Disabled for performance // Only errors for performance
+        
+    
+    });
 
         try {
           const connectionString = bunker.getConnectionString();
@@ -209,13 +202,11 @@ describe("NIP-46 Bunker Functionality", () => {
 
   describe("Event Signing Validation", () => {
     test("Bunker validates event structure", async () => {
-      const bunker = new SimpleNIP46Bunker(
-        [relayUrl],
-        userKeypair.publicKey,
-        signerKeypair.publicKey,
-        {
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
+      const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+          debug: false, // Disabled for performance // Only errors for performance
         },
       );
 
@@ -226,11 +217,13 @@ describe("NIP-46 Bunker Functionality", () => {
 
         await bunker.start();
 
-        const client = new SimpleNIP46Client([relayUrl], {
+        const client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
           timeout: 5000,
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
-        });
+          debug: false, // Disabled for performance // Only errors for performance
+        
+    
+    });
 
         try {
           const connectionString = bunker.getConnectionString();
@@ -262,13 +255,11 @@ describe("NIP-46 Bunker Functionality", () => {
     });
 
     test("Multiple event signatures", async () => {
-      const bunker = new SimpleNIP46Bunker(
-        [relayUrl],
-        userKeypair.publicKey,
-        signerKeypair.publicKey,
-        {
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
+      const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+          debug: false, // Disabled for performance // Only errors for performance
         },
       );
 
@@ -279,11 +270,13 @@ describe("NIP-46 Bunker Functionality", () => {
 
         await bunker.start();
 
-        const client = new SimpleNIP46Client([relayUrl], {
+        const client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
           timeout: 5000,
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
-        });
+          debug: false, // Disabled for performance // Only errors for performance
+        
+    
+    });
 
         try {
           const connectionString = bunker.getConnectionString();
@@ -326,13 +319,11 @@ describe("NIP-46 Bunker Functionality", () => {
 
   describe("Bunker State Management", () => {
     test("Multiple start/stop cycles", async () => {
-      const bunker = new SimpleNIP46Bunker(
-        [relayUrl],
-        userKeypair.publicKey,
-        signerKeypair.publicKey,
-        {
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
+      const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+          debug: false, // Disabled for performance // Only errors for performance
         },
       );
 
@@ -356,23 +347,23 @@ describe("NIP-46 Bunker Functionality", () => {
         // Connection strings should be the same (same keys)
         expect(connectionString1).toBe(connectionString2);
       } finally {
-        await bunker.stop().catch(() => {});
+        await bunker.stop().catch(() => {
+    });
       }
     });
 
     test("Bunker handles stop when not started", async () => {
-      const bunker = new SimpleNIP46Bunker(
-        [relayUrl],
-        userKeypair.publicKey,
-        signerKeypair.publicKey,
-        {
-          debug: false, // Disabled for performance
-          logLevel: LogLevel.ERROR, // Only errors for performance
+      const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+          debug: false, // Disabled for performance // Only errors for performance
         },
       );
 
       // Should not throw when stopping a bunker that was never started
       await expect(bunker.stop()).resolves.toBeUndefined();
+    
     });
   });
 
@@ -396,10 +387,13 @@ describe("NIP-46 Bunker Functionality", () => {
       bunker.setUserPrivateKey(userKeypair.privateKey);
       bunker.setSignerPrivateKey(signerKeypair.privateKey);
 
-      const sender = new Nostr([relayUrl]);
+      const sender = createClient({
+        relays: [relayUrl],
+        relayOptions: { autoReconnect: false },
+      });
       try {
         await bunker.start();
-        await sender.connectToRelays();
+        await sender.connect();
         const request = await NIP46Wire.createRequestEvent(
           {
             id: "replay-probe",
@@ -419,10 +413,10 @@ describe("NIP-46 Bunker Functionality", () => {
               ),
           );
 
-        await sender.publishEvent(request);
+        await sender.publish(request);
         await testUtils.waitFor(() => matchingResponses().length === 1);
 
-        await sender.publishEvent(request);
+        await sender.publish(request);
         await testUtils.waitFor(() =>
           warnings.some((message) => message === "Replay attack detected"),
         );
@@ -431,10 +425,10 @@ describe("NIP-46 Bunker Functionality", () => {
 
         await bunker.stop();
         await bunker.start();
-        await sender.publishEvent(request);
+        await sender.publish(request);
         await testUtils.waitFor(() => matchingResponses().length === 2);
       } finally {
-        sender.disconnectFromRelays();
+        await sender.close();
         await bunker.stop().catch(() => {});
       }
     });

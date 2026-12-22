@@ -1,4 +1,4 @@
-import { Nostr } from "../nip01/nostr.js";
+import { RelayPool, type SubscriptionHandle } from "../nip01/relayPool.js";
 import { NostrEvent } from "../types/nostr.js";
 import { signEvent } from "../utils/crypto.js";
 import { getEventHash } from "../nip01/event.js";
@@ -166,6 +166,9 @@ export interface NostrWalletServiceOptions {
    */
   encryptionSchemes?: NIP47EncryptionScheme[];
 
+  /** Optional shared RelayPool instance */
+  pool?: RelayPool;
+
   /** Optional logger. WARN/ERROR are enabled; INFO/DEBUG/TRACE are suppressed by default. */
   logger?: DiagnosticLogger;
 }
@@ -181,13 +184,14 @@ export class NostrWalletService {
   private privkey: string;
   private relays: string[];
   private name: string;
-  private client: Nostr;
+  private pool: RelayPool;
+  private ownsPool: boolean;
   private logger: DiagnosticLogger;
   private supportedMethods: NIP47Method[];
   private supportedNotificationTypes: NIP47NotificationType[];
   private supportedEncryption: NIP47EncryptionScheme[];
   private walletImpl: WalletImplementation;
-  private subIds: string[] = [];
+  private subscription: SubscriptionHandle | null = null;
   private authorizedClients: string[] = [];
   private requestEncryption: TTLMap<string, NIP47EncryptionScheme>; // Track encryption per request with TTL
   private initialized = false;
@@ -226,7 +230,18 @@ export class NostrWalletService {
       NIP47EncryptionScheme.NIP04,
     ];
     this.walletImpl = walletImpl;
-    this.client = new Nostr(this.relays);
+    if (options.pool) {
+      this.pool = options.pool;
+      this.ownsPool = false;
+      for (const relay of this.relays) {
+        this.pool.addRelay(relay);
+      }
+    } else {
+      this.pool = new RelayPool(this.relays, {
+        relayOptions: { autoReconnect: false },
+      });
+      this.ownsPool = true;
+    }
     this.logger =
       options.logger ??
       new Logger({ level: LogLevel.WARN, prefix: "nip47-service" });
@@ -263,17 +278,17 @@ export class NostrWalletService {
     this.assertInitializationCurrent(generation);
     if (this.initialized) return;
 
-    let attemptSubIds: string[] = [];
+    let attemptSub: SubscriptionHandle | null = null;
 
     try {
       this.requestEncryption.start();
 
-      await this.client.connectToRelays();
+      await this.pool.connect(this.relays);
       this.assertInitializationCurrent(generation);
       this.logger.info("Service connected to configured relays");
 
-      attemptSubIds = this.setupSubscription(generation);
-      this.subIds = attemptSubIds;
+      attemptSub = await this.setupSubscription(generation);
+      this.subscription = attemptSub;
       this.assertInitializationCurrent(generation);
       this.logger.info("Service subscribed to requests");
 
@@ -284,24 +299,26 @@ export class NostrWalletService {
       );
       this.initialized = true;
     } catch (error) {
-      if (attemptSubIds.length > 0) {
-        this.client.unsubscribe(attemptSubIds);
+      if (attemptSub) {
+        attemptSub.close();
       }
-      if (this.subIds === attemptSubIds) {
-        this.subIds = [];
+      if (this.subscription === attemptSub) {
+        this.subscription = null;
       }
       if (generation === this.lifecycleGeneration) {
         this.initialized = false;
         this.requestEncryption.destroy();
-        try {
-          await this.client.disconnectFromRelays();
-        } catch (disconnectError) {
-          this.logger.error(
-            "Error cleaning up failed service initialization:",
-            disconnectError instanceof Error
-              ? disconnectError
-              : String(disconnectError),
-          );
+        if (this.ownsPool) {
+          try {
+            await this.pool.close();
+          } catch (disconnectError) {
+            this.logger.error(
+              "Error cleaning up failed service initialization:",
+              disconnectError instanceof Error
+                ? disconnectError
+                : String(disconnectError),
+            );
+          }
         }
       }
       throw error;
@@ -364,19 +381,21 @@ export class NostrWalletService {
       this.requestEncryption.destroy();
 
       // Clean up subscriptions
-      if (this.subIds.length > 0) {
-        this.client.unsubscribe(this.subIds);
-        this.subIds = [];
+      if (this.subscription) {
+        this.subscription.close();
+        this.subscription = null;
       }
 
       // Make sure we aren't leaving any pending operations
-      try {
-        await this.client.disconnectFromRelays();
-      } catch (error) {
-        this.logger.error(
-          "Error disconnecting service from relays:",
-          error instanceof Error ? error : String(error),
-        );
+      if (this.ownsPool) {
+        try {
+          await this.pool.close();
+        } catch (error) {
+          this.logger.error(
+            "Error disconnecting service from relays:",
+            error instanceof Error ? error : String(error),
+          );
+        }
       }
 
       if (invalidatedInitialization) {
@@ -439,22 +458,26 @@ export class NostrWalletService {
     );
 
     // Publish the event
-    await this.client.publishEvent(signedEvent);
+    await this.pool.publish(this.relays, signedEvent);
   }
 
   /**
    * Set up subscription to receive requests
    */
-  private setupSubscription(generation: number): string[] {
+  private async setupSubscription(
+    generation: number,
+  ): Promise<SubscriptionHandle> {
     // Subscribe to request events directed at this service
     const filter = {
       kinds: [NIP47EventKind.REQUEST],
       "#p": [this.pubkey],
     };
 
-    return this.client.subscribe([filter], (event: NostrEvent) => {
-      if (generation !== this.lifecycleGeneration) return;
-      this.handleEvent(event);
+    return this.pool.subscribe(this.relays, [filter], {
+      onEvent: (event: NostrEvent) => {
+        if (generation !== this.lifecycleGeneration) return;
+        void this.handleEvent(event);
+      },
     });
   }
 
@@ -829,7 +852,7 @@ export class NostrWalletService {
     this.logger.debug("Sending response for correlated request");
 
     // Publish the event
-    await this.client.publishEvent(signedEvent);
+    await this.pool.publish(this.relays, signedEvent);
     this.logger.debug("Response published successfully");
   }
 
@@ -926,7 +949,7 @@ export class NostrWalletService {
             unsignedEvent,
             this.privkey,
           );
-          await this.client.publishEvent(signedEvent);
+          await this.pool.publish(this.relays, signedEvent);
 
           this.logger.debug("Successfully sent NIP-04 notification");
         } catch (error) {
@@ -962,7 +985,7 @@ export class NostrWalletService {
             unsignedEvent,
             this.privkey,
           );
-          await this.client.publishEvent(signedEvent);
+          await this.pool.publish(this.relays, signedEvent);
 
           this.logger.debug("Successfully sent NIP-44 notification");
         } catch (error) {

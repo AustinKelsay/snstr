@@ -31,6 +31,8 @@ const defaultLogger = createDefaultDiagnosticLogger({ prefix: "NIP-11" });
 export interface FetchRelayInformationOptions {
   useCache?: boolean;
   timeoutMs?: number;
+  /** Optional per-call fetch implementation (defaults to globalThis.fetch). */
+  fetch?: typeof globalThis.fetch;
   /** Optional canonical diagnostic logger. */
   logger?: DiagnosticLogger;
 }
@@ -80,7 +82,12 @@ export async function fetchRelayInformation(
   options: FetchRelayInformationOptions = {},
 ): Promise<RelayInfo | null> {
   // Default options
-  const { useCache = true, timeoutMs = 5000, logger = defaultLogger } = options;
+  const {
+    useCache = true,
+    timeoutMs = 5000,
+    fetch: fetchFn = fetchImplementation,
+    logger = defaultLogger,
+  } = options;
 
   // Validate the URL
   if (!isValidWebSocketURL(url)) {
@@ -109,7 +116,7 @@ export async function fetchRelayInformation(
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     // Fetch the relay information document using the proper Accept header
-    const response = await fetchImplementation(httpUrl, {
+    const response = await fetchFn(httpUrl, {
       headers: {
         Accept: "application/nostr+json",
       },

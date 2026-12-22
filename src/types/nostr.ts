@@ -371,12 +371,6 @@ export interface RelayInfo {
 }
 
 /**
- * Backwards compatibility alias
- * @deprecated Use `RelayInfo` instead.
- */
-export type RelayInformation = RelayInfo;
-
-/**
  * Statistics about a relay connection
  */
 export interface RelayStats {

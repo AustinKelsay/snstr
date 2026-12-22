@@ -1,4 +1,4 @@
-import { Nostr } from "../nip01/nostr.js";
+import { RelayPool, type SubscriptionHandle } from "../nip01/relayPool.js";
 import { NostrEvent } from "../types/nostr.js";
 import { getPublicKey } from "../utils/crypto.js";
 import { createEvent, createSignedEvent, getEventHash } from "../nip01/event.js";
@@ -147,7 +147,8 @@ export class NostrWalletConnectClient {
   private clientPrivkey: string;
   private clientPubkey: string;
   private relays: string[];
-  private client: Nostr;
+  private pool: RelayPool;
+  private ownsPool: boolean;
   private logger: DiagnosticLogger;
   private supportedMethods: string[] = [];
   private supportedNotifications: string[] = [];
@@ -169,7 +170,7 @@ export class NostrWalletConnectClient {
   private lifecycleGeneration = 0;
   private waitForCapabilityDiscovery = (): Promise<void> =>
     new Promise((resolve) => setTimeout(resolve, 3000));
-  private subIds: string[] = [];
+  private subscription: SubscriptionHandle | null = null;
 
   constructor(options: NIP47ConnectionOptions) {
     if (!options.pubkey) {
@@ -188,7 +189,18 @@ export class NostrWalletConnectClient {
     this.clientPrivkey = options.secret;
     this.clientPubkey = getPublicKey(this.clientPrivkey);
     this.relays = options.relays;
-    this.client = new Nostr(this.relays);
+    if (options.pool) {
+      this.pool = options.pool;
+      this.ownsPool = false;
+      for (const relay of this.relays) {
+        this.pool.addRelay(relay);
+      }
+    } else {
+      this.pool = new RelayPool(this.relays, {
+        relayOptions: { autoReconnect: false },
+      });
+      this.ownsPool = true;
+    }
     this.logger =
       options.logger ??
       new Logger({ level: LogLevel.WARN, prefix: "nip47-client" });
@@ -217,16 +229,16 @@ export class NostrWalletConnectClient {
 
   /** Perform one initialization attempt. */
   private async initialize(generation: number): Promise<void> {
-    let attemptSubIds: string[] = [];
+    let attemptSub: SubscriptionHandle | null = null;
     try {
       // Connect to relays
-      await this.client.connectToRelays();
+      await this.pool.connect(this.relays);
       this.assertInitializationCurrent(generation);
       this.logger.info("Client connected to configured relays");
 
       // Set up subscription to receive responses
-      attemptSubIds = this.setupSubscription();
-      this.subIds = attemptSubIds;
+      attemptSub = await this.setupSubscription();
+      this.subscription = attemptSub;
       this.logger.info("Client subscribed to service events");
 
       // Wait for capabilities to be discovered via events
@@ -257,11 +269,11 @@ export class NostrWalletConnectClient {
 
       this.initialized = true;
     } catch (error) {
-      if (attemptSubIds.length > 0) {
-        this.client.unsubscribe(attemptSubIds);
+      if (attemptSub) {
+        attemptSub.close();
       }
-      if (this.subIds === attemptSubIds) {
-        this.subIds = [];
+      if (this.subscription === attemptSub) {
+        this.subscription = null;
       }
       if (generation === this.lifecycleGeneration) {
         this.initialized = false;
@@ -312,10 +324,10 @@ export class NostrWalletConnectClient {
   }
 
   /**
-   * Get access to the underlying Nostr client for logging configuration
+   * Get access to the underlying RelayPool
    */
-  public getNostrClient(): Nostr {
-    return this.client;
+  public getRelayPool(): RelayPool {
+    return this.pool;
   }
 
   /**
@@ -327,9 +339,9 @@ export class NostrWalletConnectClient {
     return new Promise<void>((resolve) => {
       try {
         // Clean up any pending subscriptions
-        if (this.subIds.length > 0) {
-          this.client.unsubscribe(this.subIds);
-          this.subIds = [];
+        if (this.subscription) {
+          this.subscription.close();
+          this.subscription = null;
         }
 
         // Reject any pending requests
@@ -355,14 +367,14 @@ export class NostrWalletConnectClient {
         this.supportedNotifications = [];
         this.supportedEncryption = [];
 
-        // Disconnect from relay (don't wait for it)
-        try {
-          this.client.disconnectFromRelays();
-        } catch (error) {
-          this.logger.error(
-            "Error disconnecting from relays:",
-            error instanceof Error ? error : String(error),
-          );
+        // Disconnect owned pool
+        if (this.ownsPool) {
+          void this.pool.close().catch((error) => {
+            this.logger.error(
+              "Error disconnecting from relays:",
+              error instanceof Error ? error : String(error),
+            );
+          });
         }
 
         this.initialized = false;
@@ -384,7 +396,7 @@ export class NostrWalletConnectClient {
   /**
    * Set up subscription to receive responses from the wallet service
    */
-  private setupSubscription(): string[] {
+  private async setupSubscription(): Promise<SubscriptionHandle> {
     // Subscribe to events from the wallet service directed to us
     const responseFilter = {
       kinds: [
@@ -404,16 +416,20 @@ export class NostrWalletConnectClient {
 
     this.logger.debug("Setting up client subscriptions");
 
-    const subIds = this.client.subscribe(
+    const sub = await this.pool.subscribe(
+      this.relays,
       [responseFilter, infoFilter],
-      (event: NostrEvent, _relay: string) => {
-        this.logger.debug(`Received event of kind ${event.kind}`);
-
-        this.handleEvent(event);
+      {
+        onEvent: (event: NostrEvent, _relay: string) => {
+          this.logger.debug(`Received event of kind ${event.kind}`);
+          this.handleEvent(event);
+        },
       },
     );
-    this.logger.debug(`Established ${subIds.length} client subscription(s)`);
-    return subIds;
+    this.logger.debug(
+      `Established client subscription across ${sub.relays.length} relay(s)`,
+    );
+    return sub;
   }
 
   /**
@@ -769,7 +785,7 @@ export class NostrWalletConnectClient {
     try {
       // Sign and publish the event
       const signedEvent = await createSignedEvent(event, this.clientPrivkey);
-      await this.client.publishEvent(signedEvent);
+      await this.pool.publish(this.relays, signedEvent);
     } catch (error: unknown) {
       this.pendingRequests.delete(eventId);
       if (error instanceof NIP47ClientError) {

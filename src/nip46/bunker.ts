@@ -97,6 +97,7 @@ export class NostrRemoteSignerBunker {
 
     this.engine = new NIP46BunkerEngine({
       relays: options.relays || [],
+      pool: options.pool,
       logger: this.logger,
       signerKeys: () => this.signerKeypair,
       validateStart: () =>
@@ -246,6 +247,10 @@ export class NostrRemoteSignerBunker {
    *                  - false: Deny the operation
    *                  - null: Use default permission checking
    */
+  setDefaultPermissions(permissions: string[]): void {
+    this.options.defaultPermissions = [...permissions];
+  }
+
   setPermissionHandler(
     handler: (
       clientPubkey: string,
@@ -667,10 +672,10 @@ export class NostrRemoteSignerBunker {
             data,
             "NIP-04",
           );
-          result = await encryptNIP04(
-            data,
+          result = encryptNIP04(
             this.userKeypair.privateKey,
             thirdPartyPubkey,
+            data,
           );
           break;
 
@@ -681,10 +686,10 @@ export class NostrRemoteSignerBunker {
             data,
             "NIP-04",
           );
-          result = await decryptNIP04(
-            data,
+          result = decryptNIP04(
             this.userKeypair.privateKey,
             thirdPartyPubkey,
+            data,
           );
           break;
 

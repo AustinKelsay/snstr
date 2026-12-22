@@ -17,8 +17,9 @@ import type { DiagnosticLogger } from "../utils/logger.js";
 export type { LnurlSuccessAction, LnurlInvoiceResponse } from "./types.js";
 
 // Export values and types from client.ts
-export { NostrZapClient, ZapClient } from "./client.js";
+export { NostrZapClient } from "./client.js";
 export type {
+  ZapRelayClient,
   ZapClientOptions,
   ZapInvoiceResult,
   ZapFilterOptions,

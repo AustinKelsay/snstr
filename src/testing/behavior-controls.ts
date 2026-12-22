@@ -1,4 +1,4 @@
-import type { Nostr } from "../nip01/nostr.js";
+import type { RelayPool } from "../nip01/relayPool.js";
 import type { Relay } from "../nip01/relay.js";
 import type { RelayRegistry } from "../nip01/relayRegistry.js";
 import type { NostrRemoteSignerBunker } from "../nip46/bunker.js";
@@ -288,12 +288,12 @@ export interface NostrTestRelay {
   getAddressableEventsByKind?(kind: number): NostrEvent[];
 }
 
-/** Install one deterministic relay double into Nostr's owned registry. */
-export function installNostrTestRelay(
-  nostr: Nostr,
+/** Install one deterministic relay double into a RelayPool's owned registry. */
+export function installPoolTestRelay(
+  pool: RelayPool,
   url: string,
   relay: NostrTestRelay,
 ): void {
-  const registry = (nostr as unknown as { relays: RelayRegistry }).relays;
+  const registry = (pool as unknown as { registry: RelayRegistry }).registry;
   registry.set(url, relay as unknown as Relay);
 }

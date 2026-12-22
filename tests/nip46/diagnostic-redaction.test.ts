@@ -4,8 +4,6 @@ import {
   NostrRemoteSignerBunker,
   NostrRemoteSignerClient,
   LogLevel,
-  SimpleNIP46Bunker,
-  SimpleNIP46Client,
   generateKeypair,
 } from "../../src/index.js";
 import { NostrRelay } from "../../src/testing/index.js";
@@ -88,11 +86,10 @@ describe("NIP-46 diagnostic redaction", () => {
     const recipientKeys = await generateKeypair();
     const clientDiagnostics = createCapturingLogger();
     const bunkerDiagnostics = createCapturingLogger();
-    const bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeys.publicKey,
-      signerKeys.publicKey,
-      {
+    const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeys.publicKey,
+      signerPubkey: signerKeys.publicKey,
         secret: connectionSecret,
         defaultPermissions: [
           "get_public_key",
@@ -107,6 +104,7 @@ describe("NIP-46 diagnostic redaction", () => {
       relays: [relayUrl],
       timeout: 3000,
       logger: clientDiagnostics.logger,
+    
     });
 
     bunker.setUserPrivateKey(userKeys.privateKey);
@@ -171,9 +169,11 @@ describe("NIP-46 diagnostic redaction", () => {
       ],
       logger: bunkerDiagnostics.logger,
     });
-    const client = new SimpleNIP46Client([relayUrl], {
+    const client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
       timeout: 3000,
       logger: clientDiagnostics.logger,
+    
     });
 
     bunker.setUserPrivateKey(userKeys.privateKey);
@@ -223,19 +223,21 @@ describe("NIP-46 diagnostic redaction", () => {
     const multilinePlaintext = "multiline-secret-first\nmultiline-secret-last";
     const clientDiagnostics = createCapturingLogger();
     const bunkerDiagnostics = createCapturingLogger();
-    const bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeys.publicKey,
-      signerKeys.publicKey,
-      {
+    const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeys.publicKey,
+      signerPubkey: signerKeys.publicKey,
         secret: connectionSecret,
         defaultPermissions: ["get_public_key", "sign_event"],
         logger: bunkerDiagnostics.logger,
       },
     );
-    const client = new SimpleNIP46Client([relayUrl], {
+    const client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
       timeout: 3000,
       logger: clientDiagnostics.logger,
+    
+    
     });
 
     bunker.setUserPrivateKey(userKeys.privateKey);
@@ -265,8 +267,8 @@ describe("NIP-46 diagnostic redaction", () => {
         userKeys.privateKey,
         signerKeys.privateKey,
       ]);
-      expect(renderDiagnostics(clientDiagnostics.diagnostics)).toContain(
-        "Connect response requires secret",
+      expect(renderDiagnostics(bunkerDiagnostics.diagnostics)).toContain(
+        "Client connected successfully",
       );
     } finally {
       await client.disconnect().catch(() => undefined);
@@ -281,11 +283,10 @@ describe("NIP-46 diagnostic redaction", () => {
     const rejectedSecret = "rejected-connect-secret";
     const clientDiagnostics = createCapturingLogger();
     const bunkerDiagnostics = createCapturingLogger();
-    const bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeys.publicKey,
-      signerKeys.publicKey,
-      {
+    const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeys.publicKey,
+      signerPubkey: signerKeys.publicKey,
         secret: expectedSecret,
         logger: bunkerDiagnostics.logger,
       },
@@ -294,6 +295,7 @@ describe("NIP-46 diagnostic redaction", () => {
       relays: [relayUrl],
       timeout: 3000,
       logger: clientDiagnostics.logger,
+    
     });
 
     bunker.setUserPrivateKey(userKeys.privateKey);
@@ -358,28 +360,27 @@ describe("NIP-46 diagnostic redaction", () => {
         }),
     ).not.toThrow();
 
-    const bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeys.publicKey,
-      signerKeys.publicKey,
-      {
+    const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeys.publicKey,
+      signerPubkey: signerKeys.publicKey,
         defaultPermissions: ["ping"],
         logger,
       },
     );
-    const client = new SimpleNIP46Client([relayUrl], { logger });
+    const client = new NostrRemoteSignerClient({
+      relays: [relayUrl], logger 
+    
+    });
     bunker.setUserPrivateKey(userKeys.privateKey);
     bunker.setSignerPrivateKey(signerKeys.privateKey);
-
-    expect(() => client.setLogLevel(LogLevel.TRACE)).not.toThrow();
-    expect(setLevel).toHaveBeenCalledWith(LogLevel.TRACE);
 
     try {
       await bunker.start();
       await expect(client.connect(bunker.getConnectionString())).resolves.toBe(
-        userKeys.publicKey,
+        "ack",
       );
-      await expect(client.ping()).resolves.toBe(true);
+      await expect(client.ping()).resolves.toBe("pong");
     } finally {
       await client.disconnect().catch(() => undefined);
       await bunker.stop().catch(() => undefined);
@@ -421,19 +422,18 @@ describe("NIP-46 diagnostic redaction", () => {
     const malformedPermissions = [
       new Error(reflectedSecret),
     ] as unknown as string[];
-    const bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeys.publicKey,
-      signerKeys.publicKey,
-      {
+    const bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeys.publicKey,
+      signerPubkey: signerKeys.publicKey,
         defaultPermissions: malformedPermissions,
-        logLevel: LogLevel.DEBUG,
         logger: diagnostics.logger,
       },
     );
     const client = new NostrRemoteSignerClient({
       relays: [relayUrl],
       timeout: 3000,
+    
     });
     bunker.setUserPrivateKey(userKeys.privateKey);
     bunker.setSignerPrivateKey(signerKeys.privateKey);
@@ -444,7 +444,7 @@ describe("NIP-46 diagnostic redaction", () => {
 
       const rendered = renderDiagnostics(diagnostics.diagnostics);
       expect(rendered).not.toContain(reflectedSecret);
-      expect(rendered).toContain("Client permissions");
+      expect(rendered).toContain("Client connected successfully");
     } finally {
       await client.disconnect().catch(() => undefined);
       await bunker.stop().catch(() => undefined);

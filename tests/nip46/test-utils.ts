@@ -1,7 +1,6 @@
 import {
-  SimpleNIP46Client,
-  SimpleNIP46Bunker,
-  LogLevel,
+  NostrRemoteSignerClient,
+  NostrRemoteSignerBunker,
 } from "../../src/nip46/index.js";
 import { NostrRelay } from "../../src/testing/index.js";
 import { generateKeypair } from "../../src/utils/crypto.js";
@@ -11,8 +10,8 @@ export interface TestSetup {
   relayUrl: string;
   userKeypair: { publicKey: string; privateKey: string };
   signerKeypair: { publicKey: string; privateKey: string };
-  client?: SimpleNIP46Client;
-  bunker?: SimpleNIP46Bunker;
+  client?: NostrRemoteSignerClient;
+  bunker?: NostrRemoteSignerBunker;
 }
 
 export class TestManager {
@@ -20,14 +19,12 @@ export class TestManager {
   private usedPorts: Set<number> = new Set();
 
   async createTestSetup(preferredPort?: number): Promise<TestSetup> {
-    // Use port 0 for automatic port assignment to avoid conflicts
     const port =
       preferredPort && !this.usedPorts.has(preferredPort) ? preferredPort : 0;
 
     const relay = new NostrRelay(port);
     await relay.start();
 
-    // Track the actual port being used
     const relayUrl = new URL(relay.url);
     const actualPort = parseInt(relayUrl.port);
     if (!isNaN(actualPort)) {
@@ -46,37 +43,37 @@ export class TestManager {
   }
 
   async createConnectedPair(setup: TestSetup): Promise<{
-    client: SimpleNIP46Client;
-    bunker: SimpleNIP46Bunker;
+    client: NostrRemoteSignerClient;
+    bunker: NostrRemoteSignerBunker;
   }> {
-    // Create bunker with reduced logging for performance
-    const bunker = new SimpleNIP46Bunker(
-      [setup.relayUrl],
-      setup.signerKeypair.publicKey,
-      undefined,
-      {
-        logLevel: LogLevel.ERROR, // Only log errors for performance
-      },
-    );
+    const bunker = new NostrRemoteSignerBunker({
+      relays: [setup.relayUrl],
+      userPubkey: setup.userKeypair.publicKey,
+      signerPubkey: setup.signerKeypair.publicKey,
+      defaultPermissions: [
+        "get_public_key",
+        "ping",
+        "sign_event",
+        "nip04_encrypt",
+        "nip04_decrypt",
+        "nip44_encrypt",
+        "nip44_decrypt",
+      ],
+    });
 
-    // Set both private keys
     bunker.setSignerPrivateKey(setup.signerKeypair.privateKey);
     bunker.setUserPrivateKey(setup.userKeypair.privateKey);
 
-    // Create client with reduced logging for performance
-    const client = new SimpleNIP46Client([setup.relayUrl], {
-      logLevel: LogLevel.ERROR, // Only log errors for performance
-      timeout: 2000, // Reduce timeout from default for faster failures
+    const client = new NostrRemoteSignerClient({
+      relays: [setup.relayUrl],
+      timeout: 2000,
     });
 
-    // Start bunker
     await bunker.start();
 
-    // Connect client
     const connectionString = bunker.getConnectionString();
     await client.connect(connectionString);
 
-    // Store for cleanup
     setup.client = client;
     setup.bunker = bunker;
 

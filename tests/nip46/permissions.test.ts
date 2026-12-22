@@ -1,6 +1,5 @@
 import {
-  SimpleNIP46Client,
-  SimpleNIP46Bunker,
+  NostrRemoteSignerClient,
   NostrRemoteSignerBunker,
   generateKeypair,
   verifySignature,
@@ -13,8 +12,8 @@ describe("NIP-46 Permission Handling", () => {
   let relayUrl: string;
   let userKeypair: { publicKey: string; privateKey: string };
   let signerKeypair: { publicKey: string; privateKey: string };
-  let bunker: SimpleNIP46Bunker;
-  let client: SimpleNIP46Client;
+  let bunker: NostrRemoteSignerBunker;
+  let client: NostrRemoteSignerClient;
 
   beforeAll(async () => {
     // Start ephemeral relay once for all tests
@@ -36,10 +35,11 @@ describe("NIP-46 Permission Handling", () => {
     signerKeypair = await generateKeypair();
 
     // Create client
-    client = new SimpleNIP46Client([relayUrl], {
-      debug: false, // Disabled for performance
-      logLevel: LogLevel.ERROR, // Only errors for performance
+    client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
+      debug: false, // Disabled for performance // Only errors for performance
       timeout: 2000, // Reduced timeout for faster failures
+    
     });
 
     // Reduced relay startup delay from 1000ms to 50ms
@@ -74,13 +74,11 @@ describe("NIP-46 Permission Handling", () => {
 
   test("Bunker with default permissions allows specific kind", async () => {
     // Create bunker with default permissions for kind 1
-    bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeypair.publicKey,
-      signerKeypair.publicKey,
-      {
-        debug: false, // Disabled for performance
-        logLevel: LogLevel.ERROR, // Only errors for performance
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+        debug: false, // Disabled for performance // Only errors for performance
       },
     );
 
@@ -121,15 +119,12 @@ describe("NIP-46 Permission Handling", () => {
 
   test("Bunker with default permissions rejects unauthorized kind", async () => {
     // Create bunker with default permissions for kind 1 only
-    bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeypair.publicKey,
-      signerKeypair.publicKey,
-      {
-        debug: false, // Disabled for performance
-        logLevel: LogLevel.ERROR, // Only errors for performance
-      },
-    );
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+      debug: false,
+    });
 
     // Set private keys
     bunker.setUserPrivateKey(userKeypair.privateKey);
@@ -161,15 +156,12 @@ describe("NIP-46 Permission Handling", () => {
 
   test("Bunker with wildcard permissions allows any kind", async () => {
     // Create bunker with wildcard permissions
-    bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeypair.publicKey,
-      signerKeypair.publicKey,
-      {
-        debug: false, // Disabled for performance
-        logLevel: LogLevel.ERROR, // Only errors for performance
-      },
-    );
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+      debug: false,
+    });
 
     // Set private keys
     bunker.setUserPrivateKey(userKeypair.privateKey);
@@ -224,15 +216,12 @@ describe("NIP-46 Permission Handling", () => {
 
   test("Bunker with NIP-44 encryption permissions (preferred)", async () => {
     // Create bunker with NIP-44 encryption permissions
-    bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeypair.publicKey,
-      signerKeypair.publicKey,
-      {
-        debug: false, // Disabled for performance
-        logLevel: LogLevel.ERROR, // Only errors for performance
-      },
-    );
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+      debug: false,
+    });
 
     // Set private keys
     bunker.setUserPrivateKey(userKeypair.privateKey);
@@ -272,15 +261,12 @@ describe("NIP-46 Permission Handling", () => {
   test("Bunker with NIP-04 encryption permissions (deprecated - use NIP-44 instead)", async () => {
     // Create bunker with NIP-04 encryption permissions
     // Note: NIP-04 is considered deprecated due to security concerns, prefer NIP-44
-    bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeypair.publicKey,
-      signerKeypair.publicKey,
-      {
-        debug: false, // Disabled for performance
-        logLevel: LogLevel.ERROR, // Only errors for performance
-      },
-    );
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+      debug: false,
+    });
 
     // Set private keys
     bunker.setUserPrivateKey(userKeypair.privateKey);
@@ -319,7 +305,7 @@ describe("NIP-46 Permission Handling", () => {
 
   describe("Custom Permission Handler", () => {
     let customBunker: NostrRemoteSignerBunker;
-    let customClient: SimpleNIP46Client;
+    let customClient: NostrRemoteSignerClient;
 
     beforeEach(async () => {
       customBunker = new NostrRemoteSignerBunker({
@@ -328,17 +314,20 @@ describe("NIP-46 Permission Handling", () => {
         relays: [relayUrl],
         defaultPermissions: ["get_public_key", "ping", "sign_event"],
         debug: false, // Disabled for performance
-      });
+      
+    });
 
       customBunker.setUserPrivateKey(userKeypair.privateKey);
       customBunker.setSignerPrivateKey(signerKeypair.privateKey);
 
       await customBunker.start();
 
-      customClient = new SimpleNIP46Client([relayUrl], {
+      customClient = new NostrRemoteSignerClient({
+      relays: [relayUrl],
         timeout: 5000,
         debug: false, // Disabled for performance
-      });
+      
+    });
     });
 
     afterEach(async () => {
@@ -346,7 +335,7 @@ describe("NIP-46 Permission Handling", () => {
       try {
         if (customClient) {
           await customClient.disconnect();
-          customClient = null as unknown as SimpleNIP46Client;
+          customClient = null as unknown as NostrRemoteSignerClient;
         }
       } catch (error) {
         // Ignore cleanup errors

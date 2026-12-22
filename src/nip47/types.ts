@@ -1,4 +1,5 @@
-import type { DiagnosticLogArgument, DiagnosticLogger } from "../utils/logger.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import type { RelayPool } from "../nip01/relayPool.js";
 
 // Event kinds defined in NIP-47
 export enum NIP47EventKind {
@@ -14,22 +15,6 @@ export enum NIP47EncryptionScheme {
   NIP04 = "nip04",
   NIP44_V2 = "nip44_v2",
 }
-
-/**
- * Arguments accepted by NIP-47 diagnostics.
- *
- * @deprecated Use `DiagnosticLogArgument` from the package root. This alias
- * remains available throughout the 0.x release line.
- */
-export type NIP47LogArgument = DiagnosticLogArgument;
-
-/**
- * Logger seam used by NIP-47 client and service diagnostics.
- *
- * @deprecated Use `DiagnosticLogger` from the package root. This alias remains
- * available throughout the 0.x release line.
- */
-export type NIP47Logger = DiagnosticLogger;
 
 // Methods defined in NIP-47
 export enum NIP47Method {
@@ -203,6 +188,11 @@ export enum TransactionType {
 
 // Connection options for NIP-47
 export interface NIP47ConnectionOptions {
+  /**
+   * Optional shared RelayPool instance
+   */
+  pool?: RelayPool;
+
   /**
    * Public key of the wallet service
    */

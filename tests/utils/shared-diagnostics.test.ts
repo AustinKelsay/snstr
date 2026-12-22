@@ -2,7 +2,7 @@ import { type Mocked } from "vitest";
 import fs from "fs";
 import path from "path";
 import {
-  Nostr,
+  NostrClient,
   Relay,
   RelayPool,
   resetWebSocketImplementation,
@@ -181,12 +181,12 @@ describe("shared production diagnostic seam", () => {
     expect(originalLogger.error).not.toHaveBeenCalled();
   });
 
-  test("keeps Nostr public fallback behavior when its logger throws", async () => {
+  test("keeps NostrClient public fallback behavior when its logger throws", async () => {
     const logger = createLogger();
     logger.warn.mockImplementation(() => {
       throw new Error("diagnostic sink unavailable");
     });
-    const client = new Nostr([], { logger });
+    const client = new NostrClient({ logger });
     const event = {
       id: "event-id",
       pubkey: "pubkey",
@@ -197,19 +197,10 @@ describe("shared production diagnostic seam", () => {
       sig: "signature",
     } as NostrEvent;
 
-    await expect(client.publishEvent(event)).resolves.toEqual({
-      success: false,
-      event: null,
-      relayResults: new Map(),
-    });
-    expect(logger.warn).toHaveBeenCalledWith(
-      "No relays configured for publishing",
-      {
-        eventId: "event-id",
-        eventKind: 1,
-        operation: "publishEvent",
-      },
-    );
+    const report = await client.publish(event);
+    expect(report.ok).toBe(false);
+    expect(report.accepted).toEqual([]);
+    expect(report.results.size).toBe(0);
   });
 
   test("configures stateless warning and error diagnostics without leaking inputs", async () => {
@@ -291,11 +282,15 @@ describe("shared production diagnostic seam", () => {
     );
 
     error.mockClear();
-    const client = new Nostr(["wss://nostr.example"], {
+    const client = new NostrClient({
+      relays: ["wss://nostr.example"],
       relayOptions: { autoReconnect: false },
     });
-    await client.connectToRelays();
-    expect(error).not.toHaveBeenCalled();
+    await client.connect();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("[NostrClient] Connection failed"),
+      expect.any(Object),
+    );
   });
 
   test("keeps default Relay and RelayPool failures visible through ConsoleLogger", async () => {

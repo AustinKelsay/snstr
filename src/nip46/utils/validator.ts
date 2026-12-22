@@ -446,24 +446,6 @@ export function validateTimestamp(
   return age >= 0 && age <= maxAgeSeconds;
 }
 
-/** @deprecated Use isValidNip46EventContent. Compatibility Alias until next major (ADR 0003). */
-export const validateEventContent = isValidNip46EventContent;
-
-/** @deprecated Use isValidNip46Pubkey. Compatibility Alias until next major (ADR 0003). */
-export const validatePubkey = isValidNip46Pubkey;
-
-/** @deprecated Use isValidNip46EventId. Compatibility Alias until next major (ADR 0003). */
-export const validateEventId = isValidNip46EventId;
-
-/** @deprecated Use isValidNip46Signature. Compatibility Alias until next major (ADR 0003). */
-export const validateSignature = isValidNip46Signature;
-
-/** @deprecated Use isValidNip46PrivateKey. Compatibility Alias until next major (ADR 0003). */
-export const validatePrivateKey = isValidNip46PrivateKey;
-
-/** @deprecated Use isValidNip46RelayUrl. Compatibility Alias until next major (ADR 0003). */
-export const validateRelayUrl = isValidNip46RelayUrl;
-
 /**
  * Secure error handler to prevent information disclosure
  */

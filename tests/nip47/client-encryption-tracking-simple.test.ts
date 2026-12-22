@@ -15,8 +15,8 @@ import {
   NIP47Method,
   NIP47EncryptionScheme,
   NIP47ConnectionOptions,
-  NIP47Logger,
 } from "../../src/nip47/types.js";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
 import { dispatchNip47ClientResponse, NostrRelay } from "../../src/testing/index.js";
 
 describe("NIP-47: Client encryption negotiation", () => {
@@ -163,7 +163,7 @@ describe("NIP-47: Client encryption negotiation", () => {
     const serviceKeys = await generateKeypair();
     const clientKeys = await generateKeypair();
     const errors: string[] = [];
-    const logger: NIP47Logger = {
+    const logger: DiagnosticLogger = {
       error: (message) => errors.push(message),
       warn: () => {},
       info: () => {},

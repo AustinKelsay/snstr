@@ -30,6 +30,7 @@ import {
 } from "../utils/diagnostics.js";
 import {
   checkRateLimit,
+  SECURITY_LIMITS,
   SecurityValidationError,
   type RateLimitState,
 } from "../utils/security-validator.js";
@@ -304,6 +305,14 @@ export class NostrClient {
     tags: string[][] = [],
     options: ClientPublishOptions = {},
   ): Promise<PublishReport> {
+    const contentByteLength = new TextEncoder().encode(content).length;
+    if (contentByteLength > SECURITY_LIMITS.MAX_CONTENT_SIZE) {
+      throw new SecurityValidationError(
+        `Content too large: ${contentByteLength} bytes (max ${SECURITY_LIMITS.MAX_CONTENT_SIZE})`,
+        "CONTENT_TOO_LARGE",
+        "content",
+      );
+    }
     return this.publish(
       {
         kind: NostrKind.ShortNote,

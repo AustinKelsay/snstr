@@ -11,8 +11,8 @@ import {
   WalletImplementation,
   NIP47Transaction,
   TransactionType,
-  NIP47Logger,
 } from "../../src/nip47/index.js";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
 import {
   NIP47Method,
   NIP47NotificationType,
@@ -77,7 +77,7 @@ describe("NIP-47: Notification error handling", () => {
     // Create service with both encryption schemes
     const diagnosticErrors: string[] = [];
     const diagnosticInfo: string[] = [];
-    const logger: NIP47Logger = {
+    const logger: DiagnosticLogger = {
       error: (message) => diagnosticErrors.push(message),
       warn: () => {},
       info: (message) => diagnosticInfo.push(message),
@@ -104,14 +104,13 @@ describe("NIP-47: Notification error handling", () => {
     // Initialize service first
     await service.init();
 
-    // Mock the client's publishEvent to track calls
+    // Mock the pool's publish to track calls
     let publishCalls = 0;
     let publishErrors = 0;
-    const originalPublish = service["client"].publishEvent.bind(
-      service["client"],
-    );
+    const pool = service["pool"];
+    const originalPublish = pool.publish.bind(pool);
 
-    service["client"].publishEvent = vi.fn(async (event) => {
+    pool.publish = vi.fn(async (relays, event, options) => {
       publishCalls++;
 
       // Simulate failure for NIP-04 encrypted notifications (kind 23196)
@@ -121,7 +120,7 @@ describe("NIP-47: Notification error handling", () => {
       }
 
       // Let NIP-44 notifications succeed
-      return originalPublish(event);
+      return originalPublish(relays, event, options);
     });
 
     // Send notification
@@ -185,7 +184,7 @@ describe("NIP-47: Notification error handling", () => {
     };
 
     const diagnosticErrors: string[] = [];
-    const logger: NIP47Logger = {
+    const logger: DiagnosticLogger = {
       error: (message) => diagnosticErrors.push(message),
       warn: () => {},
       info: () => {},
@@ -211,8 +210,8 @@ describe("NIP-47: Notification error handling", () => {
 
     await service.init();
 
-    // Mock publishEvent to always fail
-    service["client"].publishEvent = vi
+    // Mock publish to always fail
+    service["pool"].publish = vi
       .fn()
       .mockRejectedValue(new Error("Network error"));
 

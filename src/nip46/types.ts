@@ -4,6 +4,7 @@
 
 import type { RateLimitConfig } from "./utils/rate-limiter.js";
 import type { DiagnosticLogger } from "../utils/logger.js";
+import type { RelayPool } from "../nip01/relayPool.js";
 
 export interface NIP46Request {
   id: string;
@@ -89,6 +90,8 @@ export interface NIP46ConnectionOptions {
  * Client-specific options extending base connection options
  */
 export interface NIP46ClientOptions extends NIP46ConnectionOptions {
+  /** Optional shared RelayPool instance */
+  pool?: RelayPool;
   name?: string;
   url?: string;
   image?: string;
@@ -104,6 +107,8 @@ export interface NIP46ClientOptions extends NIP46ConnectionOptions {
  * Bunker-specific options
  */
 export interface NIP46BunkerOptions {
+  /** Optional shared RelayPool instance */
+  pool?: RelayPool;
   userPubkey: string;
   signerPubkey?: string;
   relays?: string[];

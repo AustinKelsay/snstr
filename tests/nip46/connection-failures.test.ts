@@ -1,6 +1,6 @@
 import {
-  SimpleNIP46Client,
-  SimpleNIP46Bunker,
+  NostrRemoteSignerClient,
+  NostrRemoteSignerBunker,
   generateKeypair,
 } from "../../src/index.js";
 import { LogLevel } from "../../src/nip46/index.js";
@@ -11,8 +11,8 @@ describe("NIP-46 Connection Failures", () => {
   let relayUrl: string;
   let userKeypair: { publicKey: string; privateKey: string };
   let signerKeypair: { publicKey: string; privateKey: string };
-  let bunker: SimpleNIP46Bunker | null = null;
-  let client: SimpleNIP46Client;
+  let bunker: NostrRemoteSignerBunker | null = null;
+  let client: NostrRemoteSignerClient;
 
   beforeAll(async () => {
     // Start ephemeral relay for testing (use 0 to let OS assign free port)
@@ -56,10 +56,11 @@ describe("NIP-46 Connection Failures", () => {
 
   beforeEach(() => {
     // Create client for testing with shorter timeout for tests
-    client = new SimpleNIP46Client([relayUrl], {
+    client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
       timeout: 1000,
       debug: true,
-      logLevel: LogLevel.DEBUG,
+    
     });
   });
 
@@ -96,10 +97,11 @@ describe("NIP-46 Connection Failures", () => {
 
   test("Connect fails with non-existent relay", async () => {
     // Create a client with a non-existent relay - use a very short timeout
-    const nonExistentClient = new SimpleNIP46Client(["ws://localhost:9999"], {
+    const nonExistentClient = new NostrRemoteSignerClient({
+      relays: ["ws://localhost:9999"],
       timeout: 1000,
       debug: true,
-      logLevel: LogLevel.DEBUG,
+    
     });
 
     // Generate a valid connection string but with a relay that doesn't exist
@@ -122,13 +124,11 @@ describe("NIP-46 Connection Failures", () => {
 
   test("Connect times out when bunker is unreachable", async () => {
     // Start bunker
-    bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeypair.publicKey,
-      signerKeypair.publicKey,
-      {
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
         debug: true,
-        logLevel: LogLevel.DEBUG,
       },
     );
     bunker.setUserPrivateKey(userKeypair.privateKey);
@@ -148,15 +148,13 @@ describe("NIP-46 Connection Failures", () => {
 
   test("Ping fails when bunker is stopped", async () => {
     // Start bunker
-    bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeypair.publicKey,
-      signerKeypair.publicKey,
-      {
-        debug: true,
-        logLevel: LogLevel.DEBUG,
-      },
-    );
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
+      defaultPermissions: ["get_public_key", "ping"],
+      debug: false,
+    });
     bunker.setUserPrivateKey(userKeypair.privateKey);
     bunker.setSignerPrivateKey(signerKeypair.privateKey);
     await bunker.start();
@@ -166,18 +164,17 @@ describe("NIP-46 Connection Failures", () => {
     await client.connect(connectionString);
 
     // Verify ping works
-    expect(await client.ping()).toBe(true);
+    expect(await client.ping()).toBe("pong");
 
     // Stop bunker
     await bunker.stop();
 
     // Ping should now fail
-    expect(await client.ping()).toBe(false);
+    await expect(client.ping()).rejects.toThrow();
   }, 15000);
 
-  test("Ping returns false when client is not connected", async () => {
-    // Client is not connected, ping should return false
-    expect(await client.ping()).toBe(false);
+  test("Ping fails when client is not connected", async () => {
+    await expect(client.ping()).rejects.toThrow();
   }, 5000);
 
   test("Client disconnects properly", async () => {
@@ -195,34 +192,31 @@ describe("NIP-46 Connection Failures", () => {
   describe("Timeout and Error Handling Edge Cases", () => {
     test("Very short timeout should still work for fast operations", async () => {
       // Start bunker for this test
-      bunker = new SimpleNIP46Bunker(
-        [relayUrl],
-        userKeypair.publicKey,
-        signerKeypair.publicKey,
-        {
-          debug: true,
-          logLevel: LogLevel.DEBUG,
-        },
-      );
+      bunker = new NostrRemoteSignerBunker({
+        relays: [relayUrl],
+        userPubkey: userKeypair.publicKey,
+        signerPubkey: signerKeypair.publicKey,
+        defaultPermissions: ["get_public_key", "ping"],
+        debug: false,
+      });
       bunker.setUserPrivateKey(userKeypair.privateKey);
       bunker.setSignerPrivateKey(signerKeypair.privateKey);
-      bunker.setDefaultPermissions(["get_public_key", "ping"]);
       await bunker.start();
 
       // Create client with reasonable timeout for local relay
-      const shortTimeoutClient = new SimpleNIP46Client([relayUrl], {
-        timeout: 5000, // 5 seconds should be enough for local relay
-        debug: true,
-        logLevel: LogLevel.DEBUG,
+      const shortTimeoutClient = new NostrRemoteSignerClient({
+        relays: [relayUrl],
+        timeout: 5000,
+        debug: false,
       });
 
       try {
         const connectionString = bunker.getConnectionString();
-        const userPubkey = await shortTimeoutClient.connect(connectionString);
-        expect(userPubkey).toBe(userKeypair.publicKey);
+        const ack = await shortTimeoutClient.connect(connectionString);
+        expect(ack).toBe("ack");
 
         // Fast operations should still work
-        expect(await shortTimeoutClient.ping()).toBe(true);
+        expect(await shortTimeoutClient.ping()).toBe("pong");
       } finally {
         await shortTimeoutClient.disconnect().catch(() => {});
       }
@@ -230,11 +224,12 @@ describe("NIP-46 Connection Failures", () => {
 
     test("Client without relays should fail gracefully", async () => {
       // Create a client with empty relays array
-      const noRelayClient = new SimpleNIP46Client([], {
+      const noRelayClient = new NostrRemoteSignerClient({
+      relays: [],
         timeout: 2000, // Short timeout to fail quickly
         debug: true,
-        logLevel: LogLevel.DEBUG,
-      });
+      
+    });
 
       try {
         // Create a connection string that specifies no relays
@@ -250,8 +245,8 @@ describe("NIP-46 Connection Failures", () => {
     test("Client handles relay disconnection gracefully", async () => {
       // Create an isolated relay for this test to avoid affecting other tests
       let isolatedRelay: NostrRelay | null = null;
-      let isolatedClient: SimpleNIP46Client | null = null;
-      let isolatedBunker: SimpleNIP46Bunker | null = null;
+      let isolatedClient: NostrRemoteSignerClient | null = null;
+      let isolatedBunker: NostrRemoteSignerBunker | null = null;
 
       try {
         // Start isolated relay
@@ -263,20 +258,19 @@ describe("NIP-46 Connection Failures", () => {
         await new Promise((resolve) => setTimeout(resolve, 500));
 
         // Create isolated client using the isolated relay
-        isolatedClient = new SimpleNIP46Client([isolatedRelayUrl], {
+        isolatedClient = new NostrRemoteSignerClient({
+      relays: [isolatedRelayUrl],
           timeout: 5000,
           debug: true,
-          logLevel: LogLevel.DEBUG,
-        });
+        
+    });
 
         // Start bunker for this test using isolated relay
-        isolatedBunker = new SimpleNIP46Bunker(
-          [isolatedRelayUrl],
-          userKeypair.publicKey,
-          signerKeypair.publicKey,
-          {
+        isolatedBunker = new NostrRemoteSignerBunker({
+      relays: [isolatedRelayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
             debug: true,
-            logLevel: LogLevel.DEBUG,
           },
         );
         isolatedBunker.setUserPrivateKey(userKeypair.privateKey);
@@ -288,18 +282,19 @@ describe("NIP-46 Connection Failures", () => {
         await isolatedClient.connect(connectionString);
 
         // Verify connection works
-        expect(await isolatedClient.ping()).toBe(true);
+        expect(await isolatedClient.ping()).toBe("pong");
 
         // Stop the isolated relay to simulate disconnection
         await isolatedRelay.close();
         isolatedRelay = null; // Mark as closed
 
         // Operations should now fail gracefully
-        expect(await isolatedClient.ping()).toBe(false);
+        await expect(isolatedClient.ping()).rejects.toThrow();
       } finally {
         // Clean up isolated resources
         if (isolatedClient) {
-          await isolatedClient.disconnect().catch(() => {});
+          await isolatedClient.disconnect().catch(() => {
+    });
           isolatedClient = null;
         }
 

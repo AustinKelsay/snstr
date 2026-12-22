@@ -1,4 +1,4 @@
-import { Nostr } from "../../nip01/nostr.js";
+import { RelayPool, type SubscriptionHandle } from "../../nip01/relayPool.js";
 import { NostrEvent, NostrFilter } from "../../types/nostr.js";
 import { NIP46DiagnosticLogger } from "../utils/diagnostics.js";
 import {
@@ -23,6 +23,7 @@ export type NIP46DispatchGuardResult =
 
 export interface NIP46BunkerEngineProfile {
   relays: string[];
+  pool?: RelayPool;
   logger: NIP46DiagnosticLogger;
   signerKeys: () => NIP46KeyPair;
   validateStart: () => void;
@@ -44,15 +45,29 @@ export interface NIP46BunkerEngineProfile {
 
 /** Canonical bunker-side NIP-46 transport, dispatch, and lifecycle owner. */
 export class NIP46BunkerEngine {
-  private readonly nostr: Nostr;
+  private readonly pool: RelayPool;
+  private readonly ownsPool: boolean;
+  private readonly relays: string[];
   private readonly profile: NIP46BunkerEngineProfile;
-  private subId: string | null = null;
+  private subscription: SubscriptionHandle | null = null;
   private lifecycleQueue: Promise<void> = Promise.resolve();
   private running = false;
 
   constructor(profile: NIP46BunkerEngineProfile) {
     this.profile = profile;
-    this.nostr = new Nostr(profile.relays);
+    this.relays = [...profile.relays];
+    if (profile.pool) {
+      this.pool = profile.pool;
+      this.ownsPool = false;
+      for (const relay of this.relays) {
+        this.pool.addRelay(relay);
+      }
+    } else {
+      this.pool = new RelayPool(this.relays, {
+        relayOptions: { autoReconnect: false },
+      });
+      this.ownsPool = true;
+    }
   }
 
   async start(): Promise<void> {
@@ -61,24 +76,35 @@ export class NIP46BunkerEngine {
       this.profile.validateStart();
 
       try {
-        await this.nostr.connectToRelays();
+        await this.pool.connect(this.relays);
         await this.removeSubscription();
 
         const filter: NostrFilter = {
           kinds: [NIP46_EVENT_KIND],
           "#p": [this.profile.signerKeys().publicKey],
         };
-        this.subId = this.nostr.subscribe([filter], (event) => {
-          this.handleEvent(event);
-        })[0];
+        this.subscription = await this.pool.subscribe(this.relays, [filter], {
+          dedupe: false,
+          onEvent: (event) => {
+            void this.handleEvent(event);
+          },
+          onError: (relay, error) => {
+            this.profile.logger.warn("NIP-46 bunker subscription relay error", {
+              relay,
+              error,
+            });
+          },
+        });
         await this.profile.afterStart?.();
         this.running = true;
       } catch (error) {
         await this.removeSubscription();
-        try {
-          await this.nostr.disconnectFromRelays();
-        } catch {
-          // Preserve the original start failure.
+        if (this.ownsPool) {
+          try {
+            await this.pool.close();
+          } catch {
+            // Preserve the original start failure.
+          }
         }
         throw error;
       }
@@ -90,12 +116,14 @@ export class NIP46BunkerEngine {
       if (!this.running) return;
       await this.profile.beforeStop?.();
       await this.removeSubscription();
-      try {
-        await this.nostr.disconnectFromRelays();
-      } catch (error) {
-        this.profile.logger.warn("Failed to disconnect bunker relays", {
-          error,
-        });
+      if (this.ownsPool) {
+        try {
+          await this.pool.close();
+        } catch (error) {
+          this.profile.logger.warn("Failed to disconnect bunker relays", {
+            error,
+          });
+        }
       }
       await this.profile.afterStop?.();
       this.running = false;
@@ -103,7 +131,9 @@ export class NIP46BunkerEngine {
   }
 
   async publishEvent(event: NostrEvent): Promise<void> {
-    await this.nostr.publishEvent(event, { timeout: DEFAULT_PUBLISH_TIMEOUT });
+    await this.pool.publish(this.relays, event, {
+      timeout: DEFAULT_PUBLISH_TIMEOUT,
+    });
   }
 
   private async handleEvent(event: NostrEvent): Promise<void> {
@@ -177,7 +207,7 @@ export class NIP46BunkerEngine {
         this.profile.signerKeys(),
         clientPubkey,
       );
-      await this.nostr.publishEvent(event, {
+      await this.pool.publish(this.relays, event, {
         timeout: DEFAULT_PUBLISH_TIMEOUT,
       });
     } catch (error) {
@@ -186,13 +216,13 @@ export class NIP46BunkerEngine {
   }
 
   private async removeSubscription(): Promise<void> {
-    if (!this.subId) return;
+    if (!this.subscription) return;
     try {
-      await this.nostr.unsubscribe([this.subId]);
+      this.subscription.close();
     } catch (error) {
       this.profile.logger.warn("Failed to unsubscribe bunker", { error });
     } finally {
-      this.subId = null;
+      this.subscription = null;
     }
   }
 

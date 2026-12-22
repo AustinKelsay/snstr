@@ -87,14 +87,6 @@ export interface WarningLogger {
 }
 
 /**
- * Optional logger interface for handling warnings externally.
- *
- * @deprecated Use {@link WarningLogger}. This compatibility alias remains
- * available throughout the 0.x release line.
- */
-export type Logger = WarningLogger;
-
-/**
  * Represents a NIP-02 contact list event (kind 3).
  * The `tags` array contains "p" tags formatted as:
  * ["p", <pubkey_hex>, <recommended_relay_url_or_empty_string>, <petname_or_empty_string>]

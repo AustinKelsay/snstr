@@ -6,7 +6,7 @@ import {
   validateEvent,
 } from "../../src/nip01/event.js";
 import { generateKeypair, verifySignature } from "../../src/utils/crypto.js";
-import { Nostr } from "../../src/nip01/nostr.js";
+import { createClient, type NostrClient } from "../../src/nip01/client.js";
 import {
   createContactListEvent,
   parseContactsFromEvent,
@@ -15,7 +15,7 @@ import {
 
 describe("NIP-02: Contact Lists", () => {
   let relay: NostrRelay;
-  let client: Nostr;
+  let client: NostrClient;
   let RELAY_URL: string;
 
   let userAPrivKey: string;
@@ -46,8 +46,11 @@ describe("NIP-02: Contact Lists", () => {
       petname: "UserC_Pet",
     };
 
-    client = new Nostr([RELAY_URL]);
-    await client.connectToRelays();
+    client = createClient({
+      relays: [RELAY_URL],
+      relayOptions: { autoReconnect: false },
+    });
+    await client.connect();
 
     const keysA = await generateKeypair();
     userAPrivKey = keysA.privateKey;
@@ -67,7 +70,7 @@ describe("NIP-02: Contact Lists", () => {
 
   afterAll(async () => {
     if (client) {
-      client.disconnectFromRelays();
+      await client.close();
     }
     if (relay) {
       await relay.close();
@@ -555,36 +558,10 @@ describe("NIP-02: Contact Lists", () => {
 
   describe("Relay-dependent NIP-02 features", () => {
     const publishEventAndWait = async (event: NostrEvent) => {
-      return new Promise<void>((resolve, reject) => {
-        (async () => {
-          try {
-            const response = await client.publishEvent(event, {
-              timeout: 2000,
-            });
-            if (response.success) {
-              resolve();
-            } else {
-              let detailedError = "Publish failed on all relays.";
-              if (response.relayResults && response.relayResults.size > 0) {
-                const errors: string[] = [];
-                for (const [url, res] of response.relayResults.entries()) {
-                  if (!res.success) {
-                    errors.push(
-                      `Relay ${url}: ${res.reason || "Unknown error"}`,
-                    );
-                  }
-                }
-                if (errors.length > 0) {
-                  detailedError = `Publish failed: ${errors.join("; ")}`;
-                }
-              }
-              reject(new Error(detailedError));
-            }
-          } catch (e) {
-            reject(e);
-          }
-        })();
-      });
+      const response = await client.publish(event, { timeout: 2000 });
+      if (!response.ok) {
+        throw new Error(`Failed to publish event ${event.id}`);
+      }
     };
 
     it("Fetching Follows: should fetch and parse contacts (pubkey, relay, petname)", async () => {
@@ -610,43 +587,14 @@ describe("NIP-02: Contact Lists", () => {
 
       await publishEventAndWait(contactListEvent);
 
-      const fetchedContacts: Contact[] = [];
-      let eventReceived: ContactsEvent | null = null;
-
-      const subIds = client.subscribe(
+      const events = await client.fetchMany(
         [{ kinds: [NostrKind.Contacts], authors: [userAPubKey], limit: 1 }],
-        (event) => {
-          eventReceived = event as ContactsEvent;
-          // Use the new parseContactsFromEvent function
-          const parsed = parseContactsFromEvent(eventReceived);
-          fetchedContacts.push(...parsed);
-        },
-        () => {
-          // onEOSE
-          client.unsubscribe(subIds);
-        },
+        { timeout: 3000 },
       );
-
-      // Wait for EOSE or timeout to ensure event is processed
-      await new Promise<void>((resolve) => {
-        let eoseReceived = false;
-        const eoseSub = client.subscribe(
-          [{ kinds: [NostrKind.Contacts], authors: [userAPubKey], limit: 1 }],
-          () => {}, // Event callback, not strictly needed here as main processing is above
-          () => {
-            // onEOSE
-            eoseReceived = true;
-            client.unsubscribe(eoseSub);
-            resolve();
-          },
-        );
-        setTimeout(() => {
-          if (!eoseReceived) {
-            client.unsubscribe(eoseSub);
-            resolve(); // Resolve on timeout to prevent test hanging
-          }
-        }, 3000);
-      });
+      const eventReceived = (events[0] as ContactsEvent | undefined) ?? null;
+      const fetchedContacts: Contact[] = eventReceived
+        ? parseContactsFromEvent(eventReceived)
+        : [];
 
       expect(eventReceived).not.toBeNull();
       expect(fetchedContacts.length).toBe(contactsToFollowUserA.length);
@@ -709,31 +657,13 @@ describe("NIP-02: Contact Lists", () => {
       await publishEventAndWait(followerAEvent);
       await publishEventAndWait(followerBEvent);
 
-      const foundFollowers = new Set<string>();
-      const subIds = client.subscribe(
+      const followerEvents = await client.fetchMany(
         [{ kinds: [NostrKind.Contacts], "#p": [targetUserPubKey] }],
-        (event) => {
-          foundFollowers.add(event.pubkey);
-        },
-        () => {
-          client.unsubscribe(subIds);
-        },
+        { timeout: 3000 },
       );
-
-      await new Promise<void>((resolve) => {
-        const onEoseSub = client.subscribe(
-          [{ kinds: [NostrKind.Contacts], "#p": [targetUserPubKey] }],
-          () => {},
-          () => {
-            client.unsubscribe(onEoseSub);
-            resolve();
-          },
-        );
-        setTimeout(() => {
-          client.unsubscribe(onEoseSub);
-          resolve();
-        }, 3000);
-      });
+      const foundFollowers = new Set<string>(
+        followerEvents.map((event) => event.pubkey),
+      );
 
       expect(foundFollowers.has(userAPubKey)).toBe(true);
       expect(foundFollowers.has(userBActualPubKey)).toBe(true); // Check for the actual User B pubkey
@@ -773,48 +703,16 @@ describe("NIP-02: Contact Lists", () => {
       await publishEventAndWait(oldFollowsEvent);
       await publishEventAndWait(newFollowsEvent);
 
-      const latestFollowsContacts: Contact[] = [];
-      let latestEventReceivedFromCallback: ContactsEvent | null = null;
-      let eventCallbackCount = 0;
-
-      const subIds = client.subscribe(
+      const latestEvents = await client.fetchMany(
         [{ kinds: [NostrKind.Contacts], authors: [userAPubKey], limit: 1 }],
-        (event) => {
-          eventCallbackCount++;
-          latestEventReceivedFromCallback = event as ContactsEvent;
-          // Assuming latestEventReceivedFromCallback is not null here based on subscription behavior
-          const parsed = parseContactsFromEvent(
-            latestEventReceivedFromCallback!,
-          );
-          latestFollowsContacts.length = 0;
-          latestFollowsContacts.push(...parsed);
-        },
-        () => {
-          client.unsubscribe(subIds);
-        },
+        { timeout: 4000 },
       );
-
-      await new Promise<void>((resolve) => {
-        const onEoseSub = client.subscribe(
-          [
-            {
-              kinds: [NostrKind.Contacts],
-              authors: [userAPubKey],
-              limit: 1,
-              until: time2 + 10,
-            },
-          ],
-          () => {},
-          () => {
-            client.unsubscribe(onEoseSub);
-            resolve();
-          },
-        );
-        setTimeout(() => {
-          client.unsubscribe(onEoseSub);
-          resolve();
-        }, 4000);
-      });
+      const latestEventReceivedFromCallback =
+        (latestEvents[0] as ContactsEvent | undefined) ?? null;
+      const eventCallbackCount = latestEvents.length;
+      const latestFollowsContacts: Contact[] = latestEventReceivedFromCallback
+        ? parseContactsFromEvent(latestEventReceivedFromCallback)
+        : [];
 
       expect(latestEventReceivedFromCallback).not.toBeNull();
 
@@ -876,10 +774,8 @@ describe("NIP-02: Contact Lists", () => {
       );
       await publishEventAndWait(userCFollowsBEvent);
 
-      const followersOfB = new Set<string>();
       const querySinceTime = userC_createdAt - 60;
-
-      const subIdsFollowers = client.subscribe(
+      const followerEvents = await client.fetchMany(
         [
           {
             kinds: [NostrKind.Contacts],
@@ -887,34 +783,11 @@ describe("NIP-02: Contact Lists", () => {
             since: querySinceTime,
           },
         ],
-        (event) => {
-          followersOfB.add(event.pubkey);
-        },
-        () => {
-          client.unsubscribe(subIdsFollowers);
-        },
+        { timeout: 5000 },
       );
-
-      await new Promise<void>((resolve) => {
-        const onEoseSub = client.subscribe(
-          [
-            {
-              kinds: [NostrKind.Contacts],
-              "#p": [contactB.pubkey],
-              since: querySinceTime,
-            },
-          ],
-          () => {},
-          () => {
-            client.unsubscribe(onEoseSub);
-            resolve();
-          },
-        );
-        setTimeout(() => {
-          client.unsubscribe(onEoseSub);
-          resolve();
-        }, 5000);
-      });
+      const followersOfB = new Set<string>(
+        followerEvents.map((event) => event.pubkey),
+      );
 
       expect(followersOfB.has(userAPubKey)).toBe(true);
       expect(followersOfB.has(userCPubKey)).toBe(true);

@@ -11,7 +11,7 @@ export {
   dispatchNip47ServiceRequest,
   dispatchRelayMessage,
   getRelaySocket,
-  installNostrTestRelay,
+  installPoolTestRelay,
   installNip46ClientEngineLifecycleHooks,
   installRelaySocket,
   invokeNip46BunkerConnect,

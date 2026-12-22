@@ -38,6 +38,8 @@ export interface RelayManagementBlockedIpEntry {
 export interface RelayManagementClientOptions {
   signer?: Signer;
   timeoutMs?: number;
+  /** Optional instance-level fetch implementation (defaults to globalThis.fetch). */
+  fetch?: typeof globalThis.fetch;
 }
 
 export class RelayManagementError extends Error {
@@ -222,12 +224,14 @@ async function parseManagementResponse<T>(
 export class RelayManagementClient {
   private readonly relayUrl: string;
   private readonly timeoutMs: number;
+  private readonly customFetch?: typeof globalThis.fetch;
   private signer?: Signer;
 
   constructor(relayUrl: string, options: RelayManagementClientOptions = {}) {
     const validatedRelayUrl = sanitizeString(relayUrl);
     this.relayUrl = toRelayManagementHttpUrl(validatedRelayUrl);
     this.signer = options.signer;
+    this.customFetch = options.fetch;
     this.timeoutMs =
       options.timeoutMs === undefined
         ? 5000
@@ -242,7 +246,8 @@ export class RelayManagementClient {
     method: string,
     params: unknown[] = [],
   ): Promise<T> {
-    if (!fetchImplementation) {
+    const activeFetch = this.customFetch ?? fetchImplementation;
+    if (!activeFetch) {
       throw new Error("Fetch implementation is not available");
     }
 
@@ -293,7 +298,7 @@ export class RelayManagementClient {
     try {
       let response: Response;
       try {
-        response = await fetchImplementation(this.relayUrl, {
+        response = await activeFetch(this.relayUrl, {
           method: "POST",
           headers,
           body,

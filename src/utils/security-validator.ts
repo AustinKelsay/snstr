@@ -36,7 +36,6 @@ export class SecurityValidationError extends Error {
  */
 /**
  * Core secure random generation using Web Crypto (via @noble/hashes/utils).
- * Zero eval() or Node-only require() fallbacks.
  */
 function getSecureCrypto(): {
   randomBytes: (length: number) => Uint8Array;
