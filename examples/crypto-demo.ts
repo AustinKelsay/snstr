@@ -1,114 +1,54 @@
 import {
   generateKeypair,
-  encryptNIP04,
-  decryptNIP04,
-  getNIP04SharedSecret,
-} from "../src";
-import { bytesToHex } from "@noble/hashes/utils";
+  getPublicKey,
+  signEvent,
+  verifySignature,
+  sha256Hex,
+} from "snstr/crypto";
+import { createEvent, getEventHash } from "snstr/event";
+import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "snstr/nip04";
+import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "snstr/nip44";
 
-/**
- * Demo of the Nostr cryptography functions
- *
- * This script demonstrates:
- * 1. Generating keypairs
- * 2. Encryption/decryption with NIP-04
- * 3. How shared secrets work
- */
 async function main() {
-  try {
-    // 1. Generate keypairs
-    console.log("Generating keypairs...");
-    console.log("(Using secp256k1 curve with secure range validation)");
+  const alice = await generateKeypair();
+  const bob = await generateKeypair();
 
-    // Alice's keypair
-    const aliceKeypair = await generateKeypair();
-    console.log(
-      `Alice's private key: ${aliceKeypair.privateKey.slice(0, 8)}...`,
-    );
-    console.log(
-      `Alice's public key:  ${aliceKeypair.publicKey.slice(0, 8)}...`,
-    );
+  console.log("Alice pubkey:", getPublicKey(alice.privateKey));
+  console.log("SHA-256('snstr'):", sha256Hex("snstr"));
 
-    // Bob's keypair
-    const bobKeypair = await generateKeypair();
-    console.log(`Bob's private key:   ${bobKeypair.privateKey.slice(0, 8)}...`);
-    console.log(`Bob's public key:    ${bobKeypair.publicKey.slice(0, 8)}...`);
+  // Sign & verify a Nostr Event
+  const unsigned = createEvent(
+    { kind: 1, content: "Signed with @noble/curves v2", tags: [] },
+    alice.publicKey,
+  );
+  const id = await getEventHash(unsigned);
+  const sig = await signEvent(id, alice.privateKey);
+  console.log(
+    "Signature valid:",
+    await verifySignature(id, sig, alice.publicKey),
+  );
 
-    // Eve is eavesdropping
-    const eveKeypair = await generateKeypair();
-    console.log(`Eve's private key:   ${eveKeypair.privateKey.slice(0, 8)}...`);
-    console.log(`Eve's public key:    ${eveKeypair.publicKey.slice(0, 8)}...`);
+  // Preferred modern encryption: NIP-44 v2
+  const nip44Cipher = encryptNIP44(
+    "Secret via NIP-44",
+    alice.privateKey,
+    bob.publicKey,
+  );
+  console.log(
+    "NIP-44 decrypted:",
+    decryptNIP44(nip44Cipher, bob.privateKey, alice.publicKey),
+  );
 
-    // 2. NIP-04 Encryption/Decryption
-    console.log("\n----- NIP-04 Encryption Demo -----");
-
-    // Alice wants to send a private message to Bob
-    const message = "Hello Bob! This is a secret message from Alice.";
-    console.log(`\nOriginal message: "${message}"`);
-
-    // Alice encrypts the message using her private key and Bob's public key
-    const encryptedMessage = await encryptNIP04(
-      aliceKeypair.privateKey,
-      bobKeypair.publicKey,
-      message,
-    );
-    console.log(`\nEncrypted message: ${encryptedMessage}`);
-
-    // Bob receives the message and decrypts it using his private key and Alice's public key
-    console.log("\nBob decrypts the message...");
-    const decryptedMessage = await decryptNIP04(
-      bobKeypair.privateKey,
-      aliceKeypair.publicKey,
-      encryptedMessage,
-    );
-    console.log(`Decrypted message: "${decryptedMessage}"`);
-
-    // Even if Eve intercepts the message, she cannot decrypt it without Bob's private key
-    console.log("\nEve tries to decrypt the message...");
-    try {
-      const eveDecryption = await decryptNIP04(
-        eveKeypair.privateKey,
-        aliceKeypair.publicKey,
-        encryptedMessage,
-      );
-      console.log(`Eve decrypted: "${eveDecryption}"`);
-    } catch (error) {
-      console.log("Eve failed to decrypt the message!");
-    }
-
-    // 3. Shared Secret Demo
-    console.log("\n----- Shared Secret Demo -----");
-
-    // Alice and Bob compute a shared secret (should be the same value)
-    const aliceSharedSecret = getNIP04SharedSecret(
-      aliceKeypair.privateKey,
-      bobKeypair.publicKey,
-    );
-
-    const bobSharedSecret = getNIP04SharedSecret(
-      bobKeypair.privateKey,
-      aliceKeypair.publicKey,
-    );
-
-    // Convert to hex for display
-    const aliceHex = bytesToHex(aliceSharedSecret);
-    const bobHex = bytesToHex(bobSharedSecret);
-
-    console.log("\nShared secret computed by Alice:");
-    console.log(aliceHex.slice(0, 32) + "...");
-
-    console.log("\nShared secret computed by Bob:");
-    console.log(bobHex.slice(0, 32) + "...");
-
-    // Verify they match (they should always match)
-    if (aliceHex === bobHex) {
-      console.log("\n✅ Success! Shared secrets match.");
-    } else {
-      console.log("\n❌ Error! Shared secrets do not match.");
-    }
-  } catch (error) {
-    console.error("Error:", error);
-  }
+  // Legacy encryption: NIP-04 (universal @noble/ciphers AES-256-CBC)
+  const nip04Cipher = encryptNIP04(
+    alice.privateKey,
+    bob.publicKey,
+    "Legacy via NIP-04",
+  );
+  console.log(
+    "NIP-04 decrypted:",
+    decryptNIP04(bob.privateKey, alice.publicKey, nip04Cipher),
+  );
 }
 
-main();
+await main();

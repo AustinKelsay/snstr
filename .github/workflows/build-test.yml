@@ -43,5 +43,8 @@ jobs:
       - name: Build library
         run: npm run build
 
+      - name: Typecheck examples
+        run: npm run build:examples
+
       - name: Verify packed tarball and universal runtime purity
         run: npm run pack:verify
