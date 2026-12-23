@@ -23,6 +23,7 @@ import { startLab } from "./env/lab.mjs";
 import { GRADERS } from "./lib/graders.mjs";
 import {
   checkDistFreshness,
+  computeDistDigest,
   computeProvenanceDigests,
   EVALS_DIR,
   getGitCommit,
@@ -169,9 +170,23 @@ async function main() {
   const lab = await startLab();
   const fingerprint = lab.fingerprint();
   const suiteResults = {};
+  let distChangedDuringRun = false;
 
   try {
+    // Recompute dist digest after lab startup to catch mid-boot rebuilds
+    const postLabDistDigest = computeDistDigest();
+    if (postLabDistDigest !== distDigest) {
+      distChangedDuringRun = true;
+      console.warn(
+        "[eval:run] WARNING: dist/ changed during lab startup; checkpoints from prior builds will not be reused and canonical receipt writes will be refused.",
+      );
+    }
+
     for (const suiteDef of selectedSuites) {
+      const preSuiteDistDigest = computeDistDigest();
+      if (preSuiteDistDigest !== distDigest) {
+        distChangedDuringRun = true;
+      }
       const checkpointPath = path.join(checkpointsDir, `${suiteDef.id}.json`);
       if (opts.resume && fs.existsSync(checkpointPath)) {
         const saved = JSON.parse(fs.readFileSync(checkpointPath, "utf8"));
@@ -195,8 +210,10 @@ async function main() {
           mismatchReasons.push("envDigest");
         }
         if (
+          distChangedDuringRun ||
           typeof saved.distDigest !== "string" ||
-          typeof distDigest !== "string" ||
+          typeof preSuiteDistDigest !== "string" ||
+          saved.distDigest !== preSuiteDistDigest ||
           saved.distDigest !== distDigest
         ) {
           mismatchReasons.push("distDigest");
@@ -205,7 +222,15 @@ async function main() {
           mismatchReasons.push("distFresh");
         }
         if (saved.seed !== opts.seed) mismatchReasons.push("seed");
-        if (
+        if (suiteDef.id === "consumer-contracts") {
+          if (
+            typeof saved.consumerRevision !== "string" ||
+            typeof digests.consumerRevision !== "string" ||
+            saved.consumerRevision !== digests.consumerRevision
+          ) {
+            mismatchReasons.push("consumerRevision");
+          }
+        } else if (
           (saved.consumerRevision ?? null) !== (digests.consumerRevision ?? null)
         ) {
           mismatchReasons.push("consumerRevision");
@@ -236,6 +261,15 @@ async function main() {
         observation = { runtimeError };
       }
 
+      const postSuiteDistDigest = computeDistDigest();
+      const suiteDistChanged =
+        distChangedDuringRun ||
+        preSuiteDistDigest !== distDigest ||
+        postSuiteDistDigest !== distDigest;
+      if (suiteDistChanged) {
+        distChangedDuringRun = true;
+      }
+
       const graded = grader(observation);
       if (runtimeError) {
         graded.ok = false;
@@ -252,8 +286,8 @@ async function main() {
         suiteDigest: digests.suiteDigest,
         graderDigest: digests.graderDigest,
         envDigest: digests.envDigest,
-        distDigest,
-        distFresh: distFreshness.ok,
+        distDigest: suiteDistChanged ? postSuiteDistDigest : distDigest,
+        distFresh: !suiteDistChanged && distFreshness.ok,
         consumerRevision: digests.consumerRevision ?? null,
         durationMs,
         runtimeError,
@@ -261,7 +295,13 @@ async function main() {
         graded,
         completedAt: new Date().toISOString(),
       };
-      fs.writeFileSync(checkpointPath, JSON.stringify(record, null, 2));
+      if (!suiteDistChanged) {
+        fs.writeFileSync(checkpointPath, JSON.stringify(record, null, 2));
+      } else {
+        console.warn(
+          `[eval:run] WARNING: dist/ changed during ${suiteDef.id}; skipping reusable checkpoint save.`,
+        );
+      }
       suiteResults[suiteDef.id] = record;
 
       const badge = graded.ok ? "PASS" : "FAIL";
@@ -359,6 +399,13 @@ async function main() {
     if (!postDistFreshness.ok) {
       console.error(
         `[eval:run] REFUSED: ${postDistFreshness.reason}`,
+      );
+      process.exit(1);
+    }
+    const postDistDigest = computeDistDigest();
+    if (distChangedDuringRun || postDistDigest !== distDigest) {
+      console.error(
+        `[eval:run] REFUSED: dist/ digest changed during run (${distDigest?.slice(0, 12)} -> ${postDistDigest?.slice(0, 12)}); refusing to write canonical scorecard/baseline.`,
       );
       process.exit(1);
     }

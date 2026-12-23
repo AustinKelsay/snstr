@@ -326,8 +326,12 @@ function checkScorecardParity() {
     }
   }
   const examplesExecuted = metricsMap.get("examples_executed");
+  const examplesPassed = metricsMap.get("examples_passed");
   if (typeof examplesExecuted === "number" && Number.isFinite(examplesExecuted)) {
-    const expectedExamplesText = `<div class="stat-value">${examplesExecuted} / ${examplesExecuted}</div>`;
+    const expectedExamplesText =
+      typeof examplesPassed === "number" && Number.isFinite(examplesPassed)
+        ? `<div class="stat-value">${examplesPassed} / ${examplesExecuted}</div>`
+        : `<div class="stat-value">${examplesExecuted}</div>`;
     if (!html.includes(expectedExamplesText)) {
       errors.push(
         `guides/index.html metrics stale: expected "${expectedExamplesText}" from evals/scorecard.json`,

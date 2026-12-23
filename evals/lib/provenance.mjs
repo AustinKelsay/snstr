@@ -71,61 +71,80 @@ function oldestMtimeNs(dir) {
   return oldest;
 }
 
+function hashFileChunked(hash, filePath) {
+  const fd = fs.openSync(filePath, "r");
+  const buf = Buffer.allocUnsafe(65536);
+  try {
+    let bytesRead;
+    while ((bytesRead = fs.readSync(fd, buf, 0, buf.length, null)) > 0) {
+      hash.update(bytesRead === buf.length ? buf : buf.subarray(0, bytesRead));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function parsePorcelainPaths(statusZ) {
+  const tokens = statusZ.split("\0");
+  const paths = new Set();
+  for (let i = 0; i < tokens.length; i++) {
+    const entry = tokens[i];
+    if (!entry || entry.length < 4) continue;
+    const xy = entry.slice(0, 2);
+    const p1 = entry.slice(3);
+    if (p1) paths.add(p1);
+    if ((xy.includes("R") || xy.includes("C")) && i + 1 < tokens.length) {
+      const p2 = tokens[++i];
+      if (p2) paths.add(p2);
+    }
+  }
+  return [...paths].sort();
+}
+
 function computeGitWorkingTreeDigest(repoDir) {
+  const gitOpts = {
+    cwd: repoDir,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  };
   const status = execFileSync(
     "git",
     ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-    {
-      cwd: repoDir,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
+    gitOpts,
   );
   if (status.length === 0) return "clean";
 
   const hash = crypto.createHash("sha256");
   hash.update("STATUS:\n");
   hash.update(status);
-  hash.update("\nDIFF_HEAD:\n");
+  // Use --raw --no-abbrev (blob SHAs + modes only, never multi-MB binary diffs in RAM)
+  hash.update("\nDIFF_RAW_HEAD:\n");
   hash.update(
-    execFileSync("git", ["diff", "--binary", "HEAD"], {
-      cwd: repoDir,
-      stdio: ["ignore", "pipe", "pipe"],
-    }),
+    execFileSync("git", ["diff", "--raw", "--no-abbrev", "-z", "HEAD"], gitOpts),
   );
-  hash.update("\nDIFF_CACHED:\n");
+  hash.update("\nDIFF_RAW_CACHED:\n");
   hash.update(
-    execFileSync("git", ["diff", "--cached", "--binary"], {
-      cwd: repoDir,
-      stdio: ["ignore", "pipe", "pipe"],
-    }),
+    execFileSync("git", ["diff", "--cached", "--raw", "--no-abbrev", "-z"], gitOpts),
   );
 
-  // Hash contents of every untracked non-ignored file so edits invalidate provenance/resume
-  const untracked = execFileSync(
-    "git",
-    ["ls-files", "--others", "--exclude-standard", "-z"],
-    {
-      cwd: repoDir,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  )
-    .split("\0")
-    .filter(Boolean)
-    .sort();
-  for (const rel of untracked) {
+  // Stream-hash actual working-tree bytes for every modified/untracked path (O(1) RAM for large binaries)
+  const changedPaths = parsePorcelainPaths(status);
+  for (const rel of changedPaths) {
     const parts = rel.split("/");
     if (parts.includes(".git") || parts.includes("node_modules")) continue;
     const abs = path.join(repoDir, rel);
-    if (!fs.existsSync(abs)) continue;
+    if (!fs.existsSync(abs)) {
+      hash.update(`\nDELETED:${rel}\n`);
+      continue;
+    }
     const st = fs.lstatSync(abs);
     if (st.isSymbolicLink()) {
-      hash.update(`\nUNTRACKED_LINK:${rel}\n`);
+      hash.update(`\nLINK:${rel}\n`);
       hash.update(fs.readlinkSync(abs));
     } else if (st.isFile()) {
-      hash.update(`\nUNTRACKED:${rel}\n`);
-      hash.update(fs.readFileSync(abs));
+      hash.update(`\nFILE:${rel}:${st.size}\n`);
+      hashFileChunked(hash, abs);
     }
   }
   return hash.digest("hex");
@@ -228,6 +247,24 @@ export function checkDistFreshness() {
       ok: false,
       reason: `dist/ is older than build input ${newestInput.rel}. Run \`npm run build\` before writing canonical receipts.`,
     };
+  }
+
+  // Detect stale compiled outputs left behind after deleting a source module under src/
+  if (fs.existsSync(srcDir) && fs.statSync(srcDir).isDirectory()) {
+    for (const rel of walkRelFiles(distDir).sort()) {
+      if (!/\.(?:js|cjs|mjs|d\.ts)$/.test(rel)) continue;
+      const stem = rel.replace(/(?:\.d\.ts|\.(?:js|cjs|mjs))$/, "");
+      const hasSrc =
+        fs.existsSync(path.join(srcDir, `${stem}.ts`)) ||
+        fs.existsSync(path.join(srcDir, `${stem}.tsx`)) ||
+        fs.existsSync(path.join(srcDir, `${stem}.d.ts`));
+      if (!hasSrc) {
+        return {
+          ok: false,
+          reason: `dist/${rel} has no matching source file under src/ (stale output from deleted source). Run \`npm run build\` first.`,
+        };
+      }
+    }
   }
 
   return { ok: true, reason: null };

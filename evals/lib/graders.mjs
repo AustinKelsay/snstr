@@ -718,7 +718,11 @@ export function gradeDocsExamples(obs) {
     ),
   );
 
-  const metrics = [["examples_executed", runs.length]];
+  const passedExamples = runs.filter((r) => r?.exitCode === 0).length;
+  const metrics = [
+    ["examples_executed", runs.length],
+    ["examples_passed", passedExamples],
+  ];
   return finalize(gates, metrics);
 }
 

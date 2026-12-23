@@ -38,6 +38,15 @@ export function renderHtml({
   const evalSummary = scorecard?.summary ?? "Pending evaluation.";
   const evalCommitShort = (scorecard?.commit ?? "unknown").slice(0, 8);
   const examplesExecuted = getMetric(scorecard, "examples_executed") ?? 27;
+  const examplesPassed = getMetric(scorecard, "examples_passed");
+  const examplesStatValue =
+    typeof examplesPassed === "number" && Number.isFinite(examplesPassed)
+      ? `${examplesPassed} / ${examplesExecuted}`
+      : String(examplesExecuted);
+  const examplesStatLabel =
+    typeof examplesPassed === "number" && Number.isFinite(examplesPassed)
+      ? "Runnable TypeScript examples passed in eval suite"
+      : "Runnable TypeScript examples executed in eval suite";
   const nip44Ops = getMetric(scorecard, "nip44_100b_ops_sec");
   const nip19Ops = getMetric(scorecard, "nip19_roundtrip_ops_sec");
 
@@ -205,8 +214,8 @@ ${stylesCss}
             <div class="stat-label">Supported protocol specs across ${escapeHtml(String(exportKeys.length))} ESM subpath exports (0 Node built-ins)</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value">${escapeHtml(String(examplesExecuted))} / ${escapeHtml(String(examplesExecuted))}</div>
-            <div class="stat-label">Runnable TypeScript examples typechecked and executed cleanly</div>
+            <div class="stat-value">${escapeHtml(examplesStatValue)}</div>
+            <div class="stat-label">${escapeHtml(examplesStatLabel)}</div>
           </div>
           <div class="stat-card">
             <div class="stat-value">${escapeHtml(nip19Ops ? `${Number(nip19Ops).toLocaleString("en-US")} ops/s` : "Universal ESM")}</div>
