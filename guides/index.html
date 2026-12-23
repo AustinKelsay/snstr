@@ -1,0 +1,2561 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238b7bff'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-size='14' font-weight='800' fill='%23ffffff'%3ESN%3C/text%3E%3C/svg%3E" />
+  <title>SNSTR 1.0.0 Interactive Guide & Live Protocol Playground</title>
+  <meta name="description" content="Self-contained interactive developer guide, inline protocol diagrams, 23-NIP verification matrix, and live browser playground for SNSTR 1.0.0." />
+  <style>
+:root {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  --bg: #0b0e14;
+  --bg-elev: #111622;
+  --bg-subtle: #161c2c;
+  --bg-code: #0d111a;
+  --border: #252e42;
+  --border-strong: #374361;
+  --text: #eef2f9;
+  --text-muted: #9aa7bd;
+  --text-dim: #73819a;
+
+  --accent: #8b7bff;
+  --accent-strong: #a79bff;
+  --accent-soft: rgba(139, 123, 255, 0.14);
+  --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, 0.14);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --err: #f87171;
+  --err-soft: rgba(248, 113, 113, 0.14);
+
+  --svg-card: #121826;
+  --svg-card-alt: #0d121d;
+  --svg-border: #2c3650;
+  --svg-text: #eef2f9;
+  --svg-muted: #9aa7bd;
+  --svg-line: #64748b;
+  --svg-accent: #8b7bff;
+  --svg-ok: #34d399;
+  --svg-warn: #fbbf24;
+  --svg-err: #f87171;
+
+  --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="light"] {
+  --bg: #f7f8fb;
+  --bg-elev: #ffffff;
+  --bg-subtle: #eef1f7;
+  --bg-code: #f3f5fa;
+  --border: #d9e0ec;
+  --border-strong: #bcc7da;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --text-dim: #64748b;
+
+  --accent: #5b45e0;
+  --accent-strong: #4630cc;
+  --accent-soft: rgba(91, 69, 224, 0.1);
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.12);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.12);
+  --err: #dc2626;
+  --err-soft: rgba(220, 38, 38, 0.12);
+
+  --svg-card: #ffffff;
+  --svg-card-alt: #f4f6fb;
+  --svg-border: #cbd5e1;
+  --svg-text: #0f172a;
+  --svg-muted: #475569;
+  --svg-line: #64748b;
+  --svg-accent: #5b45e0;
+  --svg-ok: #059669;
+  --svg-warn: #b45309;
+  --svg-err: #dc2626;
+
+  --shadow: 0 10px 28px rgba(15, 23, 42, 0.07);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  overflow-x: clip;
+}
+
+a {
+  color: var(--accent-strong);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+code, pre, textarea, input.mono {
+  font-family: var(--font-mono);
+}
+
+.container {
+  width: 100%;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+/* Sticky Navigation */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 60px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 0.98rem;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.version-pill {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+}
+
+.nav-links a {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.nav-links a:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.theme-btn:hover {
+  border-color: var(--border-strong);
+}
+
+/* Hero */
+.hero {
+  padding: 56px 0 40px;
+  border-bottom: 1px solid var(--border);
+  background:
+    radial-gradient(640px 260px at 14% 0%, var(--accent-soft), transparent 72%),
+    radial-gradient(520px 240px at 88% 10%, var(--ok-soft), transparent 72%);
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  column-gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ok);
+  background: var(--ok-soft);
+  border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent);
+  padding: 5px 12px;
+  border-radius: 12px;
+  margin-bottom: 18px;
+  max-width: 100%;
+}
+
+.hero h1 {
+  margin: 0 0 14px;
+  font-size: clamp(2rem, 4vw, 3.1rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  max-width: 18ch;
+}
+
+.hero-lead {
+  margin: 0 0 26px;
+  font-size: 1.08rem;
+  color: var(--text-muted);
+  max-width: 68ch;
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 30px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+}
+
+.btn:hover {
+  border-color: var(--border-strong);
+  text-decoration: none;
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: #ffffff;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  border-radius: 8px;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.stat-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 1.4rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.stat-label {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Sections */
+.section {
+  padding: 52px 0;
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: 72px;
+}
+
+.diagram-card {
+  scroll-margin-top: 76px;
+}
+
+.section-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.section-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+  margin-bottom: 6px;
+}
+
+.section h2 {
+  margin: 0;
+  font-size: clamp(1.4rem, 2.5vw, 1.9rem);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.section-desc {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  max-width: 70ch;
+  font-size: 0.96rem;
+}
+
+/* Playground */
+.playground-shell {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.playground-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tab-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text-muted);
+  padding: 7px 14px;
+  border-radius: 9px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tab-btn[aria-selected="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.runtime-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.status-dot.ready {
+  background: var(--ok);
+}
+
+.playground-panel {
+  display: none;
+  padding: 20px;
+}
+
+.playground-panel.active {
+  display: block;
+}
+
+.pg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.pg-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  background: var(--bg-code);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.field textarea {
+  min-height: 82px;
+  resize: vertical;
+}
+
+.pg-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.output-card {
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+}
+
+.output-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.badge-ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 30%, transparent);
+}
+
+.badge-accent {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.badge-warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 30%, transparent);
+}
+
+.badge-err {
+  background: var(--err-soft);
+  color: var(--err);
+  border-color: color-mix(in srgb, var(--err) 30%, transparent);
+}
+
+.kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kv-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.kv-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.kv-key {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+.kv-val {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.json-out {
+  margin: 0;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 0.76rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 280px;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Diagrams */
+.diagrams-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.diagram-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  min-width: 0;
+}
+
+.diagram-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.diagram-head h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  letter-spacing: -0.015em;
+}
+
+.diagram-caption {
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.svg-frame {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  padding: 12px;
+}
+
+.guide-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+/* NIP Matrix */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.filter-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pill-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text-muted);
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pill-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.search-input {
+  min-width: 220px;
+  flex: 1 1 240px;
+  max-width: 340px;
+  background: var(--bg-elev);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+}
+
+.matrix-meta {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-elev);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+
+th, td {
+  text-align: left;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+th {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  background: var(--bg-subtle);
+}
+
+tr:last-child td {
+  border-bottom: none;
+}
+
+.nip-code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--accent-strong);
+  white-space: nowrap;
+}
+
+.mono-cell {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.nip-summary {
+  margin-top: 4px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+/* Recipes */
+.recipes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.recipe-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.recipe-head {
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.recipe-head h3 {
+  margin: 0 0 4px;
+  font-size: 1.02rem;
+}
+
+.recipe-subtitle {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--accent-strong);
+}
+
+.recipe-desc {
+  padding: 12px 18px 0;
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.code-wrap {
+  position: relative;
+  margin: 14px 18px 18px;
+  background: var(--bg-code);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.code-wrap pre {
+  margin: 0;
+  padding: 14px;
+  font-size: 0.76rem;
+  line-height: 1.55;
+  overflow-x: auto;
+  color: var(--text);
+}
+
+.copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 4px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.copy-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+/* Gotchas & Migration */
+.gotchas-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.gotcha-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  min-width: 0;
+}
+
+.gotcha-card h3 {
+  margin: 0 0 8px;
+  font-size: 0.94rem;
+}
+
+.gotcha-card p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* Subpath pills */
+.subpaths-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.subpath-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px 15px;
+  min-width: 0;
+}
+
+.subpath-name {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+  margin-bottom: 5px;
+  overflow-wrap: anywhere;
+}
+
+.subpath-desc {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin: 0 0 8px;
+}
+
+.subpath-exports {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+
+/* Footer */
+.footer {
+  padding: 36px 0 48px;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+
+.footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 960px) {
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pg-grid,
+  .recipes-grid,
+  .gotchas-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .subpaths-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .container {
+    padding: 0 16px;
+  }
+  .hero {
+    padding: 36px 0 28px;
+  }
+  .section {
+    padding: 36px 0;
+  }
+  .stats-grid,
+  .subpaths-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nav-links {
+    gap: 10px;
+    font-size: 0.82rem;
+  }
+  .playground-panel {
+    padding: 14px;
+  }
+  .diagram-card {
+    padding: 14px;
+  }
+  th, td {
+    padding: 10px;
+    font-size: 0.8rem;
+  }
+  .search-input {
+    max-width: none;
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark">SN</span>
+        <span>SNSTR Guide</span>
+        <span class="version-pill">v1.0.0</span>
+      </a>
+      <nav class="nav-links" aria-label="Guide sections">
+        <a href="#playground">Playground</a>
+        <a href="#diagrams">Diagrams</a>
+        <a href="#nip-matrix">23 NIPs</a>
+        <a href="#recipes">Recipes</a>
+        <a href="#migration">Migration</a>
+        <a href="#subpaths">34 Subpaths</a>
+        <a href="./GUIDE.md">GUIDE.md</a>
+        <a href="./llms.txt">llms.txt</a>
+        <button type="button" class="theme-btn" id="theme-toggle" data-testid="theme-toggle" aria-label="Toggle light or dark theme">Light mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">
+          <span>Verified against real relays</span>
+          <span>·</span>
+          <span>24/24 eval gates passing</span>
+          <span>·</span>
+          <span>commit 28ed8834</span>
+        </div>
+        <h1>Secure Nostr Software Toolkit, proven in the browser and on real relays.</h1>
+        <p class="hero-lead">
+          SNSTR 1.0.0 is a pure ESM TypeScript toolkit covering 23 NIPs across 34 tree-shakable subpath exports with zero Node built-ins in its runtime graph. Run real NIP-01 signing, NIP-19/21 encoding, and NIP-44/17 encryption directly on this page using the built package bundle.
+        </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#playground">Launch Live Playground</a>
+          <a class="btn" href="#nip-matrix">Browse 23-NIP Matrix</a>
+          <a class="btn" href="./GUIDE.md">Read GUIDE.md</a>
+          <a class="btn" href="./llms.txt">Open llms.txt</a>
+        </div>
+
+        <div class="stats-grid" aria-label="Verified project metrics">
+          <div class="stat-card">
+            <div class="stat-value">24/24</div>
+            <div class="stat-label">Hermetic eval hard gates passing (strfry, nostr-rs-relay, chaos-relay, nak, Ardia)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">23 NIPs · 34</div>
+            <div class="stat-label">Supported protocol specs across 34 ESM subpath exports (0 Node built-ins)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">27 / 27</div>
+            <div class="stat-label">Runnable TypeScript examples typechecked and executed cleanly</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">69,808 ops/s</div>
+            <div class="stat-label">NIP-19 round-trip throughput · NIP-44 100B: 354 ops/s</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="playground">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">Interactive Proof Surface</div>
+            <h2>Live Browser Playground</h2>
+            <p class="section-desc">
+              Every operation below executes the real compiled universal ESM bundle (<code>./assets/snstr.bundle.mjs</code>) offline inside your browser using native WebCrypto and <code>@noble/*</code> v2.
+            </p>
+          </div>
+        </div>
+
+        <div class="playground-shell">
+          <div class="playground-head">
+            <div class="tabs" role="tablist" aria-label="Playground modules">
+              <button type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-nip01" id="tab-nip01" data-tab="nip01" data-testid="tab-nip01">1. NIP-01 Sign &amp; Verify</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-nip19" id="tab-nip19" data-tab="nip19" data-testid="tab-nip19">2. NIP-19 / NIP-21 Codecs</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-nip44" id="tab-nip44" data-tab="nip44" data-testid="tab-nip44">3. NIP-44 v2 + NIP-17 Gift Wrap</button>
+            </div>
+            <div class="runtime-status" data-testid="playground-status">
+              <span class="status-dot" id="runtime-dot"></span>
+              <span id="runtime-label">Loading snstr.bundle.mjs...</span>
+            </div>
+          </div>
+
+          <!-- Panel 1: NIP-01 -->
+          <div class="playground-panel active" id="panel-nip01" role="tabpanel" aria-labelledby="tab-nip01">
+            <div class="pg-grid">
+              <div class="pg-col">
+                <div class="field">
+                  <label for="nip01-content">Kind 1 Text Note Content</label>
+                  <textarea id="nip01-content" data-testid="nip01-content">Hello from SNSTR 1.0 running live in the browser!</textarea>
+                </div>
+                <div class="field">
+                  <label for="nip01-tag">Hashtag (<code>["t", value]</code>)</label>
+                  <input id="nip01-tag" class="mono" type="text" value="snstr-v1" data-testid="nip01-tag" />
+                </div>
+                <div class="pg-actions">
+                  <button type="button" class="btn" id="btn-keygen" data-testid="btn-keygen">Generate Fresh Keypair</button>
+                  <button type="button" class="btn btn-primary" id="btn-sign" data-testid="btn-sign">Sign Event &amp; Verify</button>
+                </div>
+                <div class="output-card">
+                  <div class="output-card-head">
+                    <span>Active Session Keypair (Ephemeral In-Memory)</span>
+                    <span class="badge badge-accent">secp256k1</span>
+                  </div>
+                  <div class="kv-list">
+                    <div class="kv-row">
+                      <span class="kv-key">publicKey (x-only hex)</span>
+                      <span class="kv-val" id="out-pubkey" data-testid="out-pubkey">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">npub (NIP-19)</span>
+                      <span class="kv-val" id="out-npub" data-testid="out-npub">pending...</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pg-col">
+                <div class="output-card">
+                  <div class="output-card-head">
+                    <span>Signed NIP-01 Event &amp; Cryptographic Verification</span>
+                    <span class="badge badge-warn" id="out-sig-badge" data-testid="out-sig-badge">Pending</span>
+                  </div>
+                  <div class="kv-list" style="margin-bottom: 12px;">
+                    <div class="kv-row">
+                      <span class="kv-key">event.id (SHA-256 of canonical serialization)</span>
+                      <span class="kv-val" id="out-event-id" data-testid="out-event-id">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">event.sig (BIP-340 Schnorr)</span>
+                      <span class="kv-val" id="out-event-sig" data-testid="out-event-sig">pending...</span>
+                    </div>
+                  </div>
+                  <pre class="json-out" id="out-event-json" data-testid="out-event-json">{}</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 2: NIP-19 / NIP-21 -->
+          <div class="playground-panel" id="panel-nip19" role="tabpanel" aria-labelledby="tab-nip19">
+            <div class="pg-grid">
+              <div class="pg-col">
+                <div class="field">
+                  <label for="nip19-relays">Relay Hints (comma-separated <code>wss://</code> URLs)</label>
+                  <input id="nip19-relays" class="mono" type="text" value="wss://relay.example.com, wss://nos.example.org" data-testid="nip19-relays" />
+                </div>
+                <div class="field">
+                  <label for="nip19-dtag">Addressable <code>naddr</code> Identifier (kind 30023)</label>
+                  <input id="nip19-dtag" class="mono" type="text" value="snstr-v1-guide" data-testid="nip19-dtag" />
+                </div>
+                <div class="pg-actions">
+                  <button type="button" class="btn btn-primary" id="btn-nip19-encode" data-testid="btn-nip19-encode">Encode Entities &amp; Decode Round-Trip</button>
+                </div>
+                <div class="field">
+                  <label for="nip19-decode-input">Universal Decoder Input (<code>npub1...</code>, <code>nevent1...</code>, <code>naddr1...</code>, or <code>nostr:...</code>)</label>
+                  <input id="nip19-decode-input" class="mono" type="text" placeholder="Paste any NIP-19 entity or nostr: URI" data-testid="nip19-decode-input" />
+                </div>
+                <div class="pg-actions">
+                  <button type="button" class="btn" id="btn-nip19-decode" data-testid="btn-nip19-decode">Decode Input</button>
+                </div>
+              </div>
+
+              <div class="pg-col">
+                <div class="output-card">
+                  <div class="output-card-head">
+                    <span>Encoded NIP-19 &amp; NIP-21 Outputs</span>
+                    <span class="badge badge-warn" id="out-nip19-badge" data-testid="out-nip19-badge">Pending</span>
+                  </div>
+                  <div class="kv-list" style="margin-bottom: 12px;">
+                    <div class="kv-row">
+                      <span class="kv-key">npub</span>
+                      <span class="kv-val" id="out-nip19-npub" data-testid="out-nip19-npub">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">nevent (with relays + author + kind)</span>
+                      <span class="kv-val" id="out-nip19-nevent" data-testid="out-nip19-nevent">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">nprofile</span>
+                      <span class="kv-val" id="out-nip19-nprofile" data-testid="out-nip19-nprofile">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">naddr (kind 30023)</span>
+                      <span class="kv-val" id="out-nip19-naddr" data-testid="out-nip19-naddr">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">NIP-21 nostr: URI</span>
+                      <span class="kv-val" id="out-nip21-uri" data-testid="out-nip21-uri">pending...</span>
+                    </div>
+                  </div>
+                  <pre class="json-out" id="out-nip19-decoded" data-testid="out-nip19-decoded">{}</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel 3: NIP-44 + NIP-17 -->
+          <div class="playground-panel" id="panel-nip44" role="tabpanel" aria-labelledby="tab-nip44">
+            <div class="pg-grid">
+              <div class="pg-col">
+                <div class="field">
+                  <label for="nip44-plaintext">Secret Message (Alice -&gt; Bob)</label>
+                  <textarea id="nip44-plaintext" data-testid="nip44-plaintext">End-to-end NIP-44 v2 + NIP-17 gift wrap verified offline in Ardia.</textarea>
+                </div>
+                <div class="pg-actions">
+                  <button type="button" class="btn" id="btn-nip44-rekey" data-testid="btn-nip44-rekey">Rotate Alice &amp; Bob Keys</button>
+                  <button type="button" class="btn btn-primary" id="btn-nip44-run" data-testid="btn-nip44-run">Encrypt &amp; Decrypt Round-Trip</button>
+                </div>
+                <div class="output-card">
+                  <div class="output-card-head">
+                    <span>Participants (Ephemeral Browser Keys)</span>
+                    <span class="badge badge-accent">ChaCha20 + HMAC-SHA256</span>
+                  </div>
+                  <div class="kv-list">
+                    <div class="kv-row">
+                      <span class="kv-key">Alice pubkey</span>
+                      <span class="kv-val" id="out-alice-pub" data-testid="out-alice-pub">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">Bob pubkey</span>
+                      <span class="kv-val" id="out-bob-pub" data-testid="out-bob-pub">pending...</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pg-col">
+                <div class="output-card">
+                  <div class="output-card-head">
+                    <span>NIP-44 v2 Ciphertext &amp; NIP-17 Kind 1059 Gift Wrap</span>
+                    <span class="badge badge-warn" id="out-nip44-badge" data-testid="out-nip44-badge">Pending</span>
+                  </div>
+                  <div class="kv-list" style="margin-bottom: 12px;">
+                    <div class="kv-row">
+                      <span class="kv-key">NIP-44 v2 base64 payload</span>
+                      <span class="kv-val" id="out-nip44-cipher" data-testid="out-nip44-cipher">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">NIP-44 decrypted plaintext (Bob)</span>
+                      <span class="kv-val" id="out-nip44-plain" data-testid="out-nip44-plain">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">NIP-17 outer kind 1059 ephemeral pubkey (hides Alice)</span>
+                      <span class="kv-val" id="out-nip17-wrap-pub" data-testid="out-nip17-wrap-pub">pending...</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-key">NIP-17 unwrapped rumor (kind 14)</span>
+                      <span class="kv-val" id="out-nip17-rumor" data-testid="out-nip17-rumor">pending...</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="diagrams">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">Inline Protocol Schematics</div>
+            <h2>Architecture &amp; Protocol Diagrams</h2>
+            <p class="section-desc">
+              Explicitly labeled architecture and sequence diagrams rendered as crisp offline SVGs. Zero external diagram CDNs required.
+            </p>
+          </div>
+        </div>
+        <div class="diagrams-grid">
+          <article class="diagram-card" id="diagram-stack">
+      <div class="diagram-head">
+        <h3>SNSTR 1.0 Stack Mental Model &amp; PublishReport Partition</h3>
+        <span class="badge badge-accent">Architecture Diagram</span>
+      </div>
+      <p class="diagram-caption">Every write flows through a composable Signer into NostrClient and RelayPool. Partial relay failures never lose visibility: PublishReport partitions each relay into accepted, rejected (OK=false), or failed (transport/timeout).</p>
+      <div class="svg-frame"><svg viewBox="0 0 920 360" width="920" height="360" role="img" aria-labelledby="stack-title stack-desc" class="guide-svg">
+  <title id="stack-title">SNSTR 1.0 Stack Mental Model and PublishReport State Machine</title>
+  <desc id="stack-desc">Diagram showing Signer feeding NostrClient, RelayPool, individual Relays, and the PublishReport outcome buckets: accepted, rejected, and failed.</desc>
+  <defs>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-accent)"/>
+    </marker>
+    <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-line)"/>
+    </marker>
+    <marker id="arrow-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-ok)"/>
+    </marker>
+    <marker id="arrow-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-warn)"/>
+    </marker>
+    <marker id="arrow-err" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-err)"/>
+    </marker>
+  </defs>
+
+  <!-- Layer 1: Signer -->
+  <rect x="14" y="34" width="182" height="122" rx="12" fill="var(--svg-card)" stroke="var(--svg-accent)" stroke-width="1.5"/>
+  <text x="28" y="60" fill="var(--svg-accent)" font-size="10.5" font-weight="700" letter-spacing="0.08em">SIGNER INTERFACE</text>
+  <text x="28" y="84" fill="var(--svg-text)" font-size="13.5" font-weight="700">Composable Signer</text>
+  <text x="28" y="106" fill="var(--svg-muted)" font-size="11" font-family="var(--font-mono)">LocalKeySigner</text>
+  <text x="28" y="124" fill="var(--svg-muted)" font-size="11" font-family="var(--font-mono)">Nip07Signer</text>
+  <text x="28" y="142" fill="var(--svg-muted)" font-size="11" font-family="var(--font-mono)">Nip46Signer</text>
+
+  <!-- Layer 2: NostrClient -->
+  <rect x="234" y="34" width="232" height="122" rx="12" fill="var(--svg-card)" stroke="var(--svg-border)" stroke-width="1.5"/>
+  <text x="250" y="60" fill="var(--svg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">SNSTR/CLIENT</text>
+  <text x="250" y="84" fill="var(--svg-text)" font-size="13.5" font-weight="700">NostrClient</text>
+  <text x="250" y="106" fill="var(--svg-muted)" font-size="10.5" font-family="var(--font-mono)">publishTextNote() / publish()</text>
+  <text x="250" y="124" fill="var(--svg-muted)" font-size="10.5" font-family="var(--font-mono)">fetchMany() / stream()</text>
+  <text x="250" y="142" fill="var(--svg-muted)" font-size="10.5" font-family="var(--font-mono)">authenticate() / await using</text>
+
+  <!-- Layer 3: RelayPool -->
+  <rect x="504" y="34" width="222" height="122" rx="12" fill="var(--svg-card)" stroke="var(--svg-border)" stroke-width="1.5"/>
+  <text x="520" y="60" fill="var(--svg-muted)" font-size="10.5" font-weight="700" letter-spacing="0.08em">SNSTR/POOL</text>
+  <text x="520" y="84" fill="var(--svg-text)" font-size="13.5" font-weight="700">RelayPool</text>
+  <text x="520" y="106" fill="var(--svg-muted)" font-size="10.5" font-family="var(--font-mono)">dedupe + NIP-01 sort</text>
+  <text x="520" y="124" fill="var(--svg-muted)" font-size="10.5" font-family="var(--font-mono)">eoseTimeoutMs + AbortSignal</text>
+  <text x="520" y="142" fill="var(--svg-muted)" font-size="10.5" font-family="var(--font-mono)">SubscriptionHandle</text>
+
+  <!-- Layer 4: Relays -->
+  <rect x="762" y="24" width="144" height="40" rx="8" fill="var(--svg-card-alt)" stroke="var(--svg-ok)" stroke-width="1.25"/>
+  <text x="776" y="49" fill="var(--svg-text)" font-size="11.5" font-family="var(--font-mono)">Relay A (strfry)</text>
+
+  <rect x="762" y="76" width="144" height="40" rx="8" fill="var(--svg-card-alt)" stroke="var(--svg-warn)" stroke-width="1.25"/>
+  <text x="776" y="101" fill="var(--svg-text)" font-size="11.5" font-family="var(--font-mono)">Relay B (auth)</text>
+
+  <rect x="762" y="128" width="144" height="40" rx="8" fill="var(--svg-card-alt)" stroke="var(--svg-err)" stroke-width="1.25"/>
+  <text x="776" y="153" fill="var(--svg-text)" font-size="11.5" font-family="var(--font-mono)">Relay C (down)</text>
+
+  <!-- Arrows top flow -->
+  <line x1="196" y1="95" x2="232" y2="95" stroke="var(--svg-accent)" stroke-width="1.75" marker-end="url(#arrow-accent)"/>
+  <line x1="466" y1="95" x2="502" y2="95" stroke="var(--svg-line)" stroke-width="1.75" marker-end="url(#arrow-muted)"/>
+  <line x1="726" y1="70" x2="760" y2="46" stroke="var(--svg-ok)" stroke-width="1.5" marker-end="url(#arrow-ok)"/>
+  <line x1="726" y1="95" x2="760" y2="96" stroke="var(--svg-warn)" stroke-width="1.5" marker-end="url(#arrow-warn)"/>
+  <line x1="726" y1="120" x2="760" y2="146" stroke="var(--svg-err)" stroke-width="1.5" marker-end="url(#arrow-err)"/>
+
+  <!-- PublishReport Box -->
+  <rect x="20" y="206" width="880" height="134" rx="14" fill="var(--svg-card-alt)" stroke="var(--svg-border)" stroke-width="1.5"/>
+  <text x="40" y="233" fill="var(--svg-accent)" font-size="11.5" font-weight="700" letter-spacing="0.08em">PUBLISHREPORT STATE PARTITION (NON-THROWING PARTIAL FAILURE MODEL)</text>
+  <text x="640" y="233" fill="var(--svg-text)" font-size="12" font-family="var(--font-mono)">ok = accepted.length &gt;= minSuccess</text>
+
+  <!-- Bucket 1: accepted -->
+  <rect x="40" y="250" width="260" height="72" rx="10" fill="var(--svg-card)" stroke="var(--svg-ok)" stroke-width="1.4"/>
+  <text x="56" y="274" fill="var(--svg-ok)" font-size="12.5" font-weight="700" font-family="var(--font-mono)">accepted: string[]</text>
+  <text x="56" y="294" fill="var(--svg-muted)" font-size="11.5">Relay replied ["OK", id, true, ""]</text>
+  <text x="56" y="311" fill="var(--svg-muted)" font-size="11">Counts toward minSuccess (default 1)</text>
+
+  <!-- Bucket 2: rejected -->
+  <rect x="330" y="250" width="260" height="72" rx="10" fill="var(--svg-card)" stroke="var(--svg-warn)" stroke-width="1.4"/>
+  <text x="346" y="274" fill="var(--svg-warn)" font-size="12.5" font-weight="700" font-family="var(--font-mono)">rejected: Map&lt;url, reason&gt;</text>
+  <text x="346" y="294" fill="var(--svg-muted)" font-size="11.5">Relay replied ["OK", id, false, msg]</text>
+  <text x="346" y="311" fill="var(--svg-muted)" font-size="11">auth-required:, rate-limited:, blocked:</text>
+
+  <!-- Bucket 3: failed -->
+  <rect x="620" y="250" width="260" height="72" rx="10" fill="var(--svg-card)" stroke="var(--svg-err)" stroke-width="1.4"/>
+  <text x="636" y="274" fill="var(--svg-err)" font-size="12.5" font-weight="700" font-family="var(--font-mono)">failed: Map&lt;url, Error&gt;</text>
+  <text x="636" y="294" fill="var(--svg-muted)" font-size="11.5">Timeout, DNS/TCP failure, or AbortSignal</text>
+  <text x="636" y="311" fill="var(--svg-muted)" font-size="11">Isolated cleanly from healthy relays</text>
+
+  <!-- Downward connector from pool to PublishReport -->
+  <line x1="615" y1="156" x2="615" y2="204" stroke="var(--svg-accent)" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-accent)"/>
+</svg></div>
+    </article>
+<article class="diagram-card" id="diagram-nip17">
+      <div class="diagram-head">
+        <h3>NIP-17 + NIP-44 Gift Wrap Onion (Rumor -&gt; Seal -&gt; Gift Wrap)</h3>
+        <span class="badge badge-accent">Protocol Diagram</span>
+      </div>
+      <p class="diagram-caption">Three nested layers hide message content, true sender identity, and real send time from relays. Only the outer kind 1059 event hits the wire, signed by a single-use ephemeral key.</p>
+      <div class="svg-frame"><svg viewBox="0 0 920 350" width="920" height="350" role="img" aria-labelledby="nip17-title nip17-desc" class="guide-svg">
+  <title id="nip17-title">NIP-17 and NIP-44 Gift Wrap Onion Diagram</title>
+  <desc id="nip17-desc">Nested diagram showing Kind 1059 Gift Wrap containing NIP-44 encrypted Kind 13 Seal containing NIP-44 encrypted unsigned Kind 14 Rumor.</desc>
+  <defs>
+    <marker id="arrow-nip17" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-accent)"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Layer: Gift Wrap -->
+  <rect x="18" y="20" width="576" height="310" rx="18" fill="var(--svg-card-alt)" stroke="var(--svg-accent)" stroke-width="1.75"/>
+  <text x="38" y="48" fill="var(--svg-accent)" font-size="11.5" font-weight="700" letter-spacing="0.06em">OUTER LAYER: KIND 1059 GIFT WRAP (PUBLISHED TO RELAYS)</text>
+  <text x="38" y="69" fill="var(--svg-muted)" font-size="10.2" font-family="var(--font-mono)">pubkey: ephemeral_key | tags: [["p", bob]] | created_at: jittered (-48h..now)</text>
+
+  <!-- Middle Layer: Seal -->
+  <rect x="44" y="90" width="524" height="218" rx="14" fill="var(--svg-card)" stroke="var(--svg-ok)" stroke-width="1.6"/>
+  <text x="64" y="118" fill="var(--svg-ok)" font-size="11.5" font-weight="700" letter-spacing="0.06em">MIDDLE LAYER: KIND 13 SEAL (NIP-44 v2: ephemeral -&gt; bob)</text>
+  <text x="64" y="139" fill="var(--svg-muted)" font-size="10.2" font-family="var(--font-mono)">pubkey: alice | sig: signed by Alice | tags: [] | created_at: jittered</text>
+
+  <!-- Inner Layer: Rumor -->
+  <rect x="70" y="162" width="472" height="122" rx="12" fill="var(--svg-card-alt)" stroke="var(--svg-warn)" stroke-width="1.6"/>
+  <text x="90" y="190" fill="var(--svg-warn)" font-size="11.5" font-weight="700" letter-spacing="0.06em">INNER LAYER: KIND 14 RUMOR (NIP-44 v2: alice -&gt; bob)</text>
+  <text x="90" y="214" fill="var(--svg-text)" font-size="10.8" font-family="var(--font-mono)">pubkey: alice_pubkey | sig: OMITTED (deniable rumor)</text>
+  <text x="90" y="236" fill="var(--svg-text)" font-size="10.8" font-family="var(--font-mono)">tags: [["p", bob_pubkey]] | created_at: real_unix_ts</text>
+  <text x="90" y="258" fill="var(--svg-text)" font-size="10.8" font-family="var(--font-mono)">content: "Meet at 19:00 UTC"</text>
+
+  <!-- Right side: Unwrap Verification Column -->
+  <rect x="614" y="20" width="290" height="310" rx="14" fill="var(--svg-card)" stroke="var(--svg-border)" stroke-width="1.5"/>
+  <text x="630" y="48" fill="var(--svg-text)" font-size="12" font-weight="700">decryptDirectMessage(wrap, bobPriv)</text>
+
+  <rect x="630" y="68" width="258" height="62" rx="8" fill="var(--svg-card-alt)" stroke="var(--svg-accent)" stroke-width="1.2"/>
+  <text x="642" y="89" fill="var(--svg-accent)" font-size="10.5" font-weight="700">1. UNWRAP KIND 1059</text>
+  <text x="642" y="107" fill="var(--svg-muted)" font-size="10.2">NIP-44 decrypt (bobPriv + wrap.pubkey)</text>
+  <text x="642" y="121" fill="var(--svg-muted)" font-size="10">Verifies HMAC-SHA256 before parse</text>
+
+  <rect x="630" y="148" width="258" height="62" rx="8" fill="var(--svg-card-alt)" stroke="var(--svg-ok)" stroke-width="1.2"/>
+  <text x="642" y="169" fill="var(--svg-ok)" font-size="10.5" font-weight="700">2. VERIFY KIND 13 SEAL</text>
+  <text x="642" y="187" fill="var(--svg-muted)" font-size="10.2">Verifies BIP-340 signature on seal</text>
+  <text x="642" y="201" fill="var(--svg-muted)" font-size="10">NIP-44 decrypt (bobPriv + seal.pubkey)</text>
+
+  <rect x="630" y="228" width="258" height="78" rx="8" fill="var(--svg-card-alt)" stroke="var(--svg-warn)" stroke-width="1.2"/>
+  <text x="642" y="249" fill="var(--svg-warn)" font-size="10.5" font-weight="700">3. ANTI-SPOOFING CHECK</text>
+  <text x="642" y="267" fill="var(--svg-muted)" font-size="10.2">Asserts rumor.pubkey === seal.pubkey</text>
+  <text x="642" y="282" fill="var(--svg-muted)" font-size="10">Prevents forged sender attribution</text>
+  <text x="642" y="297" fill="var(--svg-text)" font-size="10.2" font-family="var(--font-mono)">returns DirectMessageRumor</text>
+
+  <!-- Connector arrow -->
+  <line x1="594" y1="175" x2="612" y2="175" stroke="var(--svg-accent)" stroke-width="1.75" marker-end="url(#arrow-nip17)"/>
+</svg></div>
+    </article>
+<article class="diagram-card" id="diagram-nip42">
+      <div class="diagram-head">
+        <h3>NIP-42 Relay AUTH Challenge, Kind 22242 Proof &amp; Retry Flow</h3>
+        <span class="badge badge-accent">Sequence Diagram</span>
+      </div>
+      <p class="diagram-caption">When a relay gates reads or writes with auth-required:, SNSTR surfaces the challenge via RelayEvent.Auth, signs a scoped kind 22242 proof via client.authenticate(), and unlocks retries.</p>
+      <div class="svg-frame"><svg viewBox="0 0 920 340" width="920" height="340" role="img" aria-labelledby="nip42-title nip42-desc" class="guide-svg">
+  <title id="nip42-title">NIP-42 Relay Authentication Sequence Diagram</title>
+  <desc id="nip42-desc">Sequence between NostrClient, Signer, and Relay showing AUTH challenge, kind 22242 signing, OK acceptance, and post-auth EVENT retry.</desc>
+  <defs>
+    <marker id="seq-right" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-accent)"/>
+    </marker>
+    <marker id="seq-warn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-warn)"/>
+    </marker>
+    <marker id="seq-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-ok)"/>
+    </marker>
+  </defs>
+
+  <!-- Lifelines -->
+  <rect x="44" y="18" width="180" height="40" rx="10" fill="var(--svg-card)" stroke="var(--svg-accent)" stroke-width="1.5"/>
+  <text x="134" y="43" text-anchor="middle" fill="var(--svg-text)" font-size="13" font-weight="700">NostrClient</text>
+  <line x1="134" y1="58" x2="134" y2="322" stroke="var(--svg-border)" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+  <rect x="370" y="18" width="180" height="40" rx="10" fill="var(--svg-card)" stroke="var(--svg-border)" stroke-width="1.5"/>
+  <text x="460" y="43" text-anchor="middle" fill="var(--svg-text)" font-size="13" font-weight="700">Signer (Local / NIP-07 / 46)</text>
+  <line x1="460" y1="58" x2="460" y2="322" stroke="var(--svg-border)" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+  <rect x="696" y="18" width="180" height="40" rx="10" fill="var(--svg-card)" stroke="var(--svg-warn)" stroke-width="1.5"/>
+  <text x="786" y="43" text-anchor="middle" fill="var(--svg-text)" font-size="13" font-weight="700">NIP-42 Relay</text>
+  <line x1="786" y1="58" x2="786" y2="322" stroke="var(--svg-border)" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+  <!-- Step 1: Challenge -->
+  <line x1="786" y1="88" x2="138" y2="88" stroke="var(--svg-warn)" stroke-width="1.75" marker-end="url(#seq-warn)"/>
+  <text x="460" y="80" text-anchor="middle" fill="var(--svg-warn)" font-size="11.5" font-family="var(--font-mono)">1. ["AUTH", "challenge-string"]  (+ OK false "auth-required:" on unauth write)</text>
+
+  <!-- Step 2: Emit & Build kind 22242 -->
+  <line x1="134" y1="132" x2="456" y2="132" stroke="var(--svg-accent)" stroke-width="1.75" marker-end="url(#seq-right)"/>
+  <text x="295" y="123" text-anchor="middle" fill="var(--svg-text)" font-size="11.5" font-family="var(--font-mono)">2. client.authenticate(url, challenge)</text>
+
+  <line x1="460" y1="172" x2="138" y2="172" stroke="var(--svg-accent)" stroke-width="1.75" marker-end="url(#seq-right)"/>
+  <text x="297" y="163" text-anchor="middle" fill="var(--svg-muted)" font-size="10" font-family="var(--font-mono)">3. kind 22242 [["relay", url], ["challenge", ch]]</text>
+
+  <!-- Step 4: Send AUTH -->
+  <line x1="134" y1="214" x2="782" y2="214" stroke="var(--svg-accent)" stroke-width="1.75" marker-end="url(#seq-right)"/>
+  <text x="460" y="205" text-anchor="middle" fill="var(--svg-text)" font-size="11.5" font-family="var(--font-mono)">4. ["AUTH", signedKind22242Event]</text>
+
+  <!-- Step 5: Relay validates -->
+  <line x1="786" y1="254" x2="138" y2="254" stroke="var(--svg-ok)" stroke-width="1.75" marker-end="url(#seq-ok)"/>
+  <text x="460" y="245" text-anchor="middle" fill="var(--svg-ok)" font-size="11.5" font-family="var(--font-mono)">5. ["OK", authEventId, true, ""]  (relay binds session to pubkey)</text>
+
+  <!-- Step 6: Retry EVENT/REQ -->
+  <line x1="134" y1="296" x2="782" y2="296" stroke="var(--svg-ok)" stroke-width="1.75" marker-end="url(#seq-ok)"/>
+  <text x="460" y="287" text-anchor="middle" fill="var(--svg-text)" font-size="11.5" font-family="var(--font-mono)">6. Retry ["EVENT", note] / ["REQ", ...] -&gt; accepted (including NIP-70 ["-"] events)</text>
+</svg></div>
+    </article>
+<article class="diagram-card" id="diagram-nip46-47">
+      <div class="diagram-head">
+        <h3>NIP-46 Remote Signer (Bunker) &amp; NIP-47 Wallet Connect (NWC) Sessions</h3>
+        <span class="badge badge-accent">Sequence Diagram</span>
+      </div>
+      <p class="diagram-caption">Both protocols tunnel encrypted JSON-RPC over standard Nostr relays using NIP-44 v2, keeping signing keys and wallet custody isolated from the client app. Both run universally in browsers, Node 22+, and Bun.</p>
+      <div class="svg-frame"><svg viewBox="0 0 920 390" width="920" height="390" role="img" aria-labelledby="nip4647-title nip4647-desc" class="guide-svg">
+  <title id="nip4647-title">NIP-46 Bunker and NIP-47 Wallet Connect Session Flows</title>
+  <desc id="nip4647-desc">Two side-by-side panels comparing NIP-46 remote signing over kind 24133 with NIP-47 wallet connect over kinds 13194, 23194, 23195, and 23196/23197.</desc>
+  <defs>
+    <marker id="p-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-accent)"/>
+    </marker>
+    <marker id="p-ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--svg-ok)"/>
+    </marker>
+  </defs>
+
+  <!-- Left Panel: NIP-46 -->
+  <rect x="16" y="16" width="436" height="358" rx="14" fill="var(--svg-card-alt)" stroke="var(--svg-border)" stroke-width="1.5"/>
+  <text x="34" y="42" fill="var(--svg-accent)" font-size="11.5" font-weight="700" letter-spacing="0.06em">NIP-46 REMOTE SIGNING (SNSTR/NIP46 + NIP46SIGNER)</text>
+
+  <rect x="34" y="58" width="116" height="34" rx="8" fill="var(--svg-card)" stroke="var(--svg-accent)" stroke-width="1.2"/>
+  <text x="92" y="79" text-anchor="middle" fill="var(--svg-text)" font-size="11" font-weight="700">RemoteClient</text>
+  <line x1="92" y1="92" x2="92" y2="354" stroke="var(--svg-border)" stroke-dasharray="4 4"/>
+
+  <rect x="176" y="58" width="116" height="34" rx="8" fill="var(--svg-card)" stroke="var(--svg-border)" stroke-width="1.2"/>
+  <text x="234" y="79" text-anchor="middle" fill="var(--svg-text)" font-size="11" font-weight="700">Nostr Relay</text>
+  <line x1="234" y1="92" x2="234" y2="354" stroke="var(--svg-border)" stroke-dasharray="4 4"/>
+
+  <rect x="318" y="58" width="116" height="34" rx="8" fill="var(--svg-card)" stroke="var(--svg-ok)" stroke-width="1.2"/>
+  <text x="376" y="79" text-anchor="middle" fill="var(--svg-text)" font-size="11" font-weight="700">Bunker (Keys)</text>
+  <line x1="376" y1="92" x2="376" y2="354" stroke="var(--svg-border)" stroke-dasharray="4 4"/>
+
+  <line x1="92" y1="128" x2="372" y2="128" stroke="var(--svg-accent)" stroke-width="1.5" marker-end="url(#p-accent)"/>
+  <text x="234" y="120" text-anchor="middle" fill="var(--svg-text)" font-size="10.5" font-family="var(--font-mono)">1. kind 24133: connect(bunker:// URI)</text>
+
+  <line x1="376" y1="168" x2="96" y2="168" stroke="var(--svg-ok)" stroke-width="1.5" marker-end="url(#p-ok)"/>
+  <text x="234" y="160" text-anchor="middle" fill="var(--svg-ok)" font-size="10.5" font-family="var(--font-mono)">2. result: "ack" (or secret)</text>
+
+  <line x1="92" y1="212" x2="372" y2="212" stroke="var(--svg-accent)" stroke-width="1.5" marker-end="url(#p-accent)"/>
+  <text x="234" y="204" text-anchor="middle" fill="var(--svg-text)" font-size="10.5" font-family="var(--font-mono)">3. get_public_key() -&gt; userPubkey</text>
+
+  <line x1="92" y1="258" x2="372" y2="258" stroke="var(--svg-accent)" stroke-width="1.5" marker-end="url(#p-accent)"/>
+  <text x="234" y="250" text-anchor="middle" fill="var(--svg-text)" font-size="10.5" font-family="var(--font-mono)">4. sign_event(unsigned) / nip44_encrypt</text>
+
+  <line x1="376" y1="298" x2="96" y2="298" stroke="var(--svg-ok)" stroke-width="1.5" marker-end="url(#p-ok)"/>
+  <text x="234" y="290" text-anchor="middle" fill="var(--svg-ok)" font-size="10.5" font-family="var(--font-mono)">5. signed NostrEvent (user key stays in Bunker)</text>
+
+  <rect x="34" y="318" width="400" height="38" rx="8" fill="var(--svg-card)" stroke="var(--svg-border)"/>
+  <text x="234" y="341" text-anchor="middle" fill="var(--svg-muted)" font-size="10.5" font-family="var(--font-mono)">Wrap with new Nip46Signer(client) -&gt; createClient({ signer })</text>
+
+  <!-- Right Panel: NIP-47 -->
+  <rect x="468" y="16" width="436" height="358" rx="14" fill="var(--svg-card-alt)" stroke="var(--svg-border)" stroke-width="1.5"/>
+  <text x="486" y="42" fill="var(--svg-warn)" font-size="11.5" font-weight="700" letter-spacing="0.06em">NIP-47 WALLET CONNECT (SNSTR/NIP47)</text>
+
+  <rect x="486" y="58" width="116" height="34" rx="8" fill="var(--svg-card)" stroke="var(--svg-accent)" stroke-width="1.2"/>
+  <text x="544" y="79" text-anchor="middle" fill="var(--svg-text)" font-size="11" font-weight="700">NWCClient</text>
+  <line x1="544" y1="92" x2="544" y2="354" stroke="var(--svg-border)" stroke-dasharray="4 4"/>
+
+  <rect x="628" y="58" width="116" height="34" rx="8" fill="var(--svg-card)" stroke="var(--svg-border)" stroke-width="1.2"/>
+  <text x="686" y="79" text-anchor="middle" fill="var(--svg-text)" font-size="11" font-weight="700">Nostr Relay</text>
+  <line x1="686" y1="92" x2="686" y2="354" stroke="var(--svg-border)" stroke-dasharray="4 4"/>
+
+  <rect x="770" y="58" width="116" height="34" rx="8" fill="var(--svg-card)" stroke="var(--svg-warn)" stroke-width="1.2"/>
+  <text x="828" y="79" text-anchor="middle" fill="var(--svg-text)" font-size="11" font-weight="700">WalletService</text>
+  <line x1="828" y1="92" x2="828" y2="354" stroke="var(--svg-border)" stroke-dasharray="4 4"/>
+
+  <line x1="828" y1="128" x2="548" y2="128" stroke="var(--svg-ok)" stroke-width="1.5" marker-end="url(#p-ok)"/>
+  <text x="686" y="120" text-anchor="middle" fill="var(--svg-ok)" font-size="10.5" font-family="var(--font-mono)">1. kind 13194 info (methods + nip44_v2)</text>
+
+  <line x1="544" y1="170" x2="824" y2="170" stroke="var(--svg-accent)" stroke-width="1.5" marker-end="url(#p-accent)"/>
+  <text x="686" y="162" text-anchor="middle" fill="var(--svg-text)" font-size="10.5" font-family="var(--font-mono)">2. kind 23194: get_balance / make_invoice</text>
+
+  <line x1="828" y1="212" x2="548" y2="212" stroke="var(--svg-ok)" stroke-width="1.5" marker-end="url(#p-ok)"/>
+  <text x="686" y="204" text-anchor="middle" fill="var(--svg-ok)" font-size="10.5" font-family="var(--font-mono)">3. kind 23195: encrypted response</text>
+
+  <line x1="544" y1="256" x2="824" y2="256" stroke="var(--svg-accent)" stroke-width="1.5" marker-end="url(#p-accent)"/>
+  <text x="686" y="248" text-anchor="middle" fill="var(--svg-text)" font-size="10.5" font-family="var(--font-mono)">4. kind 23194: pay_invoice(bolt11)</text>
+
+  <line x1="828" y1="298" x2="548" y2="298" stroke="var(--svg-ok)" stroke-width="1.5" marker-end="url(#p-ok)"/>
+  <text x="686" y="290" text-anchor="middle" fill="var(--svg-ok)" font-size="10.5" font-family="var(--font-mono)">5. kind 23197/23196: payment_received</text>
+
+  <rect x="486" y="318" width="400" height="38" rx="8" fill="var(--svg-card)" stroke="var(--svg-border)"/>
+  <text x="686" y="341" text-anchor="middle" fill="var(--svg-muted)" font-size="10.5" font-family="var(--font-mono)">nostr+walletconnect:// URI + preferredEncryption: NIP44_V2</text>
+</svg></div>
+    </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="nip-matrix">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">Protocol Coverage</div>
+            <h2>Filterable 23-NIP Verification Matrix</h2>
+            <p class="section-desc">
+              Every supported NIP maps directly to its tree-shakable subpath export, runnable example in <code>examples/</code>, and live pass status from <code>evals/scorecard.json</code>.
+            </p>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-pills" role="group" aria-label="Filter NIPs by category">
+            <button type="button" class="pill-btn active" data-cat="all" data-testid="filter-all">All (23)</button>
+            <button type="button" class="pill-btn" data-cat="core" data-testid="filter-core">Core</button>
+            <button type="button" class="pill-btn" data-cat="crypto" data-testid="filter-crypto">Crypto</button>
+            <button type="button" class="pill-btn" data-cat="identity" data-testid="filter-identity">Identity</button>
+            <button type="button" class="pill-btn" data-cat="social" data-testid="filter-social">Social</button>
+            <button type="button" class="pill-btn" data-cat="relay" data-testid="filter-relay">Relay</button>
+            <button type="button" class="pill-btn" data-cat="signing-payments" data-testid="filter-signing-payments">Signing &amp; Payments</button>
+          </div>
+          <input type="search" class="search-input" id="nip-search" data-testid="nip-search" placeholder="Filter by NIP, symbol, or subpath..." aria-label="Filter NIP matrix" />
+        </div>
+
+        <div class="matrix-meta" id="nip-count" data-testid="nip-count">Showing 23 of 23 NIPs</div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>NIP</th>
+                <th>Specification &amp; Scope</th>
+                <th>Subpath</th>
+                <th>Key Exports</th>
+                <th>Verification</th>
+                <th>Runnable Example</th>
+              </tr>
+            </thead>
+            <tbody id="nip-tbody">
+              <tr class="nip-row" data-category="core" data-search="nip-01 basic protocol flow snstr/client, snstr/pool, snstr/relay, snstr/event createclient relaypool relay createsignedevent validateevent events, schnorr signing, relay/relaypool/nostrclient stack, and canonical replaceable/addressable tie-breaking.">
+      <td class="nip-code">NIP-01</td>
+      <td>
+        <strong>Basic Protocol Flow</strong>
+        <div class="nip-summary">Events, Schnorr signing, Relay/RelayPool/NostrClient stack, and canonical replaceable/addressable tie-breaking.</div>
+      </td>
+      <td class="mono-cell">snstr/client, snstr/pool, snstr/relay, snstr/event</td>
+      <td class="mono-cell">createClient, RelayPool, Relay, createSignedEvent, validateEvent</td>
+      <td><span class="badge badge-ok" title="nip01_mixed_relays_tiebreak (nip-compliance), mixed_5_relay_publish_partition (chaos-lifecycle), browser_ardia_esm_webcrypto_ws (chaos-lifecycle)">Eval Pass (3 live gates)</span></td>
+      <td class="mono-cell"><a href="../examples/basic-example.ts">examples/basic-example.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="social" data-search="nip-02 follow list snstr/nip02 createcontactlistevent parsecontactsfromevent parsecontactsfromeventwithwarnings kind 3 contact list creation and resilient parsing with structured warninglogger diagnostics.">
+      <td class="nip-code">NIP-02</td>
+      <td>
+        <strong>Follow List</strong>
+        <div class="nip-summary">Kind 3 contact list creation and resilient parsing with structured WarningLogger diagnostics.</div>
+      </td>
+      <td class="mono-cell">snstr/nip02</td>
+      <td class="mono-cell">createContactListEvent, parseContactsFromEvent, parseContactsFromEventWithWarnings</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip02/contacts.ts">examples/nip02/contacts.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="crypto" data-search="nip-04 legacy encrypted dm snstr/nip04 encrypt decrypt getsharedsecret nip04decryptionerror synchronous universal aes-256-cbc interop for legacy kind 4 dms (prefer nip-44/nip-17 for new apps).">
+      <td class="nip-code">NIP-04</td>
+      <td>
+        <strong>Legacy Encrypted DM</strong>
+        <div class="nip-summary">Synchronous universal AES-256-CBC interop for legacy kind 4 DMs (prefer NIP-44/NIP-17 for new apps).</div>
+      </td>
+      <td class="mono-cell">snstr/nip04</td>
+      <td class="mono-cell">encrypt, decrypt, getSharedSecret, NIP04DecryptionError</td>
+      <td><span class="badge badge-ok" title="nip17_44_04_nak_interop (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip04/direct-message.ts">examples/nip04/direct-message.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="identity" data-search="nip-05 dns internet identifiers snstr/nip05 verifynip05 lookupnip05 getnip05pubkey getnip05relays maps name@domain identifiers to hex pubkeys and relay hints via .well-known/nostr.json.">
+      <td class="nip-code">NIP-05</td>
+      <td>
+        <strong>DNS Internet Identifiers</strong>
+        <div class="nip-summary">Maps name@domain identifiers to hex pubkeys and relay hints via .well-known/nostr.json.</div>
+      </td>
+      <td class="mono-cell">snstr/nip05</td>
+      <td class="mono-cell">verifyNIP05, lookupNIP05, getNIP05PubKey, getNIP05Relays</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip05/verify.ts">examples/nip05/verify.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="signing-payments" data-search="nip-07 browser extension signer snstr/nip07, snstr/signer nip07signer hasnip07support hasnip44support signevent wraps window.nostr (or an injected nip07provider) as a first-class signer for nostrclient.">
+      <td class="nip-code">NIP-07</td>
+      <td>
+        <strong>Browser Extension Signer</strong>
+        <div class="nip-summary">Wraps window.nostr (or an injected Nip07Provider) as a first-class Signer for NostrClient.</div>
+      </td>
+      <td class="mono-cell">snstr/nip07, snstr/signer</td>
+      <td class="mono-cell">Nip07Signer, hasNip07Support, hasNip44Support, signEvent</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip07/signer.ts">examples/nip07/signer.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="core" data-search="nip-09 event deletion request snstr/nip09 createdeletionrequest parsedeletiontargets isdeletionrequestforevent kind 5 deletion requests targeting event ids, addressable coordinates, and kinds.">
+      <td class="nip-code">NIP-09</td>
+      <td>
+        <strong>Event Deletion Request</strong>
+        <div class="nip-summary">Kind 5 deletion requests targeting event IDs, addressable coordinates, and kinds.</div>
+      </td>
+      <td class="mono-cell">snstr/nip09</td>
+      <td class="mono-cell">createDeletionRequest, parseDeletionTargets, isDeletionRequestForEvent</td>
+      <td><span class="badge badge-ok" title="nip09_deletion (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip09/deletion.ts">examples/nip09/deletion.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="social" data-search="nip-10 text note threads snstr/nip10 createreplytags createquotetag parsethreadreferences marked root/reply/mention e-tags and thread reference parsing with positional fallback.">
+      <td class="nip-code">NIP-10</td>
+      <td>
+        <strong>Text Note Threads</strong>
+        <div class="nip-summary">Marked root/reply/mention e-tags and thread reference parsing with positional fallback.</div>
+      </td>
+      <td class="mono-cell">snstr/nip10</td>
+      <td class="mono-cell">createReplyTags, createQuoteTag, parseThreadReferences</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip10/threads.ts">examples/nip10/threads.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="relay" data-search="nip-11 relay information document snstr/nip11 fetchrelayinformation supportsnip11 relaysupportsnips relayrequirespayment fetches relay capability json with accept: application/nostr+json, caching, and injectable fetch.">
+      <td class="nip-code">NIP-11</td>
+      <td>
+        <strong>Relay Information Document</strong>
+        <div class="nip-summary">Fetches relay capability JSON with Accept: application/nostr+json, caching, and injectable fetch.</div>
+      </td>
+      <td class="mono-cell">snstr/nip11</td>
+      <td class="mono-cell">fetchRelayInformation, supportsNIP11, relaySupportsNIPs, relayRequiresPayment</td>
+      <td><span class="badge badge-ok" title="nip11_relay_info (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip11/relay-info.ts">examples/nip11/relay-info.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="crypto" data-search="nip-17 private direct messages snstr/nip17 createdirectmessage decryptdirectmessage gift_wrap_kind seal_kind dm_kind metadata-private gift-wrapped dms combining kind 14 rumor, kind 13 seal, and kind 1059 ephemeral wrap.">
+      <td class="nip-code">NIP-17</td>
+      <td>
+        <strong>Private Direct Messages</strong>
+        <div class="nip-summary">Metadata-private gift-wrapped DMs combining kind 14 rumor, kind 13 seal, and kind 1059 ephemeral wrap.</div>
+      </td>
+      <td class="mono-cell">snstr/nip17</td>
+      <td class="mono-cell">createDirectMessage, decryptDirectMessage, GIFT_WRAP_KIND, SEAL_KIND, DM_KIND</td>
+      <td><span class="badge badge-ok" title="nip17_44_04_nak_interop (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip17/private-dm.ts">examples/nip17/private-dm.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="identity" data-search="nip-19 bech32-encoded entities snstr/nip19 encodepublickey encodeprofile encodeevent encodeaddress decode filterentity encodes/decodes npub, nsec, note, nprofile, nevent, and naddr with relay url safety filters.">
+      <td class="nip-code">NIP-19</td>
+      <td>
+        <strong>bech32-Encoded Entities</strong>
+        <div class="nip-summary">Encodes/decodes npub, nsec, note, nprofile, nevent, and naddr with relay URL safety filters.</div>
+      </td>
+      <td class="mono-cell">snstr/nip19</td>
+      <td class="mono-cell">encodePublicKey, encodeProfile, encodeEvent, encodeAddress, decode, filterEntity</td>
+      <td><span class="badge badge-ok" title="nip19_21_nak_crosscheck (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip19/entities.ts">examples/nip19/entities.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="identity" data-search="nip-21 nostr: uri scheme snstr/nip21 encodenostruri decodenostruri nostr_uri_prefix wraps and unwraps shareable nip-19 entities as nostr: uris while rejecting nsec secrets.">
+      <td class="nip-code">NIP-21</td>
+      <td>
+        <strong>nostr: URI Scheme</strong>
+        <div class="nip-summary">Wraps and unwraps shareable NIP-19 entities as nostr: URIs while rejecting nsec secrets.</div>
+      </td>
+      <td class="mono-cell">snstr/nip21</td>
+      <td class="mono-cell">encodeNostrURI, decodeNostrURI, NOSTR_URI_PREFIX</td>
+      <td><span class="badge badge-ok" title="nip19_21_nak_crosscheck (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip21/nostr-uri.ts">examples/nip21/nostr-uri.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="social" data-search="nip-29 relay-based groups snstr/nip29 creategroupjoinrequest parsegroupmetadataevent reducegroupmembers buildgroupcontentfilters group metadata, membership/admin events, filter builders, and deterministic membership reducers.">
+      <td class="nip-code">NIP-29</td>
+      <td>
+        <strong>Relay-Based Groups</strong>
+        <div class="nip-summary">Group metadata, membership/admin events, filter builders, and deterministic membership reducers.</div>
+      </td>
+      <td class="mono-cell">snstr/nip29</td>
+      <td class="mono-cell">createGroupJoinRequest, parseGroupMetadataEvent, reduceGroupMembers, buildGroupContentFilters</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip29/groups.ts">examples/nip29/groups.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="relay" data-search="nip-42 relay authentication snstr/nip42 createsignedauthevent validateauthevent parseauthrequiredreason auth_event_kind handles auth challenges via kind 22242 signed proofs and client.authenticate(url, challenge).">
+      <td class="nip-code">NIP-42</td>
+      <td>
+        <strong>Relay Authentication</strong>
+        <div class="nip-summary">Handles AUTH challenges via kind 22242 signed proofs and client.authenticate(url, challenge).</div>
+      </td>
+      <td class="mono-cell">snstr/nip42</td>
+      <td class="mono-cell">createSignedAuthEvent, validateAuthEvent, parseAuthRequiredReason, AUTH_EVENT_KIND</td>
+      <td><span class="badge badge-ok" title="nip42_auth_challenge_retry (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip42/auth.ts">examples/nip42/auth.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="crypto" data-search="nip-44 versioned encryption (v2) snstr/nip44 encrypt decrypt generatenonce getsharedsecret constanttimeequal authenticated chacha20 + hmac-sha256 + hkdf encryption with length-hiding padding.">
+      <td class="nip-code">NIP-44</td>
+      <td>
+        <strong>Versioned Encryption (v2)</strong>
+        <div class="nip-summary">Authenticated ChaCha20 + HMAC-SHA256 + HKDF encryption with length-hiding padding.</div>
+      </td>
+      <td class="mono-cell">snstr/nip44</td>
+      <td class="mono-cell">encrypt, decrypt, generateNonce, getSharedSecret, constantTimeEqual</td>
+      <td><span class="badge badge-ok" title="nip17_44_04_nak_interop (nip-compliance), crypto_throughput_sanity (benchmarks)">Eval Pass (2 live gates)</span></td>
+      <td class="mono-cell"><a href="../examples/nip44/encryption.ts">examples/nip44/encryption.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="signing-payments" data-search="nip-46 remote signing (bunker) snstr/nip46, snstr/signer nostrremotesignerclient nostrremotesignerbunker nip46signer nip46method universal remote signer bunker and client over kind 24133 with nip46signer composition.">
+      <td class="nip-code">NIP-46</td>
+      <td>
+        <strong>Remote Signing (Bunker)</strong>
+        <div class="nip-summary">Universal remote signer bunker and client over kind 24133 with Nip46Signer composition.</div>
+      </td>
+      <td class="mono-cell">snstr/nip46, snstr/signer</td>
+      <td class="mono-cell">NostrRemoteSignerClient, NostrRemoteSignerBunker, Nip46Signer, NIP46Method</td>
+      <td><span class="badge badge-ok" title="nip46_remote_signer_real_relay (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip46/remote-signing.ts">examples/nip46/remote-signing.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="signing-payments" data-search="nip-47 nostr wallet connect snstr/nip47 nostrwalletconnectclient nostrwalletservice parsenwcurl generatenwcurl encrypted lightning wallet rpc client and service with nip-44 v2 support and payment notifications.">
+      <td class="nip-code">NIP-47</td>
+      <td>
+        <strong>Nostr Wallet Connect</strong>
+        <div class="nip-summary">Encrypted Lightning wallet RPC client and service with NIP-44 v2 support and payment notifications.</div>
+      </td>
+      <td class="mono-cell">snstr/nip47</td>
+      <td class="mono-cell">NostrWalletConnectClient, NostrWalletService, parseNWCURL, generateNWCURL</td>
+      <td><span class="badge badge-ok" title="nip47_nwc_real_relay (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip47/wallet-connect.ts">examples/nip47/wallet-connect.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="relay" data-search="nip-50 search capability snstr/nip50 createsearchfilter typed search filter helper for relays supporting full-text query filters.">
+      <td class="nip-code">NIP-50</td>
+      <td>
+        <strong>Search Capability</strong>
+        <div class="nip-summary">Typed search filter helper for relays supporting full-text query filters.</div>
+      </td>
+      <td class="mono-cell">snstr/nip50</td>
+      <td class="mono-cell">createSearchFilter</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip50/search.ts">examples/nip50/search.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="social" data-search="nip-56 reporting snstr/nip56 createreportevent parsereportevent getreporttargets report_kind kind 1984 moderation report builders and parsers for accounts, events, and blobs.">
+      <td class="nip-code">NIP-56</td>
+      <td>
+        <strong>Reporting</strong>
+        <div class="nip-summary">Kind 1984 moderation report builders and parsers for accounts, events, and blobs.</div>
+      </td>
+      <td class="mono-cell">snstr/nip56</td>
+      <td class="mono-cell">createReportEvent, parseReportEvent, getReportTargets, REPORT_KIND</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip56/reporting.ts">examples/nip56/reporting.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="signing-payments" data-search="nip-57 lightning zaps snstr/nip57 nostrzapclient createzaprequest validatezapreceipt parsezapsplit calculatezapsplitamounts kind 9734/9735 zap requests, bolt11 description-hash verification, anonymous zaps, and splits.">
+      <td class="nip-code">NIP-57</td>
+      <td>
+        <strong>Lightning Zaps</strong>
+        <div class="nip-summary">Kind 9734/9735 zap requests, bolt11 description-hash verification, anonymous zaps, and splits.</div>
+      </td>
+      <td class="mono-cell">snstr/nip57</td>
+      <td class="mono-cell">NostrZapClient, createZapRequest, validateZapReceipt, parseZapSplit, calculateZapSplitAmounts</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip57/zaps.ts">examples/nip57/zaps.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="relay" data-search="nip-65 relay list metadata snstr/nip65 createrelaylistevent parserelaylist getreadrelays getwriterelays kind 10002 outbox-model read and write relay list creation and extraction.">
+      <td class="nip-code">NIP-65</td>
+      <td>
+        <strong>Relay List Metadata</strong>
+        <div class="nip-summary">Kind 10002 outbox-model read and write relay list creation and extraction.</div>
+      </td>
+      <td class="mono-cell">snstr/nip65</td>
+      <td class="mono-cell">createRelayListEvent, parseRelayList, getReadRelays, getWriteRelays</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip65/relay-list.ts">examples/nip65/relay-list.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="relay" data-search="nip-66 relay discovery &amp; monitoring snstr/nip66 createrelaydiscoveryevent parserelaydiscoveryevent createrelaymonitorannouncement kind 30166 relay liveness discovery observations and kind 10166 monitor announcements.">
+      <td class="nip-code">NIP-66</td>
+      <td>
+        <strong>Relay Discovery &amp; Monitoring</strong>
+        <div class="nip-summary">Kind 30166 relay liveness discovery observations and kind 10166 monitor announcements.</div>
+      </td>
+      <td class="mono-cell">snstr/nip66</td>
+      <td class="mono-cell">createRelayDiscoveryEvent, parseRelayDiscoveryEvent, createRelayMonitorAnnouncement</td>
+      <td><span class="badge badge-accent" title="examples_execute_clean (docs-examples)">Example + Suite Pass</span></td>
+      <td class="mono-cell"><a href="../examples/nip66/relay-discovery.ts">examples/nip66/relay-discovery.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="core" data-search="nip-70 protected events snstr/nip70 protected_tag hasprotectedtag withprotectedtag inheritprotectedtag marks events with [&quot;-&quot;] so compliant relays only accept publication from the authenticated author.">
+      <td class="nip-code">NIP-70</td>
+      <td>
+        <strong>Protected Events</strong>
+        <div class="nip-summary">Marks events with [&quot;-&quot;] so compliant relays only accept publication from the authenticated author.</div>
+      </td>
+      <td class="mono-cell">snstr/nip70</td>
+      <td class="mono-cell">PROTECTED_TAG, hasProtectedTag, withProtectedTag, inheritProtectedTag</td>
+      <td><span class="badge badge-ok" title="nip70_protected_rejection (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip70/protected-events.ts">examples/nip70/protected-events.ts</a></td>
+    </tr>
+<tr class="nip-row" data-category="relay" data-search="nip-86 relay management api snstr/nip86 relaymanagementclient createhttpauthheader torelaymanagementhttpurl json-rpc relay administration over http authenticated with nip-98 kind 27235 headers.">
+      <td class="nip-code">NIP-86</td>
+      <td>
+        <strong>Relay Management API</strong>
+        <div class="nip-summary">JSON-RPC relay administration over HTTP authenticated with NIP-98 kind 27235 headers.</div>
+      </td>
+      <td class="mono-cell">snstr/nip86</td>
+      <td class="mono-cell">RelayManagementClient, createHttpAuthHeader, toRelayManagementHttpUrl</td>
+      <td><span class="badge badge-ok" title="nip86_rpc_nip98_auth (nip-compliance)">Eval Pass (1 live gate)</span></td>
+      <td class="mono-cell"><a href="../examples/nip86/relay-management.ts">examples/nip86/relay-management.ts</a></td>
+    </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="recipes">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">Verified v1.0.0 Patterns</div>
+            <h2>Production Recipes</h2>
+            <p class="section-desc">
+              Copy-paste recipes checked by <code>guides/qa.mjs</code> against the real <code>package.json</code> exports and compiled TypeScript declarations in <code>dist/</code>.
+            </p>
+          </div>
+        </div>
+        <div class="recipes-grid">
+          <article class="recipe-card" id="recipe-agent-cli">
+      <div class="recipe-head">
+        <h3>AI Agent / CLI Workflow</h3>
+        <div class="recipe-subtitle">Clean exit, structured PublishReport, bounded fetchMany, and AsyncDisposable</div>
+      </div>
+      <p class="recipe-desc">Use createClient() with LocalKeySigner and `await using` so Node 22+ and Bun scripts drain sockets cleanly and exit with code 0 without leaked handles. Always inspect report.ok, report.accepted, report.rejected, and report.failed instead of assuming publish throws on partial outages.</p>
+      <div class="code-wrap">
+        <button type="button" class="copy-btn" data-copy-target="code-agent-cli">Copy</button>
+        <pre><code id="code-agent-cli">import { createClient } from &quot;snstr/client&quot;;
+import { generateKeypair } from &quot;snstr/crypto&quot;;
+import { LocalKeySigner } from &quot;snstr/signer&quot;;
+
+const { privateKey, publicKey } = await generateKeypair();
+
+await using client = createClient({
+  relays: [&quot;wss://relay.example.com&quot;, &quot;wss://nos.example.org&quot;],
+  signer: new LocalKeySigner(privateKey),
+  relayOptions: { autoReconnect: false, connectionTimeout: 3000 },
+});
+
+const report = await client.publishTextNote(&quot;Agent heartbeat from SNSTR 1.0&quot;, [
+  [&quot;t&quot;, &quot;agent&quot;],
+], { minSuccess: 1, timeout: 4000 });
+
+console.log({
+  ok: report.ok,
+  accepted: report.accepted,
+  rejected: Object.fromEntries(report.rejected),
+  failed: Array.from(report.failed.keys()),
+});
+
+const notes = await client.fetchMany(
+  [{ kinds: [1], authors: [publicKey], limit: 10 }],
+  { timeout: 5000, eoseTimeoutMs: 1500, limit: 10 },
+);
+
+for await (const event of client.stream(
+  [{ kinds: [1], authors: [publicKey], limit: 5 }],
+  { closeOnEose: true, eoseTimeoutMs: 1500 },
+)) {
+  console.log(event.id, event.content);
+}</code></pre>
+      </div>
+    </article>
+<article class="recipe-card" id="recipe-nextjs-nip07">
+      <div class="recipe-head">
+        <h3>Next.js / Browser with NIP-07</h3>
+        <div class="recipe-subtitle">Universal ESM with read-only SSR fallback and window.nostr signing</div>
+      </div>
+      <p class="recipe-desc">SNSTR 1.0 contains zero Node built-ins in its universal runtime graph, so it imports identically in React Client Components, Edge handlers, and browsers. Start read-only during render, then attach Nip07Signer once the user connects their browser extension.</p>
+      <div class="code-wrap">
+        <button type="button" class="copy-btn" data-copy-target="code-nextjs-nip07">Copy</button>
+        <pre><code id="code-nextjs-nip07">import { createClient } from &quot;snstr/client&quot;;
+import { hasNip07Support } from &quot;snstr/nip07&quot;;
+import { Nip07Signer, getSignerCapabilities } from &quot;snstr/signer&quot;;
+
+export async function publishWithBrowserExtension(content: string) {
+  if (!hasNip07Support()) {
+    throw new Error(&quot;No NIP-07 extension detected on window.nostr&quot;);
+  }
+
+  const signer = new Nip07Signer();
+  const caps = getSignerCapabilities(signer);
+  console.log(&quot;Extension capabilities:&quot;, caps);
+
+  await using client = createClient({
+    relays: [&quot;wss://relay.example.com&quot;],
+    signer,
+  });
+
+  const report = await client.publishTextNote(content);
+  if (!report.ok) {
+    throw new Error(`Publish rejected or failed on all relays`);
+  }
+  return report.event;
+}</code></pre>
+      </div>
+    </article>
+<article class="recipe-card" id="recipe-testing-vs-lab">
+      <div class="recipe-head">
+        <h3>Testing: snstr/testing vs Local strfry Lab</h3>
+        <div class="recipe-subtitle">Fast unit/integration tests in-process vs real relay binaries for protocol proof</div>
+      </div>
+      <p class="recipe-desc">Use NostrRelay from snstr/testing for millisecond unit and fault-injection tests (including requireAuth and rejectEventsWith). Run `npm run eval:run` when you want end-to-end verification against real strfry, nostr-rs-relay, Go chaos-relay, nak CLI, and headless Ardia.</p>
+      <div class="code-wrap">
+        <button type="button" class="copy-btn" data-copy-target="code-testing-vs-lab">Copy</button>
+        <pre><code id="code-testing-vs-lab">import { createClient } from &quot;snstr/client&quot;;
+import { generateKeypair } from &quot;snstr/crypto&quot;;
+import { NostrRelay } from &quot;snstr/testing&quot;;
+
+const healthy = new NostrRelay(0);
+const rateLimited = new NostrRelay(0, {
+  rejectEventsWith: &quot;rate-limited: slow down&quot;,
+});
+await Promise.all([healthy.start(), rateLimited.start()]);
+
+try {
+  const keys = await generateKeypair();
+  await using client = createClient({
+    relays: [healthy.url, rateLimited.url],
+    privateKey: keys.privateKey,
+    relayOptions: { autoReconnect: false },
+  });
+
+  const report = await client.publishTextNote(&quot;Fault partition check&quot;, [], {
+    minSuccess: 1,
+  });
+  console.log(&quot;ok:&quot;, report.ok);
+  console.log(&quot;accepted:&quot;, report.accepted);
+  console.log(&quot;rejected:&quot;, Object.fromEntries(report.rejected));
+} finally {
+  await Promise.all([healthy.close(), rateLimited.close()]);
+}</code></pre>
+      </div>
+    </article>
+<article class="recipe-card" id="recipe-migration-0x-to-1x">
+      <div class="recipe-head">
+        <h3>0.6.x to 1.0 Migration</h3>
+        <div class="recipe-subtitle">Drop init ceremonies, replace Nostr/querySync with NostrClient/fetchMany</div>
+      </div>
+      <p class="recipe-desc">SNSTR 1.0 removes all 0.x compatibility aliases (ADR 0003) and crypto initialization ceremonies. Move directly to createClient(), RelayPool.fetchMany/fetchOne, NostrRemoteSignerClient, NostrZapClient, and granular subpath imports.</p>
+      <div class="code-wrap">
+        <button type="button" class="copy-btn" data-copy-target="code-migration-0x-to-1x">Copy</button>
+        <pre><code id="code-migration-0x-to-1x">import { createClient } from &quot;snstr/client&quot;;
+import { generateKeypair } from &quot;snstr/crypto&quot;;
+import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from &quot;snstr/nip44&quot;;
+import { NostrRemoteSignerClient } from &quot;snstr/nip46&quot;;
+import { NostrZapClient } from &quot;snstr/nip57&quot;;
+import { LocalKeySigner } from &quot;snstr/signer&quot;;
+
+// All @noble/* v2 cryptography works synchronously out of the box in v1.0.0
+const alice = await generateKeypair();
+const bob = await generateKeypair();
+const ciphertext = encryptNIP44(&quot;Hello Bob&quot;, alice.privateKey, bob.publicKey);
+const plaintext = decryptNIP44(ciphertext, bob.privateKey, alice.publicKey);
+
+await using client = createClient({
+  relays: [&quot;wss://relay.example.com&quot;],
+  signer: new LocalKeySigner(alice.privateKey),
+});
+
+// Fetch deduplicated, NIP-01 sorted events
+const notes = await client.fetchMany([{ kinds: [1], limit: 5 }]);
+
+// Compose NostrZapClient over NostrClient
+const zapClient = new NostrZapClient({ client });
+
+// Use the canonical NIP-46 remote signer client
+const remoteSigner = new NostrRemoteSignerClient({
+  relays: [&quot;wss://relay.example.com&quot;],
+});
+void [plaintext, notes, zapClient, remoteSigner];</code></pre>
+      </div>
+    </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="migration">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">Invariants &amp; Upgrade Reference</div>
+            <h2>v1.0.0 Gotchas &amp; 0.x Removal Map</h2>
+            <p class="section-desc">
+              The sharp edges integrators and AI coding agents hit most often when upgrading from 0.6.x or integrating SNSTR 1.0 for the first time.
+            </p>
+          </div>
+        </div>
+        <div class="gotchas-grid">
+          <article class="gotcha-card">
+      <h3>PublishReport does not throw on partial outages</h3>
+      <p>pool.publish() and client.publishTextNote() return a PublishReport ({ event, ok, accepted, rejected, failed, results }). `ok` is true when `accepted.length &gt;= minSuccess` (default 1). Inspect `rejected` (OK=false from relay) separately from `failed` (network/timeout errors).</p>
+    </article>
+<article class="gotcha-card">
+      <h3>fetchMany() deduplicates, resolves replaceable events, and applies limit post-merge</h3>
+      <p>Pass `limit` inside each filter to bound relay work AND pass `{ limit, timeout, eoseTimeoutMs }` in FetchOptions to bound merged output. Replaceable (0, 3, 10000-19999) and addressable (30000-39999) winners follow strict NIP-01 tie-breaking: newest `created_at`, then lexicographically smallest `id`.</p>
+    </article>
+<article class="gotcha-card">
+      <h3>Argument order differs between NIP-44 and NIP-04</h3>
+      <p>NIP-44 uses `encryptNIP44(plaintext, senderPrivkey, recipientPubkey)` and `decryptNIP44(ciphertext, recipientPrivkey, senderPubkey)`. Legacy NIP-04 uses `encryptNIP04(senderPrivkey, recipientPubkey, plaintext)` and `decryptNIP04(recipientPrivkey, senderPubkey, ciphertext)`.</p>
+    </article>
+<article class="gotcha-card">
+      <h3>createTextNote() returns an unsigned event; signEvent() takes an eventId hex</h3>
+      <p>Use `client.publishTextNote(content, tags)` to sign and publish in one call. For standalone signing, pass an unsigned event to `createSignedEvent(unsignedEvent, privateKey)` (not `signEvent`, which signs a 64-char event hash).</p>
+    </article>
+<article class="gotcha-card">
+      <h3>NIP-46 connect() returns ack/secret, not the user pubkey</h3>
+      <p>After `await remoteClient.connect(bunkerUri)`, call `await remoteClient.getUserPublicKey()` or wrap `remoteClient` in `new Nip46Signer(remoteClient)` and pass it to `createClient({ signer })`.</p>
+    </article>
+<article class="gotcha-card">
+      <h3>Always close clients/pools (or use await using) for clean exit</h3>
+      <p>NostrClient and RelayPool implement AsyncDisposable (`await using`). Calling `await client.close()` or `await pool.close()` drains sockets and timers so Node 22+ and Bun exit naturally with code 0.</p>
+    </article>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Removed in 1.0 (0.6.x Legacy)</th>
+                <th>Canonical v1.0.0 Replacement</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+      <td class="mono-cell">Nostr (new Nostr(...))</td>
+      <td class="mono-cell">NostrClient / createClient (snstr/client)</td>
+    </tr>
+<tr>
+      <td class="mono-cell">Nip07Nostr</td>
+      <td class="mono-cell">createClient({ signer: new Nip07Signer() })</td>
+    </tr>
+<tr>
+      <td class="mono-cell">pool.querySync(...) / pool.get(...)</td>
+      <td class="mono-cell">pool.fetchMany(...) / pool.fetchOne(...) (snstr/pool)</td>
+    </tr>
+<tr>
+      <td class="mono-cell">pool.publish(...) -&gt; Promise&lt;PublishResponse&gt;[]</td>
+      <td class="mono-cell">pool.publish(...) -&gt; Promise&lt;PublishReport&gt;</td>
+    </tr>
+<tr>
+      <td class="mono-cell">initializeCrypto / initializeNIP04Crypto / initializeNIP17Crypto</td>
+      <td class="mono-cell">Removed (all @noble/* v2 crypto works synchronously out of the box)</td>
+    </tr>
+<tr>
+      <td class="mono-cell">SimpleNIP46Client / SimpleNIP46Bunker</td>
+      <td class="mono-cell">NostrRemoteSignerClient / NostrRemoteSignerBunker (snstr/nip46)</td>
+    </tr>
+<tr>
+      <td class="mono-cell">client.getPublicKey() (NIP-46)</td>
+      <td class="mono-cell">client.getUserPublicKey() (or Nip46Signer.getPublicKey())</td>
+    </tr>
+<tr>
+      <td class="mono-cell">ZapClient</td>
+      <td class="mono-cell">NostrZapClient ({ client: nostrClient }) (snstr/nip57)</td>
+    </tr>
+<tr>
+      <td class="mono-cell">nwcClient.getNostrClient()</td>
+      <td class="mono-cell">nwcClient.getRelayPool() (snstr/nip47)</td>
+    </tr>
+<tr>
+      <td class="mono-cell">nip19.validateRelayUrl</td>
+      <td class="mono-cell">isValidRelayUrl (snstr/nip19)</td>
+    </tr>
+<tr>
+      <td class="mono-cell">RelayInformation</td>
+      <td class="mono-cell">RelayInfo (snstr/types)</td>
+    </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="subpaths">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <div class="section-kicker">Modular Package Surface</div>
+            <h2>All 34 Subpath Exports</h2>
+            <p class="section-desc">
+              Generated directly from <code>package.json</code> exports. Every universal subpath (all except <code>snstr/testing</code>) contains zero Node built-ins.
+            </p>
+          </div>
+        </div>
+        <div class="subpaths-grid">
+          <div class="subpath-card">
+        <div class="subpath-name">snstr</div>
+        <p class="subpath-desc">Full canonical universal public surface (all core classes and 23 NIP modules)</p>
+        <div class="subpath-exports">createClient · NostrClient · RelayPool · Relay · LocalKeySigner · generateKeypair</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/crypto</div>
+        <p class="subpath-desc">BIP-340 Schnorr keygen, signing, verification, and SHA-256 helpers</p>
+        <div class="subpath-exports">generateKeypair · getPublicKey · signEvent · verifySignature · verifySignatureSync · sha256Hex</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/event</div>
+        <p class="subpath-desc">NIP-01 event constructors, hashing, signing, and strict event validation</p>
+        <div class="subpath-exports">createEvent · createSignedEvent · createTextNote · createMetadataEvent · createAddressableEvent · getEventHash · validateEvent</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/validation</div>
+        <p class="subpath-desc">Centralized NIP-01 event, signature, and relay ingress validation</p>
+        <div class="subpath-exports">validateSignedNostrEvent · sanitizeUnsignedNostrEvent · NostrValidationError</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/types</div>
+        <p class="subpath-desc">Core Nostr TypeScript types, enums, filters, and RelayInterface</p>
+        <div class="subpath-exports">RelayEvent · RelayStatus · NostrKind · NIP20Prefix · NostrEvent · Filter · RelayInterface</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/protocol</div>
+        <p class="subpath-desc">Wire message tuple definitions (EVENT, REQ, CLOSE, OK, EOSE, CLOSED, NOTICE, AUTH)</p>
+        <div class="subpath-exports">NostrClientMessage · NostrRelayMessage · RelayConnectionOptions</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/signer</div>
+        <p class="subpath-desc">Composable Signer interface and implementations for local, NIP-07, and NIP-46 signing</p>
+        <div class="subpath-exports">LocalKeySigner · Nip07Signer · Nip46Signer · getSignerCapabilities · Signer</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/relay</div>
+        <p class="subpath-desc">Single-relay WebSocket client implementing RelayInterface with reconnect and AbortSignal</p>
+        <div class="subpath-exports">Relay · useWebSocketImplementation · resetWebSocketImplementation</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/pool</div>
+        <p class="subpath-desc">Multi-relay RelayPool with PublishReport, fetchMany/fetchOne, stream, and deduplication</p>
+        <div class="subpath-exports">RelayPool · RemoveRelayResult · PublishReport · SubscriptionHandle · FetchOptions</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/client</div>
+        <p class="subpath-desc">Canonical signer-first NostrClient and createClient factory with AsyncDisposable cleanup</p>
+        <div class="subpath-exports">NostrClient · createClient · NostrClientOptions</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip02</div>
+        <p class="subpath-desc">NIP-02 follow lists (kind 3) with structured warning diagnostics</p>
+        <div class="subpath-exports">createContactListEvent · parseContactsFromEvent · parseContactsFromEventWithWarnings</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip04</div>
+        <p class="subpath-desc">NIP-04 legacy AES-256-CBC encrypted DMs (universal, prefer NIP-44/NIP-17 for new apps)</p>
+        <div class="subpath-exports">encrypt · decrypt · getSharedSecret · NIP04DecryptionError</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip05</div>
+        <p class="subpath-desc">NIP-05 DNS-based internet identifier lookup and verification</p>
+        <div class="subpath-exports">verifyNIP05 · lookupNIP05 · getNIP05PubKey · getNIP05Relays</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip07</div>
+        <p class="subpath-desc">NIP-07 window.nostr capability checks and browser extension wrappers</p>
+        <div class="subpath-exports">hasNip07Support · hasNip44Support · getPublicKey · signEvent · encryptNip44 · decryptNip44</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip07-ambient</div>
+        <p class="subpath-desc">Ambient TypeScript declarations augmenting Window with window.nostr</p>
+        <div class="subpath-exports">Window.nostr augmentation</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip09</div>
+        <p class="subpath-desc">NIP-09 event deletion requests (kind 5), target parsing, and matching</p>
+        <div class="subpath-exports">createDeletionRequest · parseDeletionTargets · isDeletionRequestForEvent</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip10</div>
+        <p class="subpath-desc">NIP-10 marked thread reply tags, quote tags, and thread reference parsing</p>
+        <div class="subpath-exports">createReplyTags · createQuoteTag · parseThreadReferences</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip11</div>
+        <p class="subpath-desc">NIP-11 relay information document fetch with caching and custom fetch injection</p>
+        <div class="subpath-exports">fetchRelayInformation · supportsNIP11 · relaySupportsNIPs · relayRequiresPayment</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip17</div>
+        <p class="subpath-desc">NIP-17 gift-wrapped private direct messages (kind 14 rumor -&gt; kind 13 seal -&gt; kind 1059 wrap)</p>
+        <div class="subpath-exports">createDirectMessage · decryptDirectMessage · DM_KIND · SEAL_KIND · GIFT_WRAP_KIND</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip19</div>
+        <p class="subpath-desc">NIP-19 bech32 entity codecs (npub, nsec, note, nprofile, nevent, naddr) and URL filters</p>
+        <div class="subpath-exports">encodePublicKey · decodePublicKey · encodeProfile · encodeEvent · encodeAddress · decode · filterEntity · isValidRelayUrl</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip21</div>
+        <p class="subpath-desc">NIP-21 nostr: URI scheme encoding and decoding (rejects nsec)</p>
+        <div class="subpath-exports">encodeNostrURI · decodeNostrURI · NOSTR_URI_PREFIX</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip29</div>
+        <p class="subpath-desc">NIP-29 relay-based groups, admin/member events, filters, and state reducers</p>
+        <div class="subpath-exports">createGroupJoinRequest · parseGroupMetadataEvent · reduceGroupMembers · buildGroupContentFilters</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip42</div>
+        <p class="subpath-desc">NIP-42 relay AUTH challenge signing (kind 22242), validation, and reason parsing</p>
+        <div class="subpath-exports">AUTH_EVENT_KIND · createAuthEventTemplate · createSignedAuthEvent · validateAuthEvent · parseAuthRequiredReason</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip44</div>
+        <p class="subpath-desc">NIP-44 v2 versioned authenticated encryption (ChaCha20 + HMAC-SHA256 + HKDF + padding)</p>
+        <div class="subpath-exports">encrypt · decrypt · generateNonce · getSharedSecret · constantTimeEqual · secureWipe</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip46</div>
+        <p class="subpath-desc">NIP-46 Nostr Connect remote signer bunker and client (universal browser/Node/Bun)</p>
+        <div class="subpath-exports">NostrRemoteSignerClient · NostrRemoteSignerBunker · NIP46Method · isValidAuthUrl</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip47</div>
+        <p class="subpath-desc">NIP-47 Nostr Wallet Connect client, wallet service, URI helpers, and notifications</p>
+        <div class="subpath-exports">NostrWalletConnectClient · NostrWalletService · parseNWCURL · generateNWCURL · NIP47Method · NIP47EncryptionScheme</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip50</div>
+        <p class="subpath-desc">NIP-50 full-text search filter construction</p>
+        <div class="subpath-exports">createSearchFilter</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip56</div>
+        <p class="subpath-desc">NIP-56 content reporting events (kind 1984) and target parsers</p>
+        <div class="subpath-exports">REPORT_KIND · REPORT_TYPES · createReportEvent · parseReportEvent</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip57</div>
+        <p class="subpath-desc">NIP-57 Lightning Zaps, NostrZapClient, receipt validation, bolt11 parsing, and zap splits</p>
+        <div class="subpath-exports">NostrZapClient · createZapRequest · createZapReceipt · validateZapReceipt · parseZapSplit · calculateZapSplitAmounts</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip65</div>
+        <p class="subpath-desc">NIP-65 relay list metadata (kind 10002) read/write relay extraction</p>
+        <div class="subpath-exports">RELAY_LIST_KIND · createRelayListEvent · parseRelayList · getReadRelays · getWriteRelays</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip66</div>
+        <p class="subpath-desc">NIP-66 relay discovery (kind 30166) and monitor announcements (kind 10166)</p>
+        <div class="subpath-exports">createRelayDiscoveryEvent · parseRelayDiscoveryEvent · createRelayMonitorAnnouncement · parseRelayMonitorAnnouncement</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip70</div>
+        <p class="subpath-desc">NIP-70 protected event tag helpers ([&quot;-&quot;])</p>
+        <div class="subpath-exports">PROTECTED_TAG · hasProtectedTag · withProtectedTag · inheritProtectedTag</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/nip86</div>
+        <p class="subpath-desc">NIP-86 relay management JSON-RPC client with NIP-98 HTTP auth</p>
+        <div class="subpath-exports">RelayManagementClient · createHttpAuthHeader · toRelayManagementHttpUrl · RelayManagementError</div>
+      </div>
+<div class="subpath-card">
+        <div class="subpath-name">snstr/testing</div>
+        <p class="subpath-desc">In-memory/TCP ephemeral NostrRelay with fault controls and relay test hooks</p>
+        <div class="subpath-exports">NostrRelay · installPoolTestRelay · dispatchRelayMessage</div>
+      </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>SNSTR v1.0.0 · Built from commit <code>28ed8834</code> · Offline-ready interactive guide</div>
+      <div style="display:flex; gap:14px; flex-wrap:wrap;">
+        <a href="./GUIDE.md">GUIDE.md</a>
+        <a href="./llms.txt">llms.txt</a>
+        <a href="./manifest.json">manifest.json</a>
+        <a href="../evals/scorecard.json">evals/scorecard.json</a>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    const VECTORS = {"description":"Deterministic, PII-free test vectors for the SNSTR 1.0 interactive guide playground.","nip01":{"defaultContent":"Hello from SNSTR 1.0 running live in the browser!","defaultTag":"snstr-v1"},"nip19":{"sampleRelays":["wss://relay.example.com","wss://nos.example.org"],"sampleAddressIdentifier":"snstr-v1-guide","sampleAddressKind":30023},"nip44":{"defaultPlaintext":"End-to-end NIP-44 v2 + NIP-17 gift wrap verified offline in Ardia."}};
+
+    // Theme toggle
+    const themeBtn = document.getElementById("theme-toggle");
+    function setTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      themeBtn.textContent = theme === "dark" ? "Light mode" : "Dark mode";
+    }
+    themeBtn.addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      setTheme(next);
+    });
+
+    // Copy buttons
+    document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const target = document.getElementById(btn.getAttribute("data-copy-target"));
+        if (!target) return;
+        try {
+          await navigator.clipboard.writeText(target.textContent || "");
+          btn.textContent = "Copied";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+        } catch {
+          btn.textContent = "Select text";
+          setTimeout(() => { btn.textContent = "Copy"; }, 1400);
+        }
+      });
+    });
+
+    // NIP Matrix filter
+    let activeCategory = "all";
+    const nipSearch = document.getElementById("nip-search");
+    const nipRows = Array.from(document.querySelectorAll(".nip-row"));
+    const nipCount = document.getElementById("nip-count");
+    function applyNipFilter() {
+      const q = (nipSearch.value || "").trim().toLowerCase();
+      let shown = 0;
+      for (const row of nipRows) {
+        const cat = row.getAttribute("data-category");
+        const hay = row.getAttribute("data-search") || "";
+        const ok = (activeCategory === "all" || cat === activeCategory) && (!q || hay.includes(q));
+        row.style.display = ok ? "" : "none";
+        if (ok) shown += 1;
+      }
+      nipCount.textContent = "Showing " + shown + " of " + nipRows.length + " NIPs";
+    }
+    document.querySelectorAll(".pill-btn[data-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeCategory = btn.getAttribute("data-cat") || "all";
+        document.querySelectorAll(".pill-btn[data-cat]").forEach((b) => b.classList.toggle("active", b === btn));
+        applyNipFilter();
+      });
+    });
+    nipSearch.addEventListener("input", applyNipFilter);
+
+    // Playground Tabs
+    const tabBtns = Array.from(document.querySelectorAll(".tab-btn[data-tab]"));
+    const panels = {
+      nip01: document.getElementById("panel-nip01"),
+      nip19: document.getElementById("panel-nip19"),
+      nip44: document.getElementById("panel-nip44"),
+    };
+    function activateTab(name) {
+      for (const btn of tabBtns) {
+        const on = btn.getAttribute("data-tab") === name;
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      }
+      for (const [k, el] of Object.entries(panels)) {
+        el.classList.toggle("active", k === name);
+      }
+    }
+    tabBtns.forEach((btn) => {
+      btn.addEventListener("click", () => activateTab(btn.getAttribute("data-tab")));
+    });
+
+    // Load bundled universal SNSTR ESM
+    const runtimeDot = document.getElementById("runtime-dot");
+    const runtimeLabel = document.getElementById("runtime-label");
+
+    try {
+      const snstr = await import("./assets/snstr.bundle.mjs");
+      window.snstr = snstr;
+
+      let sessionKeys = await snstr.generateKeypair();
+      let lastSignedEvent = null;
+      let aliceKeys = await snstr.generateKeypair();
+      let bobKeys = await snstr.generateKeypair();
+
+      function renderSessionKeys() {
+        document.getElementById("out-pubkey").textContent = sessionKeys.publicKey;
+        document.getElementById("out-npub").textContent = snstr.encodePublicKey(sessionKeys.publicKey);
+      }
+
+      async function runNip01Sign() {
+        const content = document.getElementById("nip01-content").value.trim() || VECTORS.nip01.defaultContent;
+        const tagVal = document.getElementById("nip01-tag").value.trim() || VECTORS.nip01.defaultTag;
+        const unsigned = snstr.createTextNote(content, sessionKeys.privateKey, [["t", tagVal]]);
+        const signed = await snstr.createSignedEvent(unsigned, sessionKeys.privateKey);
+        const sigValid = await snstr.verifySignature(signed.id, signed.sig, signed.pubkey);
+        const evValid = await snstr.validateEvent(signed);
+        lastSignedEvent = signed;
+
+        document.getElementById("out-event-id").textContent = signed.id;
+        document.getElementById("out-event-sig").textContent = signed.sig;
+        document.getElementById("out-event-json").textContent = JSON.stringify(["EVENT", signed], null, 2);
+
+        const badge = document.getElementById("out-sig-badge");
+        if (sigValid && evValid) {
+          badge.className = "badge badge-ok";
+          badge.textContent = "Verified (Schnorr + NIP-01)";
+        } else {
+          badge.className = "badge badge-err";
+          badge.textContent = "Verification Failed";
+        }
+      }
+
+      function runNip19RoundTrip() {
+        const relaysRaw = document.getElementById("nip19-relays").value;
+        const relays = relaysRaw
+          .split(",")
+          .map((s) => s.trim())
+          .filter((s) => snstr.isValidRelayUrl(s));
+        const safeRelays = relays.length > 0 ? relays : VECTORS.nip19.sampleRelays;
+        const dTag = document.getElementById("nip19-dtag").value.trim() || VECTORS.nip19.sampleAddressIdentifier;
+        const eventId = lastSignedEvent ? lastSignedEvent.id : snstr.sha256Hex("snstr-v1-sample-event");
+
+        const npub = snstr.encodePublicKey(sessionKeys.publicKey);
+        const nprofile = snstr.encodeProfile({ pubkey: sessionKeys.publicKey, relays: safeRelays });
+        const nevent = snstr.encodeEvent({
+          id: eventId,
+          author: sessionKeys.publicKey,
+          kind: 1,
+          relays: safeRelays,
+        });
+        const naddr = snstr.encodeAddress({
+          identifier: dTag,
+          pubkey: sessionKeys.publicKey,
+          kind: VECTORS.nip19.sampleAddressKind,
+          relays: safeRelays,
+        });
+        const uri = snstr.encodeNostrURI(nevent);
+
+        document.getElementById("out-nip19-npub").textContent = npub;
+        document.getElementById("out-nip19-nevent").textContent = nevent;
+        document.getElementById("out-nip19-nprofile").textContent = nprofile;
+        document.getElementById("out-nip19-naddr").textContent = naddr;
+        document.getElementById("out-nip21-uri").textContent = uri;
+        document.getElementById("nip19-decode-input").value = uri;
+
+        const decodedUri = snstr.decodeNostrURI(uri);
+        const decodedNpub = snstr.decodePublicKey(npub);
+        const ok = decodedNpub === sessionKeys.publicKey && decodedUri.type === "nevent" && decodedUri.data.id === eventId;
+
+        document.getElementById("out-nip19-decoded").textContent = JSON.stringify(
+          {
+            decodedFromUri: decodedUri,
+            filteredEntity: snstr.filterEntity(decodedUri.data),
+            npubRoundTripMatch: decodedNpub === sessionKeys.publicKey,
+          },
+          null,
+          2,
+        );
+        const badge = document.getElementById("out-nip19-badge");
+        badge.className = ok ? "badge badge-ok" : "badge badge-err";
+        badge.textContent = ok ? "Round-Trip Verified" : "Mismatch";
+      }
+
+      function decodeManualInput() {
+        const raw = document.getElementById("nip19-decode-input").value.trim();
+        const out = document.getElementById("out-nip19-decoded");
+        const badge = document.getElementById("out-nip19-badge");
+        try {
+          const decoded = raw.startsWith(snstr.NOSTR_URI_PREFIX)
+            ? snstr.decodeNostrURI(raw)
+            : snstr.decode(raw);
+          out.textContent = JSON.stringify({ input: raw, decoded }, null, 2);
+          badge.className = "badge badge-ok";
+          badge.textContent = "Decoded: " + decoded.type;
+        } catch (err) {
+          out.textContent = JSON.stringify({ error: String(err && err.message ? err.message : err) }, null, 2);
+          badge.className = "badge badge-err";
+          badge.textContent = "Decode Error";
+        }
+      }
+
+      function renderNip44Keys() {
+        document.getElementById("out-alice-pub").textContent = aliceKeys.publicKey;
+        document.getElementById("out-bob-pub").textContent = bobKeys.publicKey;
+      }
+
+      async function runNip44AndNip17() {
+        const plaintext = document.getElementById("nip44-plaintext").value || VECTORS.nip44.defaultPlaintext;
+        const cipher = snstr.encryptNIP44(plaintext, aliceKeys.privateKey, bobKeys.publicKey);
+        const decrypted = snstr.decryptNIP44(cipher, bobKeys.privateKey, aliceKeys.publicKey);
+
+        const wrap = await snstr.createDirectMessage(plaintext, aliceKeys.privateKey, bobKeys.publicKey);
+        const rumor = snstr.decryptDirectMessage(wrap, bobKeys.privateKey);
+        const hiddenSender = wrap.pubkey !== aliceKeys.publicKey;
+        const ok =
+          decrypted === plaintext &&
+          wrap.kind === snstr.GIFT_WRAP_KIND &&
+          rumor.kind === snstr.DM_KIND &&
+          rumor.pubkey === aliceKeys.publicKey &&
+          rumor.content === plaintext &&
+          hiddenSender;
+
+        document.getElementById("out-nip44-cipher").textContent = cipher;
+        document.getElementById("out-nip44-plain").textContent = decrypted;
+        document.getElementById("out-nip17-wrap-pub").textContent =
+          wrap.pubkey + (hiddenSender ? " (ephemeral != Alice)" : " (ERROR)");
+        document.getElementById("out-nip17-rumor").textContent =
+          "kind " + rumor.kind + " from " + rumor.pubkey.slice(0, 16) + "... : " + rumor.content;
+
+        const badge = document.getElementById("out-nip44-badge");
+        badge.className = ok ? "badge badge-ok" : "badge badge-err";
+        badge.textContent = ok ? "NIP-44 + NIP-17 Verified" : "Verification Failed";
+      }
+
+      document.getElementById("btn-keygen").addEventListener("click", async () => {
+        sessionKeys = await snstr.generateKeypair();
+        renderSessionKeys();
+        await runNip01Sign();
+        runNip19RoundTrip();
+      });
+      document.getElementById("btn-sign").addEventListener("click", async () => {
+        await runNip01Sign();
+        runNip19RoundTrip();
+      });
+      document.getElementById("btn-nip19-encode").addEventListener("click", runNip19RoundTrip);
+      document.getElementById("btn-nip19-decode").addEventListener("click", decodeManualInput);
+      document.getElementById("btn-nip44-rekey").addEventListener("click", async () => {
+        aliceKeys = await snstr.generateKeypair();
+        bobKeys = await snstr.generateKeypair();
+        renderNip44Keys();
+        await runNip44AndNip17();
+      });
+      document.getElementById("btn-nip44-run").addEventListener("click", runNip44AndNip17);
+
+      // Initial live proof run on load
+      renderSessionKeys();
+      await runNip01Sign();
+      runNip19RoundTrip();
+      renderNip44Keys();
+      await runNip44AndNip17();
+
+      runtimeDot.classList.add("ready");
+      runtimeLabel.textContent = "Live ESM ready (snstr v1.0.0)";
+      window.__SNSTR_PLAYGROUND_READY__ = true;
+    } catch (err) {
+      runtimeLabel.textContent = "Bundle load failed: " + (err && err.message ? err.message : String(err));
+      window.__SNSTR_PLAYGROUND_ERROR__ = String(err && err.stack ? err.stack : err);
+      console.error("SNSTR playground initialization error:", err);
+    }
+  </script>
+</body>
+</html>

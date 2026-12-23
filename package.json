@@ -172,6 +172,8 @@
     "eval:validate": "node evals/validate.mjs",
     "eval:run": "node evals/run.mjs",
     "eval:compare": "node evals/compare.mjs",
+    "guides:build": "node guides/build.mjs",
+    "guides:qa": "node guides/qa.mjs",
     "promote": "scripts/promote-to-main.sh"
   },
   "keywords": [

@@ -21,24 +21,32 @@ NIP-09 allows users to request the deletion of their previously published events
 ## Basic Usage
 
 ```typescript
+import { createClient } from 'snstr/client';
+import { generateKeypair } from 'snstr/crypto';
 import {
   createDeletionRequest,
   parseDeletionTargets,
   isDeletionRequestForEvent,
-} from 'snstr';
+} from 'snstr/nip09';
 
-// Create a deletion request for specific events
-const deletion = createDeletionRequest(
-  { 
-    ids: ['<event-id-1>', '<event-id-2>'], 
-    kinds: [1], 
-    content: 'Accidental post, removing for privacy' 
+const keys = await generateKeypair();
+await using client = createClient({
+  relays: ['wss://relay.example.com'],
+  privateKey: keys.privateKey,
+});
+
+// Create an unsigned deletion request template for specific events
+const deletionTemplate = createDeletionRequest(
+  {
+    ids: ['<event-id-1>', '<event-id-2>'],
+    kinds: [1],
+    content: 'Accidental post, removing for privacy',
   },
-  '<your-private-key>'
+  keys.publicKey,
 );
 
-// Publish the deletion request
-await client.publish(deletion);
+// Sign and publish the deletion request
+await client.publish(deletionTemplate);
 ```
 
 ## Advanced Usage
@@ -173,15 +181,16 @@ Checks if a deletion request applies to a specific event.
 
 ## Examples
 
-For complete examples, see:
-- [`deletion-request.ts`](../../examples/nip09/deletion-request.ts) - Basic deletion request usage
+For complete examples and guide documentation, see:
+- [`examples/nip09/deletion.ts`](../../examples/nip09/deletion.ts) - Runnable NIP-09 deletion request example
+- [`guides/GUIDE.md`](../../guides/GUIDE.md) - SNSTR 1.0 developer guide
 
 ## Testing
 
 Run the NIP-09 tests:
 
 ```bash
-npm run test:nip09
+npx vitest run tests/nip09
 ```
 
 ## Security Considerations
