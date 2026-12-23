@@ -7,35 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+### Breaking Changes
+- Pure ESM package (`"type": "module"`) targeting Node `>=22.0.0`, browsers, React Native, Bun, and Deno; CommonJS output and legacy 0.x compatibility aliases (`Nostr`, `SimpleNIP46Client`, `SimpleNIP46Bunker`, `ZapClient`, `validate*` NIP-46 aliases) have been removed (see `MIGRATING.md`).
+- Replaced the legacy `Nostr` class with the signer-first `NostrClient` / `createClient` facade and a redesigned `RelayPool` supporting multi-relay `publish()`, `subscribe()`, `fetchOne()`, `fetchMany()`, and async-iterable `stream()`.
+- Upgraded cryptography dependencies to `@noble/curves` v2, `@noble/hashes` v2, `@noble/ciphers` v2, and `@scure/base` v2 with universal Web Crypto / Noble primitives (zero Node built-ins outside `snstr/testing`).
+- Migrated test suite to Vitest 5 and linting to ESLint 10 flat config; removed Jest declarations from published types.
+
 ### Added
-- A supported `snstr/testing` subpath now owns the Node-only `NostrRelay` test Relay and framework-neutral Relay test-double types without leaking Jest into published application declarations.
-- Canonical NIP-01 client and Relay wire-message tuple types now provide one authoritative protocol definition.
-- Repository tooling now enforces npm 9.8.1 as the release package manager, Bun as a pinned compatibility runner, and explicit routine, slow, and complete test lanes.
-- ADR 0003 records the planned next-major Public Facade consolidations and Compatibility Alias kill-list without removing 0.x aliases yet.
-- NIP-42 module README documents the public Relay auth helpers.
-
-### Changed
-- Relay event storage, Nostr Relay registry management, NIP-47 protocol codecs and dispatch, NIP-46 request machinery, NIP-57 client behavior, and ephemeral Relay transport/session/filter responsibilities now live behind smaller internal modules while preserving their public 0.x facades.
-- Production diagnostics now use one compatible logger policy across Nostr, Relay, RelayPool, NIP-46, NIP-47, NIP-57, and stateless protocol helpers.
-- Structural regression tests now prefer public behavior and owned testing seams over private implementation shapes.
-- Agent run session dumps are archived under `docs/agents/runs/archive/` with durable ledgers kept in the runs index.
-- Root and browser entry points now export the public NIP-01 type surface through explicit allowlists instead of star re-exports.
-
-### Deprecated
-- NIP-57 `ZapClient` is deprecated in favor of the canonical `NostrZapClient` facade.
-- NIP-46 `SimpleNIP46Client` and `SimpleNIP46Bunker` are deprecated in favor of the full `NostrRemoteSignerClient` and `NostrRemoteSignerBunker` facades.
-- NIP-46 boolean validators are renamed to `isValidNip46*`, with the previous `validate*` names retained as Compatibility Aliases.
+- `Signer` abstraction (`LocalKeySigner`, `Nip07Signer`, `Nip46Signer`, `createSigner`) exported from `snstr` and `snstr/signer`.
+- Granular ESM subpath exports (`snstr/client`, `snstr/pool`, `snstr/relay`, `snstr/signer`, `snstr/crypto`, `snstr/event`, `snstr/validation`, `snstr/nip02`–`snstr/nip86`, and `snstr/testing`) verified by `npm run pack:verify`.
+- `PoolSubscribeOptions.onRelayClosed` per-relay subscription closure callback and React Native / Safari–compatible `createCombinedAbortSignal`.
+- `REACTION_KIND` and `DirectMessageRumor` exports for NIP-17 private DMs.
+- 27 runnable TypeScript examples covering all supported NIPs (`npm run build:examples`).
+- Supported `snstr/testing` subpath owning the Node-only `NostrRelay` ephemeral test relay and framework-neutral relay test-double types.
 
 ### Fixed
-- NIP-44 decryption now rejects unsupported legacy payload versions and malformed v2 nonce sizes through the public decrypt path.
-- NIP-47 service initialization is idempotent, concurrent-safe, and restartable after disconnect.
-- NIP-57 client flows share cache, filter, invoice, and statistics behavior while preserving explicit limit values, including zero.
-- Ephemeral Relay shutdown now retains runtime error handling, releases transports when session cleanup rejects, and stops session polling without stale routes.
-
-### Security
-- NIP-46 connection secrets, private keys, decrypted payloads, and untrusted error text are excluded from diagnostic output.
-- Generic key, wire-format, and resource-limit validation now has canonical ownership so NIP-specific policies cannot silently drift.
-- NIP-46 `isValidNip46PrivateKey` (and its deprecated `validatePrivateKey` alias) now rejects keys outside the secp256k1 curve order, matching canonical key-validation.
+- **Relay & Reconnect Lifecycle:** Isolated per-attempt connection waiters and abort signals, made disconnect/replay subscription observers O(1) indexed by subscription ID, guarded `socket.onopen` replay against synchronous close/disconnect, fixed `cancelReconnect()` status transitions, and coordinated manual `connect()` calls with active backoff timers and `setAutoReconnect(false)`.
+- **RelayPool & NostrClient:** Scoped default relays per client on shared pools, decoupled healthy relay `REQ` dispatch from stalled relays during `subscribe()`/`fetchMany()`/`stream()`, routed `publish()` through `ensureRelay()` with per-relay disconnect-generation teardown guards, and ensured per-leg listener cleanup on `CLOSED` / `unsubscribe` / `disconnect`.
+- **NIP-46 & NIP-47:** Unified publish/timeout/cancellation rejection paths (eliminating unhandled rejections), enforced EOSE-confirmed multi-relay startup with monotonic grace windows and exact `subId`-matched closure tracking, and hardened passive/explicit reconnect recovery on shared pools.
+- **NIP-17:** Enforced strict seal sanitization, empty seal tags, seal/rumor hash checks, and Schnorr signature verification on gift-wrapped DMs.
+- **NIP-57:** Fixed double URL-encoding on LNURL zap callback URLs, aligned zap request signing pubkeys with the signing key, and enforced NIP-57 Appendix F exact `BigInt` + safe-integer bolt11 millisat amount validation.
+- **NIP-44 & Security:** Rejected unsupported legacy payload versions, malformed v2 nonces, and invalid secp256k1 private keys; kept secrets and untrusted error text out of diagnostic logs.
 
 ## [0.5.0] - 2026-07-18
 
