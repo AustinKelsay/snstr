@@ -2,8 +2,8 @@
   "schema": 1,
   "project": "snstr",
   "environment": "hermetic-local-relay-lab-v1",
-  "commit": "28ed88345abd3f06439aa4886ede95c9048f8161",
-  "evaluatedAt": "2026-12-23T21:18:06.934Z",
+  "commit": "b739445ba9d7368dd684fdf6d237cef9c922a7f0",
+  "evaluatedAt": "2026-12-23T21:31:52.877Z",
   "seed": "snstr-eval-v1",
   "digests": {
     "suiteDigest": "57333926e16aaf29c39a8e16daa6cc69661b4d3aa9ab5176cb1b60a2691f9226",
@@ -57,39 +57,39 @@
   "metrics": [
     [
       "node_clean_exit_ms",
-      796
+      819
     ],
     [
       "bun_clean_exit_ms",
-      769
+      828
     ],
     [
       "ardia_esm_roundtrip_ms",
-      647
+      578
     ],
     [
       "sign_event_ops_sec",
-      689
+      795
     ],
     [
       "verify_sig_ops_sec",
-      1455
+      1547
     ],
     [
       "nip44_100b_ops_sec",
-      354
+      405
     ],
     [
       "nip44_4kb_ops_sec",
-      367
+      398
     ],
     [
       "nip44_64kb_ops_sec",
-      291
+      301
     ],
     [
       "nip19_roundtrip_ops_sec",
-      69808
+      70024
     ],
     [
       "strfry_burst_50_ms",
@@ -97,7 +97,7 @@
     ],
     [
       "fanin_3relay_dedupe_ms",
-      44
+      47
     ],
     [
       "sub_500_cycles_heap_delta_mb",
