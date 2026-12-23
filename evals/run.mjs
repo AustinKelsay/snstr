@@ -1,0 +1,341 @@
+#!/usr/bin/env node
+/**
+ * Resumable live evaluation runner for snstr.
+ *
+ * Boots the Hermetic Local Relay Lab (strfry + nostr-rs-relay + Go chaos-relay + nak),
+ * runs all 5 eval suites, writes raw observations/traces/checkpoints to gitignored
+ * `evals/results/<run-id>/`, pins provenance digests + environment fingerprint,
+ * and separates deterministic hard gates from soft metrics.
+ *
+ * Flags:
+ *   --resume <run-id>   Resume an existing run in evals/results/<run-id>/
+ *   --suites <a,b>      Run only a comma-separated subset of suite IDs
+ *   --seed <value>      Provenance seed identifier (default: snstr-eval-v1)
+ *   --write-scorecard   Emit evals/scorecard.json (Schema v1)
+ *   --write-baseline    Emit evals/baseline.json (for strict eval:compare)
+ */
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { startLab } from "./env/lab.mjs";
+import { GRADERS } from "./lib/graders.mjs";
+import {
+  computeProvenanceDigests,
+  EVALS_DIR,
+  getGitCommit,
+  isGitDirty,
+  loadManifest,
+  REPO_ROOT,
+} from "./lib/provenance.mjs";
+import { validateScorecardObject } from "./lib/scorecard-validator.mjs";
+import { runCalibration } from "./validate.mjs";
+import { runNipCompliance } from "./suites/nip-compliance.mjs";
+import { runChaosLifecycle } from "./suites/chaos-lifecycle.mjs";
+import { runBenchmarks } from "./suites/benchmarks.mjs";
+import { runConsumerContracts } from "./suites/consumer-contracts.mjs";
+import { runDocsExamples } from "./suites/docs-examples.mjs";
+
+const SUITE_RUNNERS = {
+  "nip-compliance": runNipCompliance,
+  "chaos-lifecycle": runChaosLifecycle,
+  benchmarks: runBenchmarks,
+  "consumer-contracts": runConsumerContracts,
+  "docs-examples": runDocsExamples,
+};
+
+function parseArgs(argv) {
+  const opts = {
+    resume: null,
+    suites: null,
+    seed: "snstr-eval-v1",
+    writeScorecard: false,
+    writeBaseline: false,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--resume" && argv[i + 1]) {
+      opts.resume = argv[++i];
+    } else if (a === "--suites" && argv[i + 1]) {
+      opts.suites = argv[++i]
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    } else if (a === "--seed" && argv[i + 1]) {
+      opts.seed = argv[++i];
+    } else if (a === "--write-scorecard") {
+      opts.writeScorecard = true;
+    } else if (a === "--write-baseline") {
+      opts.writeBaseline = true;
+    } else if (a === "-h" || a === "--help") {
+      console.log(
+        "Usage: node evals/run.mjs [--resume <run-id>] [--suites <id1,id2>] [--seed <seed>] [--write-scorecard] [--write-baseline]",
+      );
+      process.exit(0);
+    }
+  }
+  return opts;
+}
+
+function makeRunId() {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const rand = crypto.randomBytes(3).toString("hex");
+  return `${stamp}-${rand}`;
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const manifest = loadManifest();
+
+  // Require built dist/ before running live evals
+  if (!fs.existsSync(path.join(REPO_ROOT, "dist", "index.js"))) {
+    console.error("[eval:run] dist/index.js missing. Run `npm run build` first.");
+    process.exit(1);
+  }
+
+  // Enforce calibrated graders before measuring candidates
+  const calibration = runCalibration();
+  if (!calibration.ok) {
+    console.error("[eval:run] Grader calibration failed; refusing to run:");
+    for (const e of calibration.errors) console.error(`  - ${e}`);
+    process.exit(1);
+  }
+
+  const digests = computeProvenanceDigests();
+  const commit = getGitCommit();
+  const dirty = isGitDirty();
+  const runId = opts.resume || makeRunId();
+  const resultsRoot = path.join(EVALS_DIR, "results");
+  const runDir = path.join(resultsRoot, runId);
+  const checkpointsDir = path.join(runDir, "checkpoints");
+  fs.mkdirSync(checkpointsDir, { recursive: true });
+
+  const selectedSuites = opts.suites
+    ? manifest.suites.filter((s) => opts.suites.includes(s.id))
+    : manifest.suites;
+
+  if (selectedSuites.length === 0) {
+    console.error("[eval:run] No matching suites selected.");
+    process.exit(1);
+  }
+
+  console.log(
+    `[eval:run] runId=${runId} commit=${commit.slice(0, 8)}${dirty ? " (dirty)" : ""} suites=${selectedSuites.map((s) => s.id).join(",")}`,
+  );
+
+  const startedAt = new Date().toISOString();
+  const lab = await startLab();
+  const fingerprint = lab.fingerprint();
+  const suiteResults = {};
+
+  try {
+    for (const suiteDef of selectedSuites) {
+      const checkpointPath = path.join(checkpointsDir, `${suiteDef.id}.json`);
+      if (opts.resume && fs.existsSync(checkpointPath)) {
+        const saved = JSON.parse(fs.readFileSync(checkpointPath, "utf8"));
+        if (
+          saved.suiteDigest === digests.suiteDigest &&
+          saved.graderDigest === digests.graderDigest &&
+          saved.commit === commit
+        ) {
+          console.log(
+            `[eval:run] [RESUME] ${suiteDef.id}: ${saved.graded.ok ? "PASS" : "FAIL"} (${saved.graded.passedCount}/${saved.graded.gates.length} gates)`,
+          );
+          suiteResults[suiteDef.id] = saved;
+          continue;
+        }
+      }
+
+      const runner = SUITE_RUNNERS[suiteDef.id];
+      const grader = GRADERS[suiteDef.grader];
+      console.log(`[eval:run] Running suite: ${suiteDef.id} — ${suiteDef.title}`);
+      const t0 = Date.now();
+      let observation = {};
+      let runtimeError = null;
+      try {
+        observation = await runner(lab);
+      } catch (err) {
+        runtimeError = err instanceof Error ? err.stack || err.message : String(err);
+        observation = { runtimeError };
+      }
+
+      const graded = grader(observation);
+      if (runtimeError) {
+        graded.ok = false;
+      }
+      const durationMs = Date.now() - t0;
+
+      const record = {
+        suiteId: suiteDef.id,
+        title: suiteDef.title,
+        commit,
+        suiteDigest: digests.suiteDigest,
+        graderDigest: digests.graderDigest,
+        durationMs,
+        runtimeError,
+        observation,
+        graded,
+        completedAt: new Date().toISOString(),
+      };
+      fs.writeFileSync(checkpointPath, JSON.stringify(record, null, 2));
+      suiteResults[suiteDef.id] = record;
+
+      const badge = graded.ok ? "PASS" : "FAIL";
+      console.log(
+        `[eval:run] [${badge}] ${suiteDef.id}: ${graded.passedCount}/${graded.gates.length} hard gates (${durationMs}ms)`,
+      );
+      for (const g of graded.gates) {
+        console.log(`    ${g.passed ? "✓" : "✗"} ${g.id}: ${g.reason}`);
+      }
+      if (runtimeError) {
+        console.error(`    ! runtimeError: ${runtimeError}`);
+      }
+    }
+  } finally {
+    await lab.stop();
+  }
+
+  const finishedAt = new Date().toISOString();
+  let totalPassed = 0;
+  let totalFailed = 0;
+  const allMetrics = [];
+  const allGateStates = {};
+
+  for (const suiteDef of selectedSuites) {
+    const rec = suiteResults[suiteDef.id];
+    totalPassed += rec.graded.passedCount;
+    totalFailed += rec.graded.failedCount;
+    if (rec.runtimeError && rec.graded.failedCount === 0) {
+      totalFailed += 1;
+    }
+    for (const g of rec.graded.gates) {
+      allGateStates[`${suiteDef.id}:${g.id}`] = g.passed;
+    }
+    for (const [k, v] of rec.graded.metrics) {
+      allMetrics.push([k, v]);
+    }
+  }
+  allMetrics.push([
+    "grader_calibration",
+    `${calibration.passed}/${calibration.total}`,
+  ]);
+
+  const status = totalFailed === 0 ? "pass" : "fail";
+
+  const runRecord = {
+    schema: 1,
+    runId,
+    project: manifest.project,
+    environment: manifest.environment,
+    commit,
+    dirty,
+    seed: opts.seed,
+    startedAt,
+    finishedAt,
+    digests,
+    fingerprint,
+    status,
+    gates: {
+      passed: totalPassed,
+      failed: totalFailed,
+    },
+    gateStates: allGateStates,
+    metrics: allMetrics,
+    suites: Object.fromEntries(
+      selectedSuites.map((s) => [
+        s.id,
+        {
+          ok: suiteResults[s.id].graded.ok,
+          durationMs: suiteResults[s.id].durationMs,
+          passedCount: suiteResults[s.id].graded.passedCount,
+          failedCount: suiteResults[s.id].graded.failedCount,
+          gates: suiteResults[s.id].graded.gates,
+          metrics: suiteResults[s.id].graded.metrics,
+          runtimeError: suiteResults[s.id].runtimeError,
+        },
+      ]),
+    ),
+  };
+
+  const runJsonPath = path.join(runDir, "run.json");
+  fs.writeFileSync(runJsonPath, JSON.stringify(runRecord, null, 2));
+  fs.writeFileSync(
+    path.join(resultsRoot, "latest.json"),
+    JSON.stringify({ runId, runJsonPath }, null, 2),
+  );
+
+  if (opts.writeScorecard) {
+    const scorecard = {
+      schema: 1,
+      project: manifest.project,
+      commit,
+      evaluatedAt: finishedAt,
+      status,
+      summary:
+        status === "pass"
+          ? `All ${totalPassed} deterministic hard gates passed across 5 suites (strfry, nostr-rs-relay, Go chaos-relay, nak oracle, Node+Bun handle-leak checks, headless Ardia browser ESM, nostr-agent-interface contract, and 27 runnable examples).`
+          : `${totalFailed} of ${totalPassed + totalFailed} hard gates failed across ${selectedSuites.length} suites.`,
+      environment: manifest.environment,
+      gates: {
+        passed: totalPassed,
+        failed: totalFailed,
+      },
+      metrics: allMetrics,
+    };
+    const check = validateScorecardObject(scorecard);
+    if (!check.valid) {
+      throw new Error(
+        `Generated scorecard failed schema validation: ${check.errors.join("; ")}`,
+      );
+    }
+    fs.writeFileSync(
+      path.join(EVALS_DIR, "scorecard.json"),
+      JSON.stringify(scorecard, null, 2) + "\n",
+    );
+    console.log(`[eval:run] Wrote evals/scorecard.json (commit=${commit})`);
+  }
+
+  if (opts.writeBaseline) {
+    const baseline = {
+      schema: 1,
+      project: manifest.project,
+      environment: manifest.environment,
+      commit,
+      evaluatedAt: finishedAt,
+      seed: opts.seed,
+      digests,
+      fingerprint,
+      status,
+      gates: {
+        passed: totalPassed,
+        failed: totalFailed,
+      },
+      gateStates: allGateStates,
+      metrics: allMetrics,
+    };
+    fs.writeFileSync(
+      path.join(EVALS_DIR, "baseline.json"),
+      JSON.stringify(baseline, null, 2) + "\n",
+    );
+    console.log(`[eval:run] Wrote evals/baseline.json (commit=${commit})`);
+  }
+
+  console.log(
+    `\n[eval:run] SUMMARY: status=${status.toUpperCase()} gates=${totalPassed}/${totalPassed + totalFailed} run=${path.relative(REPO_ROOT, runJsonPath)}`,
+  );
+
+  if (status !== "pass") {
+    process.exit(1);
+  }
+}
+
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main().catch((err) => {
+    console.error("[eval:run] FATAL:", err);
+    process.exit(1);
+  });
+}

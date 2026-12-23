@@ -169,6 +169,9 @@
     "test:all": "vitest run",
     "test:coverage": "vitest run --coverage --exclude tests/nip44/nip44-performance-security.test.ts --exclude tests/nip46/performance-security.test.ts",
     "test:coverage:all": "vitest run --coverage",
+    "eval:validate": "node evals/validate.mjs",
+    "eval:run": "node evals/run.mjs",
+    "eval:compare": "node evals/compare.mjs",
     "promote": "scripts/promote-to-main.sh"
   },
   "keywords": [

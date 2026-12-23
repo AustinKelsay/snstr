@@ -1,0 +1,23 @@
+services:
+  strfry:
+    image: ghcr.io/hoytech/strfry@sha256:413f3a2fd63034ddda351c9d15b2ab12518d118be1f0799ab8503048b7511c8d
+    command: ["--config=/etc/strfry.conf", "relay"]
+    ports:
+      - "127.0.0.1::7777"
+    volumes:
+      - ./strfry.conf:/etc/strfry.conf:ro
+    tmpfs:
+      - /app/strfry-db:rw,size=256m,mode=1777
+    restart: "no"
+
+  nostr-rs-relay:
+    image: scsibug/nostr-rs-relay@sha256:48d54c2d2781577cf3ed2951112f0953dc2c5e7c9d2ea20c64e8c0fa37d16e4d
+    platform: linux/amd64
+    command: ["/bin/sh", "-c", "./nostr-rs-relay --db /usr/src/app/db --config /usr/src/app/config.toml"]
+    ports:
+      - "127.0.0.1::8080"
+    volumes:
+      - ./nostr-rs-relay.toml:/usr/src/app/config.toml:ro
+    tmpfs:
+      - /usr/src/app/db:rw,size=128m,mode=1777
+    restart: "no"

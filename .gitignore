@@ -31,4 +31,8 @@ src/**/*.js.map
 tmp/
 .npm-cache/
 
+# Evals runtime outputs & compiled local chaos-relay binary
+evals/results/
+evals/env/chaos-relay/chaos-relay
+
 .cursor
