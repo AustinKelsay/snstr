@@ -3,15 +3,15 @@ import {
   Filter,
   NostrEvent,
   ValidationOptions,
-} from "../types/nostr";
-import { verifySignature } from "../utils/crypto";
-import { getUnixTime } from "../utils/time";
-import { isValidPublicKeyPoint } from "../utils/key-validation";
+} from "../types/nostr.js";
+import { verifySignature } from "../utils/crypto.js";
+import { getUnixTime } from "../utils/time.js";
+import { isValidPublicKeyPoint } from "../utils/key-validation.js";
 import {
   isHexOfLength,
   isLowercaseHexOfLength,
-} from "../utils/wire-validation";
-import { calculateEventHash } from "./serialization";
+} from "../utils/wire-validation.js";
+import { calculateEventHash } from "./serialization.js";
 
 type ValidationInvalidData =
   | Partial<NostrEvent>

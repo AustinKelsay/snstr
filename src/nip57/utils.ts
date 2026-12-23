@@ -2,11 +2,11 @@
  * Utility functions for NIP-57 (Lightning Zaps)
  */
 
-import { LnurlPayResponse } from "./index";
+import { LnurlPayResponse } from "./index.js";
 import { bech32 } from "@scure/base";
 import { decode } from "light-bolt11-decoder";
-import type { DiagnosticLogger } from "../utils/logger";
-import { reportNIP57Diagnostic } from "./diagnostics";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import { reportNIP57Diagnostic } from "./diagnostics.js";
 
 /**
  * Type definition for bolt11 invoice decoding
@@ -71,6 +71,7 @@ export function getLightningAddressUrl(
 export async function fetchLnurlPayMetadata(
   lnurlOrUrl: string,
   logger?: DiagnosticLogger,
+  fetchImpl?: typeof globalThis.fetch,
 ): Promise<LnurlPayResponse | null> {
   try {
     // Convert LNURL to URL if needed
@@ -89,8 +90,10 @@ export async function fetchLnurlPayMetadata(
       return null;
     }
 
-    // Fetch the LNURL metadata
-    const response = await fetch(url);
+    // Fetch the LNURL metadata (preserve globalThis receiver for WebIDL fetch)
+    const response = fetchImpl
+      ? await fetchImpl(url)
+      : await globalThis.fetch(url);
     const data = await response.json();
 
     // Basic validation
@@ -205,7 +208,7 @@ export function parseBolt11Invoice(
       result.timestamp = Number(timestampSection.value);
     }
 
-    // Find amount - directly use the top-level properties if available
+    // Find amount - check top-level properties first, then light-bolt11-decoder sections
     if (decoded.millisatoshis) {
       result.amount = String(decoded.millisatoshis);
     } else if (decoded.satoshis) {
@@ -215,6 +218,11 @@ export function parseBolt11Invoice(
           ? decoded.satoshis
           : parseInt(decoded.satoshis, 10);
       result.amount = String(sats * 1000);
+    } else {
+      const amountSection = decoded.sections.find((s) => s.name === "amount");
+      if (amountSection?.value !== undefined) {
+        result.amount = String(amountSection.value);
+      }
     }
 
     // Check for payment hash (may be in sections or directly in the object)
@@ -285,9 +293,9 @@ export function buildZapCallbackUrl(
   // Create URL object to handle query parameters properly
   const url = new URL(callbackUrl);
 
-  // Add amount and nostr parameters
+  // Add amount and nostr parameters (URLSearchParams encodes once per NIP-57 Appendix B)
   url.searchParams.append("amount", amount.toString());
-  url.searchParams.append("nostr", encodeURIComponent(zapRequestEvent));
+  url.searchParams.append("nostr", zapRequestEvent);
 
   return url.toString();
 }

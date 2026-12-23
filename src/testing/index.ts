@@ -1,17 +1,18 @@
 /**
- * Node-only test support for integration suites and runnable examples.
+ * Test support for integration suites and runnable examples.
  *
- * This subpath is supported within the 0.x release line but is not intended
- * for production relay hosting. Its API may evolve between minor 0.x releases.
+ * Uses the in-memory WebSocket transport when `ws` is not installed (or on port 0
+ * fallback) and real TCP listeners when the optional peer dependency `ws` is present.
+ * Not intended for production relay hosting.
  */
-export { NostrRelay } from "../utils/ephemeral-relay";
-export type { NostrRelayOptions } from "../utils/ephemeral-relay";
+export { NostrRelay } from "../utils/ephemeral-relay.js";
+export type { NostrRelayOptions } from "../utils/ephemeral-relay.js";
 export {
   dispatchNip47ClientResponse,
   dispatchNip47ServiceRequest,
   dispatchRelayMessage,
   getRelaySocket,
-  installNostrTestRelay,
+  installPoolTestRelay,
   installNip46ClientEngineLifecycleHooks,
   installRelaySocket,
   invokeNip46BunkerConnect,
@@ -21,19 +22,19 @@ export {
   replaceRelayInboundValidator,
   scheduleRelayReconnect,
   waitForRelayValidation,
-} from "./behavior-controls";
+} from "./behavior-controls.js";
 export type {
   NIP46ClientEngineLifecycleHooks,
   NIP47RequestSender,
   NostrTestRelay,
   RelayTestSocket,
-} from "./behavior-controls";
+} from "./behavior-controls.js";
 
 import type {
   RelayEvent,
   RelayEventCallbacks,
   RelayInterface,
-} from "../types/nostr";
+} from "../types/nostr.js";
 
 /**
  * Framework-neutral callable used by relay test doubles. Test doubles need a

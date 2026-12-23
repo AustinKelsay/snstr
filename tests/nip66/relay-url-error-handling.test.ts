@@ -1,5 +1,5 @@
-import { createRelayDiscoveryEvent } from "../../src/nip66";
-import { RelayUrlValidationError } from "../../src/utils/relayUrl";
+import { createRelayDiscoveryEvent } from "../../src/nip66/index.js";
+import { RelayUrlValidationError } from "../../src/utils/relayUrl.js";
 
 describe("NIP-66 Relay URL Error Handling", () => {
   const testPubkey =

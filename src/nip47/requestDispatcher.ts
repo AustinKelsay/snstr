@@ -13,7 +13,7 @@ import {
   PayInvoiceParams,
   SignMessageParams,
   WalletImplementation,
-} from "./types";
+} from "./types.js";
 
 export interface NIP47RequestDispatcherOptions {
   wallet: WalletImplementation;

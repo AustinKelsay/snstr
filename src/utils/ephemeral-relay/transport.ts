@@ -1,19 +1,41 @@
 import { EventEmitter } from "events";
-import { WebSocket, WebSocketServer } from "ws";
+
+const WS_OPEN = 1;
 import {
   InMemoryWebSocketServer,
   registerInMemoryServer,
   unregisterInMemoryServer,
-} from "../inMemoryWebSocket";
-import { asDiagnosticArgument } from "../diagnostics";
-import type { DiagnosticLogger } from "../logger";
-import { maybeUnref } from "../timers";
+} from "../inMemoryWebSocket.js";
+import { asDiagnosticArgument } from "../diagnostics.js";
+import type { DiagnosticLogger } from "../logger.js";
+import { maybeUnref } from "../timers.js";
+
+/** Structural WebSocket interface so `snstr/testing` declarations stay free of `ws` type imports. */
+export interface EphemeralRelaySocket {
+  readonly readyState: number;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  terminate?(): void;
+  on(event: string, listener: (...args: unknown[]) => void): unknown;
+}
+
+/** Structural WebSocket server interface exposed by `NostrRelay.wss`. */
+export interface EphemeralRelayServer {
+  readonly clients: Set<EphemeralRelaySocket>;
+  address(): unknown;
+  close(callback?: (err?: Error) => void): void;
+  emit(event: string, ...args: unknown[]): boolean;
+  on(event: string, listener: (...args: unknown[]) => void): unknown;
+  once(event: string, listener: (...args: unknown[]) => void): unknown;
+  off(event: string, listener: (...args: unknown[]) => void): unknown;
+  removeAllListeners(event?: string): unknown;
+}
 
 export interface RelayTransport {
   readonly actualPort: number | null;
-  readonly server: WebSocketServer;
+  readonly server: EphemeralRelayServer;
   start(): Promise<void>;
-  broadcast(message: string, sender: WebSocket): void;
+  broadcast(message: string, sender: EphemeralRelaySocket): void;
   close(
     closeSessions: () => Promise<void>,
     forceSessions: () => void,
@@ -23,7 +45,7 @@ export interface RelayTransport {
 interface RelayTransportOptions {
   port: number;
   logger: DiagnosticLogger;
-  onConnection(socket: WebSocket): void;
+  onConnection(socket: EphemeralRelaySocket): void;
 }
 
 /** Create one private owner for Relay connection and shutdown mechanics. */
@@ -37,8 +59,8 @@ export function createRelayTransport(
 class ManagedRelayTransport implements RelayTransport {
   private readonly port: number;
   private readonly logger: DiagnosticLogger;
-  private readonly onConnection: (socket: WebSocket) => void;
-  private webSocketServer: WebSocketServer | null = null;
+  private readonly onConnection: (socket: EphemeralRelaySocket) => void;
+  private webSocketServer: EphemeralRelayServer | null = null;
   private inMemoryServer: InMemoryWebSocketServer | null = null;
   private acceptingConnections = false;
   private boundPort: number | null = null;
@@ -53,7 +75,7 @@ class ManagedRelayTransport implements RelayTransport {
     return this.boundPort;
   }
 
-  get server(): WebSocketServer {
+  get server(): EphemeralRelayServer {
     if (!this.webSocketServer) {
       throw new Error("websocket server not initialized");
     }
@@ -71,14 +93,39 @@ class ManagedRelayTransport implements RelayTransport {
       return;
     }
 
+    let WebSocketServerCtor: new (opts: {
+      port: number;
+      host: string;
+    }) => EphemeralRelayServer;
+    try {
+      const wsMod = (await import("ws")) as unknown as {
+        WebSocketServer: new (opts: {
+          port: number;
+          host: string;
+        }) => EphemeralRelayServer;
+      };
+      WebSocketServerCtor = wsMod.WebSocketServer;
+    } catch (error) {
+      if (this.port === 0) {
+        await this.startInMemory();
+        return;
+      }
+      throw new Error(
+        "snstr/testing TCP relay mode requires the optional peer dependency 'ws'. Install it with `npm install -D ws` or use port 0 for in-memory mode.",
+        { cause: error },
+      );
+    }
+
     await new Promise<void>((resolve, reject) => {
       try {
-        const server = new WebSocketServer({
+        const server = new WebSocketServerCtor({
           port: this.port,
           host: "127.0.0.1",
         });
         this.webSocketServer = server;
-        server.on("connection", (socket) => this.accept(socket));
+        server.on("connection", (socket) =>
+          this.accept(socket as EphemeralRelaySocket),
+        );
 
         const cleanup = () => {
           server.off("listening", onListening);
@@ -88,7 +135,7 @@ class ManagedRelayTransport implements RelayTransport {
         const onListening = () => {
           cleanup();
           server.on("error", (error) => this.handleRuntimeError(error));
-          const address = server.address();
+          const address = server.address?.();
           if (address && typeof address === "object" && "port" in address) {
             this.boundPort =
               typeof address.port === "number" && address.port > 0
@@ -131,9 +178,9 @@ class ManagedRelayTransport implements RelayTransport {
     });
   }
 
-  broadcast(message: string, sender: WebSocket): void {
+  broadcast(message: string, sender: EphemeralRelaySocket): void {
     this.server.clients.forEach((client) => {
-      if (client !== sender && client.readyState === WebSocket.OPEN) {
+      if (client !== sender && client.readyState === WS_OPEN) {
         client.send(message);
       }
     });
@@ -185,10 +232,10 @@ class ManagedRelayTransport implements RelayTransport {
     }
   }
 
-  private accept(socket: WebSocket): void {
+  private accept(socket: EphemeralRelaySocket): void {
     if (!this.acceptingConnections) {
       try {
-        socket.terminate();
+        socket.terminate?.();
       } catch {
         try {
           socket.close(1001, "Relay shutting down");
@@ -208,10 +255,10 @@ class ManagedRelayTransport implements RelayTransport {
     );
 
     this.inMemoryServer = server;
-    this.webSocketServer = server as unknown as WebSocketServer;
+    this.webSocketServer = server as unknown as EphemeralRelayServer;
     this.boundPort = port;
     server.on("connection", (socket: EventEmitter) =>
-      this.accept(socket as WebSocket),
+      this.accept(socket as unknown as EphemeralRelaySocket),
     );
     server.on("error", (error) => this.handleRuntimeError(error));
     this.acceptingConnections = true;
@@ -254,7 +301,7 @@ class ManagedRelayTransport implements RelayTransport {
     });
   }
 
-  private resetFailedWebSocketServer(server: WebSocketServer): void {
+  private resetFailedWebSocketServer(server: EphemeralRelayServer): void {
     server.removeAllListeners();
     try {
       server.close();
@@ -266,7 +313,7 @@ class ManagedRelayTransport implements RelayTransport {
     this.acceptingConnections = false;
   }
 
-  private closeWebSocketTransport(server: WebSocketServer): Promise<void> {
+  private closeWebSocketTransport(server: EphemeralRelayServer): Promise<void> {
     return new Promise((resolve) => {
       let timeout: NodeJS.Timeout | null = null;
       const finish = () => {

@@ -1,4 +1,4 @@
-import { NostrEvent, NostrFilter } from "./nostr";
+import { NostrEvent, NostrFilter } from "./nostr.js";
 
 /**
  * Message types for Nostr protocol communications as defined in NIP-01
@@ -81,7 +81,9 @@ export class NostrMessageParseError extends Error {
  */
 export interface RelayConnectionOptions {
   /** Optional canonical diagnostic logger. */
-  logger?: import("../utils/logger").DiagnosticLogger;
+  logger?: import("../utils/logger.js").DiagnosticLogger;
+  /** Optional instance-level WebSocket constructor (defaults to globalThis.WebSocket) */
+  webSocket?: typeof WebSocket;
   /** Connection timeout in milliseconds */
   connectionTimeout?: number;
   /** Delay between buffering events and processing them (ms) */

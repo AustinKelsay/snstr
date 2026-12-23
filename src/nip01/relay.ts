@@ -2,12 +2,14 @@ import {
   getInMemoryWebSocket,
   getWebSocketImplementation,
   registerRelayDisconnectObserver,
-} from "../utils/websocket";
+} from "../utils/websocket.js";
 import {
   NostrEvent,
   Filter,
   Subscription,
   RelayEvent,
+  RelayStatus,
+  RelayInterface,
   RelayEventHandler,
   RelayEventCallbacks,
   PublishOptions,
@@ -15,32 +17,42 @@ import {
   NIP20Prefix,
   ParsedOkReason,
   SubscriptionOptions,
-} from "../types/nostr";
+} from "../types/nostr.js";
 import {
   NostrClientMessage,
   NostrCloseMessage,
   NostrReqMessage,
   RelayConnectionOptions,
-} from "../types/protocol";
-import { NostrValidationError, validateRelayIngressEvent } from "./validation";
-import type { DiagnosticLogger } from "../utils/logger";
+} from "../types/protocol.js";
+import {
+  NostrValidationError,
+  validateRelayIngressEvent,
+} from "./validation.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   protectDiagnosticLogger,
   safeRelayDiagnostic,
-} from "../utils/diagnostics";
-import { getSecureRandom, secureRandomHex } from "../utils/security-validator";
-import { maybeUnref } from "../utils/timers";
-import { isLowercaseHexOfLength } from "../utils/wire-validation";
+} from "../utils/diagnostics.js";
+import {
+  getSecureRandom,
+  secureRandomHex,
+} from "../utils/security-validator.js";
+import { maybeUnref } from "../utils/timers.js";
 import {
   BivariantHandler,
   OpenEventLike,
   CloseEventLike,
   ErrorEventLike,
   MessageEventLike,
-} from "../utils/websocket-types";
-import { RelayEventStore } from "./relayEventStore";
+} from "../utils/websocket-types.js";
+import { RelayEventStore } from "./relayEventStore.js";
+import {
+  notifyRelayReplay,
+  notifyRelayUnsubscribe,
+  registerRelayStateAccessor,
+} from "./relay-hooks.js";
 
 type WebSocketLike = {
   readyState: number;
@@ -60,10 +72,12 @@ const WS_READY_STATE = {
   CLOSED: 3,
 } as const;
 
-export class Relay {
+export class Relay implements RelayInterface {
   private static readonly noopSocketHandler: BivariantHandler<unknown> =
     () => {};
-  private url: string;
+  public readonly url: string;
+  private _status: RelayStatus = RelayStatus.DISCONNECTED;
+  private readonly webSocketCtor?: typeof WebSocket;
   private ws: WebSocketLike | null = null;
   private connected = false;
   // Incremented to invalidate timers/handlers from older connection attempts (helps tests + teardown).
@@ -72,7 +86,11 @@ export class Relay {
   private disconnectGeneration = 0;
   private subscriptions: Map<string, Subscription> = new Map();
   private eventHandlers: RelayEventHandler = {};
-  private connectionPromise: Promise<boolean> | null = null;
+  private currentConnectAttempt: {
+    promise: Promise<boolean>;
+    waiters: number;
+    abort: (() => void) | null;
+  } | null = null;
   private relayDisconnectObserver: {
     attemptId: number;
     unregister: () => void;
@@ -86,11 +104,12 @@ export class Relay {
   private readonly eventStore = new RelayEventStore({
     onEviction: (message) => this.logger.debug(message),
   });
-  private bufferFlushInterval: NodeJS.Timeout | null = null;
+  private bufferFlushInterval: ReturnType<typeof setInterval> | null = null;
   private bufferFlushDelay = 50; // ms to wait before flushing event buffer
   // Reconnection parameters
   private reconnectAttempts = 0;
-  private reconnectTimer: NodeJS.Timeout | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingAutoReconnect = false;
   private autoReconnect = true; // Whether to automatically reconnect
   private maxReconnectAttempts = 10; // Maximum number of reconnection attempts
   private maxReconnectDelay = 30000; // Maximum delay between reconnect attempts (ms)
@@ -101,6 +120,7 @@ export class Relay {
 
   constructor(url: string, options: RelayConnectionOptions = {}) {
     this.url = url;
+    this.webSocketCtor = options.webSocket;
     this.logger = options.logger
       ? protectDiagnosticLogger(options.logger)
       : createDefaultDiagnosticLogger({
@@ -131,6 +151,16 @@ export class Relay {
       this.maxPastTimestampDrift =
         options.inboundValidation.maxPastTimestampDrift;
     }
+
+    registerRelayStateAccessor(this, {
+      hasSubscription: (subId: string) => this.subscriptions.has(subId),
+      getDisconnectGeneration: () => this.disconnectGeneration,
+    });
+  }
+
+  /** Current lifecycle status of this Relay connection. */
+  public get status(): RelayStatus {
+    return this._status;
   }
 
   /** Replace the diagnostic sink without changing Relay behavior. */
@@ -138,9 +168,86 @@ export class Relay {
     this.logger = protectDiagnosticLogger(logger);
   }
 
-  public async connect(): Promise<boolean> {
+  private waitForConnectionAttempt(
+    attempt: {
+      promise: Promise<boolean>;
+      waiters: number;
+      abort: (() => void) | null;
+    },
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    if (signal?.aborted) {
+      return Promise.resolve(false);
+    }
+
+    attempt.waiters++;
+    let settled = false;
+
+    const releaseWaiter = () => {
+      if (settled) return;
+      settled = true;
+      attempt.waiters = Math.max(0, attempt.waiters - 1);
+    };
+
+    if (!signal) {
+      return attempt.promise.then(
+        (ok) => {
+          releaseWaiter();
+          return ok;
+        },
+        () => {
+          releaseWaiter();
+          return false;
+        },
+      );
+    }
+
+    return new Promise<boolean>((resolve) => {
+      const onAbort = () => {
+        if (settled) return;
+        releaseWaiter();
+        if (attempt.waiters === 0) {
+          attempt.abort?.();
+        }
+        resolve(false);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+
+      attempt.promise.then(
+        (ok) => {
+          signal.removeEventListener("abort", onAbort);
+          if (settled) return;
+          releaseWaiter();
+          resolve(ok);
+        },
+        () => {
+          signal.removeEventListener("abort", onAbort);
+          if (settled) return;
+          releaseWaiter();
+          resolve(false);
+        },
+      );
+    });
+  }
+
+  public async connect(options?: { signal?: AbortSignal }): Promise<boolean> {
+    if (options?.signal?.aborted) {
+      return false;
+    }
     if (this.connected) return true;
-    if (this.connectionPromise) return this.connectionPromise;
+    if (this.currentConnectAttempt) {
+      return this.waitForConnectionAttempt(
+        this.currentConnectAttempt,
+        options?.signal,
+      );
+    }
+    if (this.reconnectTimer) {
+      this.cancelReconnect();
+      if (this.autoReconnect) {
+        this.pendingAutoReconnect = true;
+      }
+    }
+    this._status = RelayStatus.CONNECTING;
     this.clearRelayDisconnectObserver();
     this.clearRelayDisconnectFinalizer();
     const attemptId = ++this.connectionAttempt;
@@ -175,7 +282,24 @@ export class Relay {
       this.ws = null;
     }
 
-    // Create the connection promise
+    // Create the connection promise with per-attempt waiter/abort tracking
+    let abortedBySignal = false;
+    const attemptState: {
+      promise: Promise<boolean>;
+      waiters: number;
+      abort: (() => void) | null;
+    } = {
+      promise: Promise.resolve(false),
+      waiters: 0,
+      abort: null,
+    };
+    let attemptSettled = false;
+    const clearCurrentAttempt = () => {
+      attemptSettled = true;
+      if (this.currentConnectAttempt === attemptState) {
+        this.currentConnectAttempt = null;
+      }
+    };
     const connectionPromise = new Promise<boolean>((resolve, reject) => {
       try {
         const inMemorySocket = getInMemoryWebSocket(this.url) as
@@ -184,7 +308,7 @@ export class Relay {
         if (inMemorySocket) {
           this.ws = inMemorySocket;
         } else {
-          const WS = getWebSocketImplementation();
+          const WS = this.webSocketCtor ?? getWebSocketImplementation();
           this.ws = new WS(this.url) as unknown as WebSocketLike;
         }
 
@@ -194,18 +318,23 @@ export class Relay {
         }
 
         // Set up connection timeout
+        let abortHandler: (() => void) | null = null;
+        const cleanupConnectGuards = () => {
+          clearTimeout(timeoutId);
+          if (abortHandler && attemptState.abort === abortHandler) {
+            attemptState.abort = null;
+            abortHandler = null;
+          }
+        };
+
         const timeoutId = setTimeout(() => {
           if (attemptId !== this.connectionAttempt) return;
           // Only run this if we haven't connected yet
-          if (this.ws && !this.connected) {
-            this.triggerEvent(
-              RelayEvent.Error,
-              this.url,
-              new Error("connection timeout"),
-            );
+          if (this.ws === socket && !this.connected) {
+            cleanupConnectGuards();
             try {
               this.detachSocketHandlers(socket);
-              const nodeWs = this.ws as unknown as {
+              const nodeWs = socket as unknown as {
                 readyState?: number;
                 close?: () => void;
                 terminate?: () => void;
@@ -223,48 +352,105 @@ export class Relay {
               ) {
                 nodeWs.terminate();
               } else {
-                this.ws.close();
+                socket.close();
               }
             } catch (e) {
               // Ignore errors during force close
             }
-            this.ws = null;
-            this.connectionPromise = null;
+            if (this.ws === socket) {
+              this.ws = null;
+            }
+            this._status = RelayStatus.DISCONNECTED;
+            clearCurrentAttempt();
             this.clearRelayDisconnectObserver(attemptId);
             this.clearRelayDisconnectFinalizer(attemptId);
-            // Invalidate this attempt so any late socket events are ignored.
-            // Auto-reconnect is handled in the catch() block below.
+            // Invalidate this attempt before notifying listeners so a re-entrant
+            // retry inside RelayEvent.Error starts a clean new attempt.
             this.connectionAttempt++;
             reject(new Error("connection timeout"));
+            this.triggerEvent(
+              RelayEvent.Error,
+              this.url,
+              new Error("connection timeout"),
+            );
           }
         }, this.connectionTimeout);
         maybeUnref(timeoutId);
+
+        abortHandler = () => {
+          if (attemptId !== this.connectionAttempt) return;
+          abortedBySignal = true;
+          cleanupConnectGuards();
+          try {
+            this.detachSocketHandlers(socket);
+            socket.terminate?.();
+            socket.close();
+          } catch {
+            // Ignore close errors during abort
+          }
+          this.ws = null;
+          this.connected = false;
+          this._status = RelayStatus.DISCONNECTED;
+          clearCurrentAttempt();
+          this.clearRelayDisconnectObserver(attemptId);
+          this.clearRelayDisconnectFinalizer(attemptId);
+          this.connectionAttempt++;
+          reject(new Error("connection aborted"));
+        };
+        attemptState.abort = abortHandler;
 
         let closeHandled = false;
         const finalizeClose = (userInitiated = false) => {
           if (closeHandled) return;
           if (!userInitiated && attemptId !== this.connectionAttempt) return;
           closeHandled = true;
-          clearTimeout(timeoutId);
+          cleanupConnectGuards();
           const wasConnected = this.connected;
           this.connected = false;
+          this._status = userInitiated
+            ? RelayStatus.CLOSED
+            : RelayStatus.DISCONNECTED;
           this.clearBufferFlush(); // Clear the event buffer flush interval
-          this.triggerEvent(RelayEvent.Disconnect, this.url);
+          this.pendingValidationCounts.clear();
+          this.pendingEoseSubscriptions.clear();
           this.clearRelayDisconnectObserver(attemptId);
           this.clearRelayDisconnectFinalizer(attemptId);
+          clearCurrentAttempt();
+
+          // Invalidate this connection attempt before notifying listeners so
+          // re-entrant connect() calls start fresh and late frames/validations
+          // from the dropped socket cannot fire stale EOSEs.
+          if (attemptId === this.connectionAttempt) {
+            this.connectionAttempt++;
+          }
+
+          // Mark pending auto-reconnect before notifying Disconnect listeners
+          // so that if a listener starts a retry and later aborts it via signal,
+          // the relay still preserves automatic recovery unless disconnected.
+          if (this.autoReconnect && wasConnected && !userInitiated) {
+            this.pendingAutoReconnect = true;
+          }
 
           // Only reject the promise if we're still waiting to connect
           if (!wasConnected) {
             this.detachSocketHandlers(socket);
-            this.connectionPromise = null;
-            // Invalidate this attempt so any late socket events are ignored.
-            // Auto-reconnect is handled in the catch() block below.
-            this.connectionAttempt++;
             reject(new Error("connection closed"));
           }
 
-          // Schedule reconnection if auto-reconnect is enabled
-          if (this.autoReconnect && wasConnected && !userInitiated) {
+          this.triggerEvent(RelayEvent.Disconnect, this.url);
+
+          // Schedule reconnection if auto-reconnect is enabled and no listener
+          // explicitly disconnected, reconnected, or started a fresh connect attempt.
+          if (
+            this.autoReconnect &&
+            wasConnected &&
+            !userInitiated &&
+            disconnectGenAtStart === this.disconnectGeneration &&
+            this.connectionAttempt === attemptId + 1 &&
+            !this.connected &&
+            !this.currentConnectAttempt
+          ) {
+            this.pendingAutoReconnect = false;
             this.scheduleReconnect();
           }
         };
@@ -275,8 +461,11 @@ export class Relay {
 
         socket.onopen = () => {
           if (attemptId !== this.connectionAttempt) return;
-          clearTimeout(timeoutId);
+          cleanupConnectGuards();
           this.connected = true;
+          this._status = RelayStatus.CONNECTED;
+          this.pendingAutoReconnect = false;
+          clearCurrentAttempt();
           this.resetReconnectAttempts(); // Reset reconnect counter on successful connection
           this.setupBufferFlush(); // Set up the event buffer flush interval
           this.clearRelayDisconnectObserver();
@@ -286,6 +475,54 @@ export class Relay {
               finalizeClose(),
             ),
           };
+          // Re-send any active subscriptions (e.g. after automatic reconnection)
+          for (const [subId, subscription] of [
+            ...this.subscriptions.entries(),
+          ]) {
+            if (
+              attemptId !== this.connectionAttempt ||
+              !this.connected ||
+              this.ws !== socket
+            ) {
+              break;
+            }
+            if (this.subscriptions.get(subId) !== subscription) {
+              continue;
+            }
+            try {
+              const reqMessage: NostrReqMessage = [
+                "REQ",
+                subId,
+                ...subscription.filters,
+              ];
+              notifyRelayReplay(this, subId);
+              if (
+                attemptId !== this.connectionAttempt ||
+                !this.connected ||
+                this.ws !== socket ||
+                this.subscriptions.get(subId) !== subscription
+              ) {
+                continue;
+              }
+              socket.send(JSON.stringify(reqMessage));
+            } catch (error) {
+              this.logger.warn(
+                "Failed to restore subscription after reconnect",
+                {
+                  failureType: diagnosticFailureType(error),
+                  relay: safeRelayDiagnostic(this.url),
+                },
+              );
+            }
+          }
+          if (
+            attemptId !== this.connectionAttempt ||
+            !this.connected ||
+            this.ws !== socket
+          ) {
+            resolve(false);
+            return;
+          }
           this.triggerEvent(RelayEvent.Connect, this.url);
           resolve(true);
         };
@@ -294,22 +531,26 @@ export class Relay {
 
         socket.onerror = (error) => {
           if (attemptId !== this.connectionAttempt) return;
-          clearTimeout(timeoutId);
-          this.triggerEvent(RelayEvent.Error, this.url, error);
+          cleanupConnectGuards();
 
-          // Only reject the promise if we haven't connected yet
-          if (!this.connected && this.connectionPromise) {
+          // Finalize a failed pre-open attempt before notifying listeners so a
+          // re-entrant relay.connect() inside RelayEvent.Error starts a fresh attempt.
+          if (!this.connected && !attemptSettled) {
             this.detachSocketHandlers(socket);
-            this.connectionPromise = null;
+            if (this.ws === socket) {
+              this.ws = null;
+            }
+            this._status = RelayStatus.DISCONNECTED;
+            clearCurrentAttempt();
             this.clearRelayDisconnectObserver(attemptId);
             this.clearRelayDisconnectFinalizer(attemptId);
-            // Invalidate this attempt so any late socket events are ignored.
-            // Auto-reconnect is handled in the catch() block below.
             this.connectionAttempt++;
             reject(
               error instanceof Error ? error : new Error("websocket error"),
             );
           }
+
+          this.triggerEvent(RelayEvent.Error, this.url, error);
         };
 
         socket.onmessage = (message) => {
@@ -323,21 +564,51 @@ export class Relay {
         };
       } catch (error) {
         // Handle errors during WebSocket creation
-        this.connectionPromise = null;
+        this.ws = null;
+        this._status = RelayStatus.DISCONNECTED;
+        clearCurrentAttempt();
         this.clearRelayDisconnectObserver(attemptId);
         this.clearRelayDisconnectFinalizer(attemptId);
         reject(error);
       }
     }).catch((_error) => {
-      // If the user explicitly disconnected while connect() was in-flight, don't log or reconnect.
+      // Clear this attempt first (no-op if a newer connect() already replaced it)
+      // so a synchronous WebSocket constructor failure does not mistake itself for
+      // a newer active attempt and suppress autoReconnect.
+      clearCurrentAttempt();
+
+      // If the user explicitly disconnected while connect() was in-flight,
+      // don't log or schedule background auto-reconnect.
       if (disconnectGenAtStart !== this.disconnectGeneration) {
         return false as boolean;
       }
 
+      // If aborted via caller signal, don't log; preserve auto-reconnect only if
+      // an involuntary drop had deferred automatic recovery to this attempt.
+      if (abortedBySignal) {
+        if (
+          this.pendingAutoReconnect &&
+          this.autoReconnect &&
+          !this.connected &&
+          !this.currentConnectAttempt &&
+          this.connectionAttempt === attemptId + 1
+        ) {
+          this.pendingAutoReconnect = false;
+          this.scheduleReconnect();
+        }
+        return false as boolean;
+      }
+
       // If the attempt was invalidated by its own handlers (timeout/onerror/onclose before connect),
-      // suppress logs but still honor autoReconnect.
+      // suppress logs and honor autoReconnect only if no newer attempt superseded it.
       if (attemptId !== this.connectionAttempt) {
-        if (this.autoReconnect) {
+        if (
+          this.autoReconnect &&
+          !this.connected &&
+          !this.currentConnectAttempt &&
+          this.connectionAttempt === attemptId + 1
+        ) {
+          this.pendingAutoReconnect = false;
           this.scheduleReconnect();
         }
         return false as boolean;
@@ -349,56 +620,73 @@ export class Relay {
         relay: safeRelayDiagnostic(this.url),
       });
 
-      // Schedule reconnection if auto-reconnect is enabled
-      if (this.autoReconnect) {
+      // Schedule reconnection if auto-reconnect is enabled and no newer attempt is active
+      if (
+        this.autoReconnect &&
+        !this.connected &&
+        !this.currentConnectAttempt
+      ) {
+        this.pendingAutoReconnect = false;
         this.scheduleReconnect();
       }
 
       return false as boolean; // Explicit type assertion
     });
 
-    // Store the promise for future connect() calls to return
-    this.connectionPromise = connectionPromise;
+    // Store the attempt for concurrent connect() callers to share
+    attemptState.promise = connectionPromise;
+    if (!attemptSettled) {
+      this.currentConnectAttempt = attemptState;
+    }
 
     // Create a separate promise chain to handle cleanup
     // This ensures the original promise is not modified
     connectionPromise.then(
       () => {
-        // Only clean up if this is still the active connection promise
-        if (this.connectionPromise === connectionPromise) {
-          this.connectionPromise = null;
-        }
+        clearCurrentAttempt();
       },
       () => {
-        // Also clean up on rejection
-        if (this.connectionPromise === connectionPromise) {
-          this.connectionPromise = null;
-        }
+        clearCurrentAttempt();
       },
     );
 
-    return this.connectionPromise;
+    return this.waitForConnectionAttempt(attemptState, options?.signal);
   }
 
   public disconnect(): void {
     // Mark this as a user-initiated teardown so auto-reconnect doesn't keep the process alive.
     this.disconnectGeneration++;
+    this.pendingAutoReconnect = false;
+    this.currentConnectAttempt = null;
     const disconnectFinalizer = this.relayDisconnectFinalizer;
     // Invalidate any in-flight connect attempt so its timers/handlers become no-ops.
     this.connectionAttempt++;
-    this.connectionPromise = null;
     this.clearRelayDisconnectObserver();
 
     // Cancel any scheduled reconnection
     this.cancelReconnect();
+    const removedSubIds = [...this.subscriptions.keys()];
+    for (const sub of this.subscriptions.values()) {
+      if (sub.eoseTimer) {
+        clearTimeout(sub.eoseTimer);
+      }
+    }
     this.subscriptions.clear();
     this.eventStore.clear();
     this.pendingValidationCounts.clear();
     this.pendingEoseSubscriptions.clear();
     this.clearBufferFlush();
 
+    const notifyRemovedSubs = () => {
+      for (const subId of removedSubIds) {
+        notifyRelayUnsubscribe(this, subId);
+      }
+    };
+
     if (!this.ws) {
       this.connected = false;
+      this._status = RelayStatus.CLOSED;
+      notifyRemovedSubs();
       return;
     }
 
@@ -451,8 +739,18 @@ export class Relay {
       // Reset all state variables
       this.ws = null;
       this.connected = false;
+      this._status = RelayStatus.CLOSED;
       disconnectFinalizer?.finalize(true);
+      notifyRemovedSubs();
     }
+  }
+
+  public [Symbol.dispose](): void {
+    this.disconnect();
+  }
+
+  public async [Symbol.asyncDispose](): Promise<void> {
+    this.disconnect();
   }
 
   private detachSocketHandlers(socket: WebSocketLike | null): void {
@@ -528,6 +826,7 @@ export class Relay {
     const reconnectDelay = baseDelay + jitter;
     const reconnectGeneration = this.disconnectGeneration;
 
+    this._status = RelayStatus.RECONNECTING;
     const reconnectTimer = setTimeout(() => {
       // A cancelled callback can already be queued, and an older callback can
       // run after a replacement timer is installed. Only the currently owned
@@ -559,6 +858,9 @@ export class Relay {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
+    if (this._status === RelayStatus.RECONNECTING) {
+      this._status = RelayStatus.DISCONNECTED;
+    }
   }
 
   /**
@@ -575,8 +877,9 @@ export class Relay {
   public setAutoReconnect(enable: boolean): void {
     this.autoReconnect = enable;
 
-    // If disabling, cancel any pending reconnect
+    // If disabling, cancel any pending reconnect and clear deferred recovery intent
     if (!enable) {
+      this.pendingAutoReconnect = false;
       this.cancelReconnect();
     }
   }
@@ -684,13 +987,16 @@ export class Relay {
     options: PublishOptions = {},
     ackEventId?: string,
   ): Promise<PublishResponse> {
+    if (options.signal?.aborted) {
+      return { success: false, reason: "aborted", relay: this.url };
+    }
     if (!this.connected) {
       try {
-        const connected = await this.connect();
+        const connected = await this.connect({ signal: options.signal });
         if (!connected) {
           return {
             success: false,
-            reason: "connection_failed",
+            reason: options.signal?.aborted ? "aborted" : "connection_failed",
             relay: this.url,
           };
         }
@@ -703,6 +1009,10 @@ export class Relay {
           relay: this.url,
         };
       }
+    }
+
+    if (options.signal?.aborted) {
+      return { success: false, reason: "aborted", relay: this.url };
     }
 
     if (
@@ -721,7 +1031,7 @@ export class Relay {
 
       return new Promise<PublishResponse>((resolve) => {
         const timeout = options.timeout ?? 10000;
-        let timeoutId: NodeJS.Timeout | null = null;
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
 
         const extractErrorEventId = (error: unknown): string | undefined => {
           if (
@@ -783,10 +1093,16 @@ export class Relay {
           resolve({ success: false, reason: "disconnected", relay: this.url });
         };
 
+        const handleAbort = () => {
+          cleanup();
+          resolve({ success: false, reason: "aborted", relay: this.url });
+        };
+
         const cleanup = () => {
           this.off(RelayEvent.OK, handleOk);
           this.off(RelayEvent.Error, handleError);
           this.off(RelayEvent.Disconnect, handleDisconnect);
+          options.signal?.removeEventListener("abort", handleAbort);
           if (timeoutId) clearTimeout(timeoutId);
           timeoutId = null;
         };
@@ -794,12 +1110,18 @@ export class Relay {
         this.on(RelayEvent.OK, handleOk);
         this.on(RelayEvent.Error, handleError);
         this.on(RelayEvent.Disconnect, handleDisconnect);
+        if (options.signal) {
+          if (options.signal.aborted) {
+            handleAbort();
+            return;
+          }
+          options.signal.addEventListener("abort", handleAbort, { once: true });
+        }
 
         timeoutId = setTimeout(() => {
           cleanup();
           resolve({ success: false, reason: "timeout", relay: this.url });
         }, timeout);
-        maybeUnref(timeoutId);
 
         try {
           this.ws!.send(JSON.stringify(message));
@@ -848,7 +1170,7 @@ export class Relay {
             if (!this._isValidNip01FilterIdentifier(item)) {
               const fieldName = field as string;
               throw new NostrValidationError(
-                `Invalid NIP-01 filter value for '${fieldName}': item '${item}' is not a 64-character lowercase hex string.`,
+                `Invalid NIP-01 filter value for '${fieldName}': item '${item}' is not a 1-64 character lowercase hex string.`,
                 fieldName,
                 filter,
               );
@@ -878,7 +1200,16 @@ export class Relay {
 
     if (this.connected && this.ws) {
       const message: NostrReqMessage = ["REQ", id, ...filters];
-      this.ws.send(JSON.stringify(message));
+      try {
+        this.ws.send(JSON.stringify(message));
+      } catch (error) {
+        if (subscription.eoseTimer) {
+          clearTimeout(subscription.eoseTimer);
+        }
+        this.subscriptions.delete(id);
+        this.eventStore.deleteBuffer(id);
+        throw error;
+      }
     }
 
     return id;
@@ -894,6 +1225,7 @@ export class Relay {
     this.eventStore.deleteBuffer(id);
     this.pendingEoseSubscriptions.delete(id);
     this.pendingValidationCounts.delete(id);
+    notifyRelayUnsubscribe(this, id);
 
     if (this.connected && this.ws) {
       const message: NostrCloseMessage = ["CLOSE", id];
@@ -921,12 +1253,14 @@ export class Relay {
 
         const subscriptionAtIngress = this.subscriptions.get(subscriptionId);
         if (!subscriptionAtIngress) break;
+        const attemptAtIngress = this.connectionAttempt;
 
         this.incrementPendingValidation(subscriptionId);
 
         this.validateInboundEvent(event)
           .then((validatedEvent) => {
             if (
+              attemptAtIngress !== this.connectionAttempt ||
               this.subscriptions.get(subscriptionId) !== subscriptionAtIngress
             ) {
               return;
@@ -934,6 +1268,7 @@ export class Relay {
             this.processValidatedEvent(validatedEvent, subscriptionId);
           })
           .catch((error) => {
+            if (attemptAtIngress !== this.connectionAttempt) return;
             this.triggerEvent(
               RelayEvent.Error,
               this.url,
@@ -943,7 +1278,9 @@ export class Relay {
             );
           })
           .finally(() => {
-            this.decrementPendingValidation(subscriptionId);
+            if (attemptAtIngress === this.connectionAttempt) {
+              this.decrementPendingValidation(subscriptionId);
+            }
           });
 
         break;
@@ -996,11 +1333,20 @@ export class Relay {
         const messageStr =
           typeof message === "string" ? message : String(message || "");
 
-        this.triggerEvent(RelayEvent.Closed, subIdStr, messageStr);
-        // Remove the subscription from our map since the relay closed it
+        // Clean up subscription state and pending buffers BEFORE emitting Closed
+        // so listeners immediately observe the subscription as removed.
         if (typeof subscriptionId === "string") {
+          const subscription = this.subscriptions.get(subscriptionId);
+          if (subscription?.eoseTimer) {
+            clearTimeout(subscription.eoseTimer);
+            subscription.eoseTimer = undefined;
+          }
           this.subscriptions.delete(subscriptionId);
+          this.eventStore.deleteBuffer(subscriptionId);
+          this.pendingEoseSubscriptions.delete(subscriptionId);
+          this.pendingValidationCounts.delete(subscriptionId);
         }
+        this.triggerEvent(RelayEvent.Closed, subIdStr, messageStr);
         break;
       }
       case "AUTH": {
@@ -1095,7 +1441,8 @@ export class Relay {
     const callbacks = this.eventHandlers[event];
 
     if (callbacks && Array.isArray(callbacks)) {
-      callbacks.forEach((callback) => {
+      const snapshot = [...callbacks];
+      snapshot.forEach((callback) => {
         if (typeof callback === "function") {
           try {
             // Directly call the callback with the spread arguments.
@@ -1323,8 +1670,13 @@ export class Relay {
     return result;
   }
 
-  // New private helper method for validating NIP-01 filter identifiers
+  // New private helper method for validating NIP-01 filter identifiers (1–64 lowercase hex)
   private _isValidNip01FilterIdentifier(value: unknown): value is string {
-    return isLowercaseHexOfLength(value, 64);
+    return (
+      typeof value === "string" &&
+      value.length >= 1 &&
+      value.length <= 64 &&
+      /^[0-9a-f]+$/.test(value)
+    );
   }
 }

@@ -1,7 +1,7 @@
-import type { RelayConnectionOptions } from "../types/protocol";
-import { isValidRelayUrl } from "../nip19";
-import { normalizeRelayUrl, preprocessRelayUrl } from "../utils/relayUrl";
-import { Relay } from "./relay";
+import type { RelayConnectionOptions } from "../types/protocol.js";
+import { isValidRelayUrl } from "../nip19/index.js";
+import { normalizeRelayUrl, preprocessRelayUrl } from "../utils/relayUrl.js";
+import { Relay } from "./relay.js";
 
 export interface RelayRegistration {
   url: string;

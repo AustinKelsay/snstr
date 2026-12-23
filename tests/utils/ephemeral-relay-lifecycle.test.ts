@@ -1,11 +1,11 @@
-import type { DiagnosticLogger } from "../../src/utils/logger";
-import type { NostrEvent } from "../../src/types/nostr";
-import { Relay } from "../../src/nip01/relay";
-import { RelayEvent } from "../../src/types/nostr";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
+import type { NostrEvent } from "../../src/types/nostr.js";
+import { Relay } from "../../src/nip01/relay.js";
+import { RelayEvent } from "../../src/types/nostr.js";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
-import { createEvent, createSignedEvent } from "../../src/nip01/event";
-import { getPublicKey } from "../../src/utils/crypto";
+import { createEvent, createSignedEvent } from "../../src/nip01/event.js";
+import { getPublicKey } from "../../src/utils/crypto.js";
 
 const PRIVATE_KEY = "1".repeat(64);
 
@@ -24,11 +24,11 @@ async function createRelayEvent(content: string): Promise<NostrEvent> {
 }
 
 function createDiagnosticLogger() {
-  const error = jest.fn();
-  const warn = jest.fn();
-  const info = jest.fn();
-  const debug = jest.fn();
-  const trace = jest.fn();
+  const error = vi.fn();
+  const warn = vi.fn();
+  const info = vi.fn();
+  const debug = vi.fn();
+  const trace = vi.fn();
   const logger: DiagnosticLogger = { error, warn, info, debug, trace };
 
   return { logger, error, warn, info, debug, trace };
@@ -40,18 +40,18 @@ function createThrowingDiagnosticLogger(): DiagnosticLogger {
   };
 
   return {
-    error: jest.fn(throwDiagnosticError),
-    warn: jest.fn(throwDiagnosticError),
-    info: jest.fn(throwDiagnosticError),
-    debug: jest.fn(throwDiagnosticError),
-    trace: jest.fn(throwDiagnosticError),
+    error: vi.fn(throwDiagnosticError),
+    warn: vi.fn(throwDiagnosticError),
+    info: vi.fn(throwDiagnosticError),
+    debug: vi.fn(throwDiagnosticError),
+    trace: vi.fn(throwDiagnosticError),
   };
 }
 
 function spyOnConsoleDiagnostics() {
-  const log = jest.spyOn(console, "log").mockImplementation(() => {});
-  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
-  const error = jest.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
 
   return {
     log,
@@ -96,7 +96,7 @@ async function waitFor(
 }
 
 async function expectRestartClearsTransientState(): Promise<void> {
-  const { NostrRelay } = await import("../../src/testing");
+  const { NostrRelay } = await import("../../src/testing/index.js");
   const relay = new NostrRelay(0);
   await relay.start();
   const publisher = new Relay(relay.url, {
@@ -163,7 +163,7 @@ describe("NostrRelay lifecycle", () => {
     const consoleDiagnostics = spyOnConsoleDiagnostics();
 
     try {
-      const { NostrRelay } = await import("../../src/testing");
+      const { NostrRelay } = await import("../../src/testing/index.js");
       new NostrRelay(0);
 
       expect(consoleDiagnostics.log).not.toHaveBeenCalled();
@@ -181,7 +181,7 @@ describe("NostrRelay lifecycle", () => {
 
     try {
       process.env["DEBUG"] = "true";
-      const { NostrRelay } = await import("../../src/testing");
+      const { NostrRelay } = await import("../../src/testing/index.js");
       const relay = new NostrRelay(0);
       let client: Relay | null = null;
 
@@ -214,7 +214,7 @@ describe("NostrRelay lifecycle", () => {
   });
 
   test("reports lifecycle diagnostics only through an injected logger", async () => {
-    const { NostrRelay } = await import("../../src/testing");
+    const { NostrRelay } = await import("../../src/testing/index.js");
     const { logger, info } = createDiagnosticLogger();
     const relay = new NostrRelay(0, { logger });
 
@@ -228,7 +228,7 @@ describe("NostrRelay lifecycle", () => {
   });
 
   test("reports server errors that occur after startup", async () => {
-    const { NostrRelay } = await import("../../src/testing");
+    const { NostrRelay } = await import("../../src/testing/index.js");
     const { logger, warn } = createDiagnosticLogger();
     const relay = new NostrRelay(0, { logger });
 
@@ -247,7 +247,7 @@ describe("NostrRelay lifecycle", () => {
   });
 
   test("a throwing diagnostic logger cannot alter Relay lifecycle behavior", async () => {
-    const { NostrRelay } = await import("../../src/testing");
+    const { NostrRelay } = await import("../../src/testing/index.js");
     const relay = new NostrRelay(0, {
       logger: createThrowingDiagnosticLogger(),
     });
@@ -272,7 +272,7 @@ describe("NostrRelay lifecycle", () => {
   });
 
   test("a failed fixed-port start can retry after the port is released", async () => {
-    const { NostrRelay } = await import("../../src/testing");
+    const { NostrRelay } = await import("../../src/testing/index.js");
     const blocker = createServer();
     await new Promise<void>((resolve, reject) => {
       blocker.once("error", reject);
@@ -306,7 +306,7 @@ describe("NostrRelay lifecycle", () => {
   });
 
   test("the legacy numeric purge interval remains compatible", async () => {
-    const { NostrRelay } = await import("../../src/testing");
+    const { NostrRelay } = await import("../../src/testing/index.js");
     const relay = new NostrRelay(0, 0.01);
     const event = await createRelayEvent("legacy purge interval");
 
@@ -322,7 +322,7 @@ describe("NostrRelay lifecycle", () => {
   });
 
   test("a repeated close waits for the active shutdown", async () => {
-    const { NostrRelay } = await import("../../src/testing");
+    const { NostrRelay } = await import("../../src/testing/index.js");
     const relay = new NostrRelay(0);
     await relay.start();
 
@@ -338,7 +338,7 @@ describe("NostrRelay lifecycle", () => {
   });
 
   test("close disconnects an active Relay before it resolves", async () => {
-    const { NostrRelay } = await import("../../src/testing");
+    const { NostrRelay } = await import("../../src/testing/index.js");
     const relay = new NostrRelay(0);
     await relay.start();
     const client = new Relay(relay.url, {
@@ -363,7 +363,7 @@ describe("NostrRelay lifecycle", () => {
   });
 
   test("shutdown does not accept a new Relay connection", async () => {
-    const { NostrRelay } = await import("../../src/testing");
+    const { NostrRelay } = await import("../../src/testing/index.js");
     const relay = new NostrRelay(0);
     await relay.start();
     const firstClient = new Relay(relay.url, {
@@ -399,7 +399,7 @@ describe("NostrRelay lifecycle", () => {
 
   test("in-memory close waits for observable Relay cleanup", async () => {
     await withInMemoryTransport(async () => {
-      const { NostrRelay } = await import("../../src/testing");
+      const { NostrRelay } = await import("../../src/testing/index.js");
       const relay = new NostrRelay(0);
       let disconnected = false;
 
@@ -426,7 +426,7 @@ describe("NostrRelay lifecycle", () => {
   });
 
   test("restart waits for shutdown and accepts a new Relay connection", async () => {
-    const { NostrRelay } = await import("../../src/testing");
+    const { NostrRelay } = await import("../../src/testing/index.js");
     const { logger, info } = createDiagnosticLogger();
     const relay = new NostrRelay(0, { logger });
     await relay.start();
@@ -474,12 +474,12 @@ describe("NostrRelay lifecycle", () => {
   test("a purge interval does not keep an in-memory Relay process alive", async () => {
     const script = [
       "globalThis.Bun = {};",
-      "const { NostrRelay } = require('./src/testing');",
-      "new NostrRelay(0, { purgeInterval: 0.01 }).start();",
+      "const { NostrRelay } = await import('./src/testing/index.ts');",
+      "await new NostrRelay(0, { purgeInterval: 0.01 }).start();",
     ].join("\n");
     const child = spawn(
       process.execPath,
-      ["-r", "ts-node/register/transpile-only", "-e", script],
+      ["--import", "tsx", "--input-type=module", "-e", script],
       { cwd: process.cwd(), stdio: "ignore" },
     );
 

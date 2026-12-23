@@ -1,11 +1,17 @@
-import { Nostr } from "../nip01/nostr";
-import { NostrEvent } from "../types/nostr";
-import { signEvent } from "../utils/crypto";
-import { getEventHash } from "../nip01/event";
-import { getUnixTime } from "../utils/time";
-import { createEvent, createSignedEvent } from "../nip01/event";
-import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04";
-import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44";
+import { RelayPool, type SubscriptionHandle } from "../nip01/relayPool.js";
+import { NostrEvent, RelayEvent, RelayStatus } from "../types/nostr.js";
+import { signEvent } from "../utils/crypto.js";
+import { getEventHash } from "../nip01/event.js";
+import { getUnixTime } from "../utils/time.js";
+import { createEvent, createSignedEvent } from "../nip01/event.js";
+import {
+  encrypt as encryptNIP04,
+  decrypt as decryptNIP04,
+} from "../nip04/index.js";
+import {
+  encrypt as encryptNIP44,
+  decrypt as decryptNIP44,
+} from "../nip44/index.js";
 import {
   NIP47Method,
   NIP47Request,
@@ -19,17 +25,17 @@ import {
   NIP47NotificationType,
   NIP47ResponseResult,
   NIP47EncryptionScheme,
-} from "./types";
+} from "./types.js";
 import {
   validateArrayAccess,
   safeArrayAccess,
   SecurityValidationError,
-} from "../utils/security-validator";
-import { maybeUnref } from "../utils/timers";
-import { Logger, LogLevel } from "../utils/logger";
-import type { DiagnosticLogger } from "../utils/logger";
-import { dispatchNIP47Request } from "./requestDispatcher";
-import { NIP47RequestParseError, parseNIP47Request } from "./protocol";
+} from "../utils/security-validator.js";
+import { maybeUnref } from "../utils/timers.js";
+import { Logger, LogLevel } from "../utils/logger.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import { dispatchNIP47Request } from "./requestDispatcher.js";
+import { NIP47RequestParseError, parseNIP47Request } from "./protocol.js";
 
 /**
  * TTL Map implementation with automatic cleanup
@@ -38,7 +44,7 @@ class TTLMap<K, V> {
   private store = new Map<K, { value: V; expiry: number }>();
   private maxSize: number;
   private ttlMs: number;
-  private cleanupInterval: NodeJS.Timeout | null = null;
+  private cleanupInterval: ReturnType<typeof setInterval> | null = null;
 
   constructor(ttlMs: number = 60000, maxSize: number = 1000) {
     this.ttlMs = ttlMs;
@@ -166,6 +172,9 @@ export interface NostrWalletServiceOptions {
    */
   encryptionSchemes?: NIP47EncryptionScheme[];
 
+  /** Optional shared RelayPool instance */
+  pool?: RelayPool;
+
   /** Optional logger. WARN/ERROR are enabled; INFO/DEBUG/TRACE are suppressed by default. */
   logger?: DiagnosticLogger;
 }
@@ -181,19 +190,21 @@ export class NostrWalletService {
   private privkey: string;
   private relays: string[];
   private name: string;
-  private client: Nostr;
+  private pool: RelayPool;
+  private ownsPool: boolean;
   private logger: DiagnosticLogger;
   private supportedMethods: NIP47Method[];
   private supportedNotificationTypes: NIP47NotificationType[];
   private supportedEncryption: NIP47EncryptionScheme[];
   private walletImpl: WalletImplementation;
-  private subIds: string[] = [];
+  private subscription: SubscriptionHandle | null = null;
   private authorizedClients: string[] = [];
   private requestEncryption: TTLMap<string, NIP47EncryptionScheme>; // Track encryption per request with TTL
   private initialized = false;
   private initializationPromise: Promise<void> | null = null;
   private disconnectionPromise: Promise<void> | null = null;
   private lifecycleGeneration = 0;
+  private lifecycleAbortController = new AbortController();
 
   constructor(
     options: NostrWalletServiceOptions,
@@ -226,7 +237,18 @@ export class NostrWalletService {
       NIP47EncryptionScheme.NIP04,
     ];
     this.walletImpl = walletImpl;
-    this.client = new Nostr(this.relays);
+    if (options.pool) {
+      this.pool = options.pool;
+      this.ownsPool = false;
+      for (const relay of this.relays) {
+        this.pool.addRelay(relay);
+      }
+    } else {
+      this.pool = new RelayPool(this.relays, {
+        relayOptions: { autoReconnect: false },
+      });
+      this.ownsPool = true;
+    }
     this.logger =
       options.logger ??
       new Logger({ level: LogLevel.WARN, prefix: "nip47-service" });
@@ -263,48 +285,121 @@ export class NostrWalletService {
     this.assertInitializationCurrent(generation);
     if (this.initialized) return;
 
-    let attemptSubIds: string[] = [];
+    let attemptSub: SubscriptionHandle | null = null;
+    let cleanupStartupTrackers: (() => void) | null = null;
 
     try {
+      this.lifecycleAbortController = new AbortController();
       this.requestEncryption.start();
 
-      await this.client.connectToRelays();
+      // Subscribe across all configured relays (single connect attempt per relay,
+      // with automatic late-connect subscription on recovery) and require at least
+      // one relay to confirm EOSE on its current live connection before INFO publish.
+      const setup = await this.setupSubscription(generation, this.relays);
+      attemptSub = setup.sub;
+      cleanupStartupTrackers = setup.cleanupStartupTrackers;
       this.assertInitializationCurrent(generation);
-      this.logger.info("Service connected to configured relays");
 
-      attemptSubIds = this.setupSubscription(generation);
-      this.subIds = attemptSubIds;
+      const getConfirmedConnectedRelays = () =>
+        setup.sub.relays.filter(
+          (url) =>
+            setup.confirmedRelays.has(url) &&
+            this.pool.getRelay(url)?.status === RelayStatus.CONNECTED,
+        );
+
+      while (
+        !setup.isSettled() &&
+        (getConfirmedConnectedRelays().length === 0 ||
+          !setup.isGraceComplete()) &&
+        generation === this.lifecycleGeneration
+      ) {
+        await setup.waitForUpdate();
+      }
       this.assertInitializationCurrent(generation);
+
+      if (getConfirmedConnectedRelays().length === 0) {
+        throw new Error("Failed to subscribe on any NIP-47 relay");
+      }
+      this.subscription = attemptSub;
+      this.logger.info("Service connected to configured relays");
       this.logger.info("Service subscribed to requests");
 
-      await this.publishInfoEvent();
+      const attemptedInfoEpoch = new Map<string, number>();
+      const acceptedInfoRelays = new Set<string>();
+      const hasLiveAcceptedInfoRelay = () => {
+        const live = new Set(getConfirmedConnectedRelays());
+        for (const url of acceptedInfoRelays) {
+          if (live.has(url)) return true;
+        }
+        return false;
+      };
+
+      while (!hasLiveAcceptedInfoRelay()) {
+        this.assertInitializationCurrent(generation);
+        const targets = getConfirmedConnectedRelays().filter(
+          (url) =>
+            attemptedInfoEpoch.get(url) !==
+            (setup.confirmedEpoch.get(url) ?? 0),
+        );
+        if (targets.length > 0) {
+          for (const url of targets) {
+            attemptedInfoEpoch.set(url, setup.confirmedEpoch.get(url) ?? 0);
+          }
+          const accepted = await this.publishInfoEvent(targets);
+          this.assertInitializationCurrent(generation);
+          for (const url of accepted) acceptedInfoRelays.add(url);
+          if (hasLiveAcceptedInfoRelay()) {
+            break;
+          }
+          continue;
+        }
+        if (setup.isSettled()) {
+          break;
+        }
+        await setup.waitForUpdate();
+      }
+
       this.assertInitializationCurrent(generation);
+      if (acceptedInfoRelays.size === 0) {
+        throw new Error(
+          "Failed to publish NIP-47 INFO event to any connected relay",
+        );
+      }
+      if (!hasLiveAcceptedInfoRelay()) {
+        throw new Error(
+          "NIP-47 request subscription was closed before initialization completed",
+        );
+      }
       this.logger.info(
         `Service published info event with methods: ${this.supportedMethods.join(", ")}`,
       );
       this.initialized = true;
     } catch (error) {
-      if (attemptSubIds.length > 0) {
-        this.client.unsubscribe(attemptSubIds);
+      if (attemptSub) {
+        attemptSub.close();
       }
-      if (this.subIds === attemptSubIds) {
-        this.subIds = [];
+      if (this.subscription === attemptSub) {
+        this.subscription = null;
       }
       if (generation === this.lifecycleGeneration) {
         this.initialized = false;
         this.requestEncryption.destroy();
-        try {
-          await this.client.disconnectFromRelays();
-        } catch (disconnectError) {
-          this.logger.error(
-            "Error cleaning up failed service initialization:",
-            disconnectError instanceof Error
-              ? disconnectError
-              : String(disconnectError),
-          );
+        if (this.ownsPool) {
+          try {
+            await this.pool.close();
+          } catch (disconnectError) {
+            this.logger.error(
+              "Error cleaning up failed service initialization:",
+              disconnectError instanceof Error
+                ? disconnectError
+                : String(disconnectError),
+            );
+          }
         }
       }
       throw error;
+    } finally {
+      cleanupStartupTrackers?.();
     }
   }
 
@@ -322,6 +417,7 @@ export class NostrWalletService {
     if (this.disconnectionPromise) {
       if (this.initializationPromise) {
         this.lifecycleGeneration += 1;
+        this.lifecycleAbortController.abort();
         const invalidatedInitialization = this.initializationPromise;
         this.initializationPromise = null;
         this.observeInvalidatedInitialization(invalidatedInitialization);
@@ -331,17 +427,18 @@ export class NostrWalletService {
 
     this.lifecycleGeneration += 1;
     this.initialized = false;
+    this.lifecycleAbortController.abort();
     const invalidatedInitialization = this.initializationPromise;
     this.initializationPromise = null;
     this.observeInvalidatedInitialization(invalidatedInitialization);
 
-    const disconnection = this.performDisconnect(invalidatedInitialization).finally(
-      () => {
-        if (this.disconnectionPromise === disconnection) {
-          this.disconnectionPromise = null;
-        }
-      },
-    );
+    const disconnection = this.performDisconnect(
+      invalidatedInitialization,
+    ).finally(() => {
+      if (this.disconnectionPromise === disconnection) {
+        this.disconnectionPromise = null;
+      }
+    });
     this.disconnectionPromise = disconnection;
     return disconnection;
   }
@@ -364,19 +461,21 @@ export class NostrWalletService {
       this.requestEncryption.destroy();
 
       // Clean up subscriptions
-      if (this.subIds.length > 0) {
-        this.client.unsubscribe(this.subIds);
-        this.subIds = [];
+      if (this.subscription) {
+        this.subscription.close();
+        this.subscription = null;
       }
 
       // Make sure we aren't leaving any pending operations
-      try {
-        await this.client.disconnectFromRelays();
-      } catch (error) {
-        this.logger.error(
-          "Error disconnecting service from relays:",
-          error instanceof Error ? error : String(error),
-        );
+      if (this.ownsPool) {
+        try {
+          await this.pool.close();
+        } catch (error) {
+          this.logger.error(
+            "Error disconnecting service from relays:",
+            error instanceof Error ? error : String(error),
+          );
+        }
       }
 
       if (invalidatedInitialization) {
@@ -386,12 +485,6 @@ export class NostrWalletService {
           // Disconnect intentionally invalidates an in-flight initialization.
         }
       }
-
-      // Short delay to allow any other cleanup to complete
-      await new Promise<void>((resolve) => {
-        const t = setTimeout(resolve, 100);
-        maybeUnref(t);
-      });
     } catch (error) {
       this.logger.error(
         "Error during service disconnect:",
@@ -403,7 +496,9 @@ export class NostrWalletService {
   /**
    * Publish the info event to advertise capabilities
    */
-  private async publishInfoEvent(): Promise<void> {
+  private async publishInfoEvent(
+    targetRelays: string[] = this.relays,
+  ): Promise<string[]> {
     // Create tags
     const tags: string[][] = [];
 
@@ -439,29 +534,182 @@ export class NostrWalletService {
     );
 
     // Publish the event
-    await this.client.publishEvent(signedEvent);
+    const report = await this.pool.publish(targetRelays, signedEvent, {
+      signal: this.lifecycleAbortController.signal,
+    });
+    return report.accepted;
   }
 
   /**
    * Set up subscription to receive requests
    */
-  private setupSubscription(generation: number): string[] {
+  private async setupSubscription(
+    generation: number,
+    targetRelays: string[] = this.relays,
+  ): Promise<{
+    sub: SubscriptionHandle;
+    confirmedRelays: Set<string>;
+    confirmedEpoch: Map<string, number>;
+    isSettled: () => boolean;
+    isGraceComplete: () => boolean;
+    waitForUpdate: () => Promise<void>;
+    cleanupStartupTrackers: () => void;
+  }> {
     // Subscribe to request events directed at this service
     const filter = {
       kinds: [NIP47EventKind.REQUEST],
       "#p": [this.pubkey],
     };
 
-    return this.client.subscribe([filter], (event: NostrEvent) => {
-      if (generation !== this.lifecycleGeneration) return;
-      this.handleEvent(event);
+    const graceWindowMs = 250;
+    let startupActive = true;
+    let eoseSettled = false;
+    let subClosed = false;
+    let graceStarted = false;
+    let graceElapsed = false;
+    let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    const confirmedRelays = new Set<string>();
+    const confirmedEpoch = new Map<string, number>();
+    const disconnectDetachers: Array<() => void> = [];
+    const trackedUrls = new Set<string>();
+    const stateWaiters = new Set<() => void>();
+
+    const notifyUpdate = () => {
+      for (const wake of stateWaiters) {
+        wake();
+      }
+      stateWaiters.clear();
+    };
+
+    const resetConfirmation = (url: string) => {
+      confirmedRelays.delete(url);
+      if (confirmedRelays.size === 0) {
+        graceStarted = false;
+        graceElapsed = false;
+        if (graceTimer) {
+          clearTimeout(graceTimer);
+          graceTimer = null;
+        }
+      }
+      notifyUpdate();
+    };
+
+    const ensureDisconnectTracked = (url: string) => {
+      if (!startupActive || trackedUrls.has(url)) return;
+      const relay = this.pool.getRelay(url);
+      if (!relay) return;
+      trackedUrls.add(url);
+      const onDisconnect = () => {
+        resetConfirmation(relay.url);
+      };
+      relay.on(RelayEvent.Disconnect, onDisconnect);
+      disconnectDetachers.push(() => {
+        relay.off(RelayEvent.Disconnect, onDisconnect);
+      });
+    };
+
+    const startupTimeoutMs = Math.max(500, this.pool.getConnectionTimeout());
+    const lifecycleSignal = this.lifecycleAbortController.signal;
+    const onLifecycleAbort = () => notifyUpdate();
+    lifecycleSignal.addEventListener("abort", onLifecycleAbort, { once: true });
+
+    const sub = await this.pool.subscribe(targetRelays, [filter], {
+      eoseTimeoutMs: startupTimeoutMs,
+      eoseGraceMs: targetRelays.length > 1 ? graceWindowMs : undefined,
+      signal: lifecycleSignal,
+      onEvent: (event: NostrEvent) => {
+        if (generation !== this.lifecycleGeneration) return;
+        void this.handleEvent(event, generation);
+      },
+      onRelayEose: (relayUrl: string) => {
+        if (!startupActive) return;
+        ensureDisconnectTracked(relayUrl);
+        const wasConfirmed = confirmedRelays.has(relayUrl);
+        confirmedRelays.add(relayUrl);
+        if (!wasConfirmed) {
+          confirmedEpoch.set(relayUrl, (confirmedEpoch.get(relayUrl) ?? 0) + 1);
+        }
+        if (targetRelays.length > 1 && !graceStarted) {
+          graceStarted = true;
+          graceElapsed = false;
+          graceTimer = setTimeout(() => {
+            graceTimer = null;
+            graceElapsed = true;
+            notifyUpdate();
+          }, graceWindowMs);
+          maybeUnref(graceTimer);
+        }
+        notifyUpdate();
+      },
+      onRelayClosed: (relayUrl: string) => {
+        if (!startupActive) return;
+        resetConfirmation(relayUrl);
+      },
+      onEose: () => {
+        eoseSettled = true;
+        if (graceTimer) {
+          clearTimeout(graceTimer);
+          graceTimer = null;
+        }
+        notifyUpdate();
+      },
     });
+    for (const url of [...confirmedRelays]) {
+      if (!sub.relays.includes(url)) {
+        resetConfirmation(url);
+      }
+    }
+    sub.closed.finally(() => {
+      subClosed = true;
+      if (graceTimer) {
+        clearTimeout(graceTimer);
+        graceTimer = null;
+      }
+      notifyUpdate();
+    });
+
+    return {
+      sub,
+      confirmedRelays,
+      confirmedEpoch,
+      isSettled: () => eoseSettled || subClosed || lifecycleSignal.aborted,
+      isGraceComplete: () =>
+        targetRelays.length <= 1 ||
+        eoseSettled ||
+        subClosed ||
+        lifecycleSignal.aborted ||
+        graceElapsed,
+      waitForUpdate: () =>
+        new Promise<void>((resolve) => {
+          if (eoseSettled || subClosed || lifecycleSignal.aborted) {
+            resolve();
+            return;
+          }
+          stateWaiters.add(resolve);
+        }),
+      cleanupStartupTrackers: () => {
+        startupActive = false;
+        if (graceTimer) {
+          clearTimeout(graceTimer);
+          graceTimer = null;
+        }
+        lifecycleSignal.removeEventListener("abort", onLifecycleAbort);
+        notifyUpdate();
+        for (const detach of disconnectDetachers) {
+          detach();
+        }
+        disconnectDetachers.length = 0;
+      },
+    };
   }
 
   /**
    * Handle incoming events
    */
-  private async handleEvent(event: NostrEvent): Promise<void> {
+  private async handleEvent(
+    event: NostrEvent,
+    generation: number = this.lifecycleGeneration,
+  ): Promise<void> {
     if (event.kind !== NIP47EventKind.REQUEST) {
       return;
     }
@@ -696,43 +944,18 @@ export class NostrWalletService {
           await this.sendResponse(requesterClientPubkey, errorRsp, event.id);
           return;
         }
-
-        let timeoutHandle: NodeJS.Timeout | undefined;
-
-        const walletCallPromise = this.handleRequest(nip47Request).finally(
-          () => {
-            if (timeoutHandle) clearTimeout(timeoutHandle);
-          },
-        );
-
-        const timeoutPromise = new Promise<NIP47Response>((resolve) => {
-          timeoutHandle = setTimeout(() => {
-            this.logger.debug(
-              `Request (method: ${nip47Request!.method}) timed out during wallet processing`,
-            );
-            resolve(
-              this.createErrorResponse(
-                nip47Request!.method, // nip47Request is guaranteed to be defined here
-                NIP47ErrorCode.REQUEST_EXPIRED,
-                "Request expired during processing",
-              ),
-            );
-          }, timeoutDurationMs);
-        });
-
-        const response = await Promise.race([
-          walletCallPromise,
-          timeoutPromise,
-        ]);
-        // Ensure timeout is cleared if it hasn't fired and walletCall won, or if it did fire.
-        if (timeoutHandle) clearTimeout(timeoutHandle);
-
-        await this.sendResponse(requesterClientPubkey, response, event.id);
-      } else {
-        // No valid expiration tag, proceed normally
-        const response = await this.handleRequest(nip47Request);
-        await this.sendResponse(requesterClientPubkey, response, event.id);
       }
+
+      // Once unexpired and handed to the wallet, return the actual wallet result
+      // instead of racing against an expiry timer while a payment may succeed.
+      const response = await this.handleRequest(nip47Request);
+      if (generation !== this.lifecycleGeneration) return;
+      await this.sendResponse(
+        requesterClientPubkey,
+        response,
+        event.id,
+        generation,
+      );
     } catch (error) {
       // General error handling for unexpected issues during the try block
       // (e.g., JSON parsing error if content is not valid JSON after decryption, or other unexpected errors)
@@ -781,7 +1004,11 @@ export class NostrWalletService {
     clientPubkey: string,
     response: NIP47Response,
     requestId: string,
+    generation: number = this.lifecycleGeneration,
   ): Promise<void> {
+    if (generation !== this.lifecycleGeneration) {
+      return;
+    }
     // Create event template
     const eventTemplate = {
       kind: NIP47EventKind.RESPONSE,
@@ -825,11 +1052,23 @@ export class NostrWalletService {
 
     // Sign the event
     const signedEvent = await createSignedEvent(unsignedEvent, this.privkey);
+    if (
+      generation !== this.lifecycleGeneration ||
+      this.lifecycleAbortController.signal.aborted
+    ) {
+      return;
+    }
 
     this.logger.debug("Sending response for correlated request");
 
-    // Publish the event
-    await this.client.publishEvent(signedEvent);
+    // Publish the event with lifecycle cancellation so disconnect aborts in-flight publishes
+    const report = await this.pool.publish(this.relays, signedEvent, {
+      signal: this.lifecycleAbortController.signal,
+    });
+    if (!report.ok) {
+      this.logger.warn("NIP-47 response publish was not accepted by any relay");
+      return;
+    }
     this.logger.debug("Response published successfully");
   }
 
@@ -926,7 +1165,13 @@ export class NostrWalletService {
             unsignedEvent,
             this.privkey,
           );
-          await this.client.publishEvent(signedEvent);
+          const report = await this.pool.publish(this.relays, signedEvent);
+          if (!report.ok) {
+            this.logger.warn(
+              "NIP-04 notification publish was not accepted by any relay",
+            );
+            return;
+          }
 
           this.logger.debug("Successfully sent NIP-04 notification");
         } catch (error) {
@@ -962,7 +1207,13 @@ export class NostrWalletService {
             unsignedEvent,
             this.privkey,
           );
-          await this.client.publishEvent(signedEvent);
+          const report = await this.pool.publish(this.relays, signedEvent);
+          if (!report.ok) {
+            this.logger.warn(
+              "NIP-44 notification publish was not accepted by any relay",
+            );
+            return;
+          }
 
           this.logger.debug("Successfully sent NIP-44 notification");
         } catch (error) {

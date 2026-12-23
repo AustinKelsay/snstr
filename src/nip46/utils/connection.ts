@@ -19,14 +19,14 @@ export function buildConnectionString(
   return `bunker://${options.pubkey}${queryString ? `?${queryString}` : ""}`;
 }
 
-import { NIP46ConnectionError, NIP46SecurityError } from "../types";
-import type { NIP46ConnectionInfo, NIP46Metadata } from "../types";
+import { NIP46ConnectionError, NIP46SecurityError } from "../types.js";
+import type { NIP46ConnectionInfo, NIP46Metadata } from "../types.js";
 import {
-  validatePubkey,
-  validateRelayUrl,
+  isValidNip46Pubkey,
+  isValidNip46RelayUrl,
   validatePermission,
   sanitizeString,
-} from "./validator";
+} from "./validator.js";
 
 /**
  * Enhanced security patterns to detect potential injection attacks
@@ -118,7 +118,7 @@ export function parseConnectionString(str: string): NIP46ConnectionInfo {
       : afterProtocol.slice(0, delimiterStart);
 
   // Validate pubkey using secure validator
-  if (!validatePubkey(pubkey)) {
+  if (!isValidNip46Pubkey(pubkey)) {
     throw new NIP46ConnectionError(
       "Invalid signer public key in connection string",
     );
@@ -131,7 +131,7 @@ export function parseConnectionString(str: string): NIP46ConnectionInfo {
     const allRelays = url.searchParams.getAll("relay");
     const relays = allRelays.filter((relay) => {
       // Use enhanced relay validation
-      return validateRelayUrl(relay);
+      return isValidNip46RelayUrl(relay);
     });
 
     // Fail fast if all relay URLs are invalid

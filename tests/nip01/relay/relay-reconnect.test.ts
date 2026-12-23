@@ -2,17 +2,15 @@
  * Tests for Relay Reconnection functionality
  */
 
-import { Relay } from "../../../src";
-import { scheduleRelayReconnect } from "../../../src/testing";
-import { RelayConnectionOptions } from "../../../src/types/protocol";
+import { Relay, RelayEvent, RelayStatus } from "../../../src/index.js";
+import { scheduleRelayReconnect } from "../../../src/testing/index.js";
+import { RelayConnectionOptions } from "../../../src/types/protocol.js";
 
 // Mock WebSocket
-jest.mock("websocket-polyfill", () => ({}));
-
 // Suppress console output during tests
-jest.spyOn(console, "log").mockImplementation(() => {});
-jest.spyOn(console, "warn").mockImplementation(() => {});
-jest.spyOn(console, "error").mockImplementation(() => {});
+vi.spyOn(console, "log").mockImplementation(() => {});
+vi.spyOn(console, "warn").mockImplementation(() => {});
+vi.spyOn(console, "error").mockImplementation(() => {});
 
 describe("Relay: Reconnection Configuration", () => {
   // Store created relays to clean up after tests
@@ -24,12 +22,12 @@ describe("Relay: Reconnection Configuration", () => {
     relays.length = 0;
 
     // Clear all mocks
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   afterAll(() => {
     // Restore console functionality
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   // Helper to create a relay and track it for cleanup
@@ -49,7 +47,7 @@ describe("Relay: Reconnection Configuration", () => {
   } {
     const callbacks: Array<() => void> = [];
     const delays: number[] = [];
-    const timeoutSpy = jest
+    const timeoutSpy = vi
       .spyOn(globalThis, "setTimeout")
       .mockImplementation((callback: TimerHandler, delay?: number) => {
         const timer = { unref: () => timer } as unknown as NodeJS.Timeout;
@@ -72,7 +70,7 @@ describe("Relay: Reconnection Configuration", () => {
     };
     const timers = captureReconnectTimers();
     const relay = createRelay("wss://test.relay", options);
-    const connectSpy = jest.spyOn(relay, "connect").mockResolvedValue(true);
+    const connectSpy = vi.spyOn(relay, "connect").mockResolvedValue(true);
 
     try {
       scheduleRelayReconnect(relay);
@@ -94,7 +92,7 @@ describe("Relay: Reconnection Configuration", () => {
   test("applies reconnect limit and delay changes to scheduling behavior", () => {
     const relay = createRelay("wss://test.relay");
     const timers = captureReconnectTimers();
-    const connectSpy = jest.spyOn(relay, "connect").mockResolvedValue(true);
+    const connectSpy = vi.spyOn(relay, "connect").mockResolvedValue(true);
 
     try {
       relay.setMaxReconnectAttempts(2);
@@ -136,14 +134,14 @@ describe("Relay: Reconnection Configuration", () => {
   test("disabling auto-reconnect cancels an already queued attempt", () => {
     const relay = createRelay("wss://test.relay");
     const queuedReconnects: Array<() => void> = [];
-    const timeoutSpy = jest
+    const timeoutSpy = vi
       .spyOn(globalThis, "setTimeout")
       .mockImplementation((callback: TimerHandler) => {
         const timer = { unref: () => timer } as unknown as NodeJS.Timeout;
         queuedReconnects.push(callback as () => void);
         return timer;
       });
-    const connectSpy = jest.spyOn(relay, "connect").mockResolvedValue(true);
+    const connectSpy = vi.spyOn(relay, "connect").mockResolvedValue(true);
 
     try {
       scheduleRelayReconnect(relay);
@@ -160,7 +158,7 @@ describe("Relay: Reconnection Configuration", () => {
   test("ignores stale queued callbacks without losing the replacement attempt", () => {
     const relay = createRelay("wss://test.relay");
     const queuedReconnects: Array<() => void> = [];
-    const timeoutSpy = jest
+    const timeoutSpy = vi
       .spyOn(globalThis, "setTimeout")
       .mockImplementation((callback: TimerHandler) => {
         const timer = {
@@ -169,7 +167,7 @@ describe("Relay: Reconnection Configuration", () => {
         queuedReconnects.push(callback as () => void);
         return timer;
       });
-    const connectSpy = jest.spyOn(relay, "connect").mockResolvedValue(true);
+    const connectSpy = vi.spyOn(relay, "connect").mockResolvedValue(true);
 
     try {
       scheduleRelayReconnect(relay);
@@ -189,6 +187,349 @@ describe("Relay: Reconnection Configuration", () => {
     } finally {
       connectSpy.mockRestore();
       timeoutSpy.mockRestore();
+    }
+  });
+
+  test("setAutoReconnect(false) transitions RECONNECTING back to DISCONNECTED", async () => {
+    vi.useFakeTimers();
+    try {
+      let attempts = 0;
+      const sockets: Array<{
+        readyState: number;
+        onopen: (() => void) | null;
+        onclose: (() => void) | null;
+        onerror: ((err: unknown) => void) | null;
+        onmessage: ((msg: unknown) => void) | null;
+        send(): void;
+        close(): void;
+        terminate(): void;
+      }> = [];
+
+      class FakeWS {
+        readyState = 0;
+        onopen: (() => void) | null = null;
+        onclose: (() => void) | null = null;
+        onerror: ((err: unknown) => void) | null = null;
+        onmessage: ((msg: unknown) => void) | null = null;
+        constructor() {
+          attempts += 1;
+          sockets.push(this);
+          if (attempts === 1) {
+            queueMicrotask(() => {
+              this.readyState = 1;
+              this.onopen?.();
+            });
+          }
+        }
+        send() {}
+        close() {
+          this.readyState = 3;
+        }
+        terminate() {
+          this.readyState = 3;
+        }
+      }
+
+      const relay = createRelay("wss://reconnecting-disable.example.com", {
+        autoReconnect: true,
+        maxReconnectDelay: 1000,
+        webSocket: FakeWS as unknown as typeof WebSocket,
+      });
+
+      expect(await relay.connect()).toBe(true);
+      sockets[0].readyState = 3;
+      sockets[0].onclose?.();
+      expect(relay.status).toBe(RelayStatus.RECONNECTING);
+
+      relay.setAutoReconnect(false);
+      expect(relay.status).toBe(RelayStatus.DISCONNECTED);
+
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(relay.status).toBe(RelayStatus.DISCONNECTED);
+      expect(attempts).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("setAutoReconnect(false) clears deferred recovery intent while preserving aborted listener retries when enabled", async () => {
+    vi.useFakeTimers();
+    try {
+      // Case 1: disabling autoReconnect inside Disconnect clears deferred intent
+      {
+        let attempts = 0;
+        const sockets: FakeWS[] = [];
+
+        class FakeWS {
+          readyState = 0;
+          onopen: (() => void) | null = null;
+          onclose: (() => void) | null = null;
+          onerror: ((err: unknown) => void) | null = null;
+          onmessage: ((msg: unknown) => void) | null = null;
+          constructor() {
+            attempts += 1;
+            sockets.push(this);
+            if (attempts === 1) {
+              queueMicrotask(() => {
+                this.readyState = 1;
+                this.onopen?.();
+              });
+            }
+          }
+          send() {}
+          close() {
+            this.readyState = 3;
+          }
+          terminate() {
+            this.readyState = 3;
+          }
+        }
+
+        const relay = createRelay("wss://disable-deferred.example.com", {
+          autoReconnect: true,
+          maxReconnectDelay: 1000,
+          webSocket: FakeWS as unknown as typeof WebSocket,
+        });
+        relay.on(RelayEvent.Disconnect, () => relay.setAutoReconnect(false));
+
+        expect(await relay.connect()).toBe(true);
+        sockets[0].readyState = 3;
+        sockets[0].onclose?.();
+
+        relay.setAutoReconnect(true);
+        const ac = new AbortController();
+        const manual = relay.connect({ signal: ac.signal });
+        ac.abort();
+        expect(await manual).toBe(false);
+        expect(relay.status).toBe(RelayStatus.DISCONNECTED);
+
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(relay.status).toBe(RelayStatus.DISCONNECTED);
+        expect(attempts).toBe(2);
+      }
+
+      // Case 2: aborting a Disconnect-listener retry while autoReconnect stays enabled still recovers
+      {
+        let attempts = 0;
+        const sockets: FakeWS[] = [];
+        const ac = new AbortController();
+        let listenerRetry: Promise<boolean> | null = null;
+
+        class FakeWS {
+          readyState = 0;
+          onopen: (() => void) | null = null;
+          onclose: (() => void) | null = null;
+          onerror: ((err: unknown) => void) | null = null;
+          onmessage: ((msg: unknown) => void) | null = null;
+          constructor() {
+            attempts += 1;
+            sockets.push(this);
+            if (attempts === 1 || attempts === 3) {
+              queueMicrotask(() => {
+                this.readyState = 1;
+                this.onopen?.();
+              });
+            }
+          }
+          send() {}
+          close() {
+            this.readyState = 3;
+          }
+          terminate() {
+            this.readyState = 3;
+          }
+        }
+
+        const relay = createRelay("wss://preserve-deferred.example.com", {
+          autoReconnect: true,
+          maxReconnectDelay: 1000,
+          webSocket: FakeWS as unknown as typeof WebSocket,
+        });
+        const retryOnce = () => {
+          relay.off(RelayEvent.Disconnect, retryOnce);
+          listenerRetry = relay.connect({ signal: ac.signal });
+        };
+        relay.on(RelayEvent.Disconnect, retryOnce);
+
+        expect(await relay.connect()).toBe(true);
+        sockets[0].readyState = 3;
+        sockets[0].onclose?.();
+        ac.abort();
+        expect(await listenerRetry).toBe(false);
+        expect(relay.status).toBe(RelayStatus.RECONNECTING);
+
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(relay.status).toBe(RelayStatus.CONNECTED);
+        expect(attempts).toBe(3);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("manual connect() during backoff cancels the queued timer without burning retry budget or blocking abort", async () => {
+    vi.useFakeTimers();
+    try {
+      // (1) Budget preserved for retry after manual connect fails
+      {
+        let attempts = 0;
+        const sockets: FakeWS[] = [];
+
+        class FakeWS {
+          readyState = 0;
+          onopen: (() => void) | null = null;
+          onclose: (() => void) | null = null;
+          onerror: ((err: unknown) => void) | null = null;
+          onmessage: ((msg: unknown) => void) | null = null;
+          constructor() {
+            attempts += 1;
+            sockets.push(this);
+            if (attempts === 1 || attempts === 3) {
+              queueMicrotask(() => {
+                this.readyState = 1;
+                this.onopen?.();
+              });
+            }
+          }
+          send() {}
+          close() {
+            this.readyState = 3;
+          }
+          terminate() {
+            this.readyState = 3;
+          }
+        }
+
+        const relay = createRelay("wss://backoff-budget.example.com", {
+          autoReconnect: true,
+          maxReconnectAttempts: 1,
+          maxReconnectDelay: 1000,
+          webSocket: FakeWS as unknown as typeof WebSocket,
+        });
+
+        expect(await relay.connect()).toBe(true);
+        sockets[0].readyState = 3;
+        sockets[0].onclose?.();
+        expect(relay.status).toBe(RelayStatus.RECONNECTING);
+
+        const manual = relay.connect();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(attempts).toBe(2);
+
+        sockets[1].onerror?.(new Error("network down"));
+        expect(await manual).toBe(false);
+        expect(relay.status).toBe(RelayStatus.RECONNECTING);
+
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(relay.status).toBe(RelayStatus.CONNECTED);
+        expect(attempts).toBe(3);
+      }
+
+      // (2) Old timer does not hijack a manual connect({ signal }) when autoReconnect is disabled
+      {
+        let attempts = 0;
+        const sockets: FakeWS[] = [];
+
+        class FakeWS {
+          readyState = 0;
+          onopen: (() => void) | null = null;
+          onclose: (() => void) | null = null;
+          onerror: ((err: unknown) => void) | null = null;
+          onmessage: ((msg: unknown) => void) | null = null;
+          constructor() {
+            attempts += 1;
+            sockets.push(this);
+            if (attempts === 1) {
+              queueMicrotask(() => {
+                this.readyState = 1;
+                this.onopen?.();
+              });
+            }
+          }
+          send() {}
+          close() {
+            this.readyState = 3;
+          }
+          terminate() {
+            this.readyState = 3;
+          }
+        }
+
+        const relay = createRelay("wss://backoff-abort.example.com", {
+          autoReconnect: true,
+          maxReconnectDelay: 1000,
+          connectionTimeout: 10000,
+          webSocket: FakeWS as unknown as typeof WebSocket,
+        });
+
+        expect(await relay.connect()).toBe(true);
+        sockets[0].readyState = 3;
+        sockets[0].onclose?.();
+
+        const ac = new AbortController();
+        const manual = relay.connect({ signal: ac.signal });
+        await vi.advanceTimersByTimeAsync(2000);
+
+        relay.setAutoReconnect(false);
+        ac.abort();
+        expect(await manual).toBe(false);
+        expect(relay.status).toBe(RelayStatus.DISCONNECTED);
+        expect(sockets[1].readyState).toBe(3);
+        expect(attempts).toBe(2);
+      }
+
+      // (3) Aborting a backoff-preempting connect({ signal }) restores RECONNECTING and recovers
+      {
+        let attempts = 0;
+        const sockets: FakeWS[] = [];
+
+        class FakeWS {
+          readyState = 0;
+          onopen: (() => void) | null = null;
+          onclose: (() => void) | null = null;
+          onerror: ((err: unknown) => void) | null = null;
+          onmessage: ((msg: unknown) => void) | null = null;
+          constructor() {
+            attempts += 1;
+            sockets.push(this);
+            if (attempts === 1 || attempts === 3) {
+              queueMicrotask(() => {
+                this.readyState = 1;
+                this.onopen?.();
+              });
+            }
+          }
+          send() {}
+          close() {
+            this.readyState = 3;
+          }
+          terminate() {
+            this.readyState = 3;
+          }
+        }
+
+        const relay = createRelay("wss://backoff-reschedule.example.com", {
+          autoReconnect: true,
+          maxReconnectDelay: 1000,
+          webSocket: FakeWS as unknown as typeof WebSocket,
+        });
+
+        expect(await relay.connect()).toBe(true);
+        sockets[0].readyState = 3;
+        sockets[0].onclose?.();
+
+        const ac = new AbortController();
+        const manual = relay.connect({ signal: ac.signal });
+        ac.abort();
+        expect(await manual).toBe(false);
+        expect(relay.status).toBe(RelayStatus.RECONNECTING);
+
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(relay.status).toBe(RelayStatus.CONNECTED);
+        expect(attempts).toBe(3);
+      }
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

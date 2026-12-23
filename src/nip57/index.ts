@@ -9,21 +9,23 @@
  * @see https://github.com/nostr-protocol/nips/blob/master/57.md
  */
 
-import { NostrEvent, EventTemplate } from "../types/nostr";
-import { createEvent } from "../nip01/event";
-import { sha256Hex, verifySignatureSync } from "../utils/crypto";
-import { parseBolt11Invoice } from "./utils";
-import type { DiagnosticLogger } from "../utils/logger";
-export type { LnurlSuccessAction, LnurlInvoiceResponse } from "./types";
+import { NostrEvent, EventTemplate } from "../types/nostr.js";
+import { createEvent } from "../nip01/event.js";
+import { calculateEventHash } from "../nip01/serialization.js";
+import { sha256Hex, verifySignatureSync } from "../utils/crypto.js";
+import { parseBolt11Invoice } from "./utils.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+export type { LnurlSuccessAction, LnurlInvoiceResponse } from "./types.js";
 
 // Export values and types from client.ts
-export { NostrZapClient } from "./client";
+export { NostrZapClient } from "./client.js";
 export type {
+  ZapRelayClient,
   ZapClientOptions,
   ZapInvoiceResult,
   ZapFilterOptions,
   ZapStats,
-} from "./client";
+} from "./client.js";
 
 // Constants
 export const ZAP_REQUEST_KIND = 9734;
@@ -225,6 +227,27 @@ export function validateZapReceipt(
     };
   }
 
+  // Verify zap receipt event ID and signature
+  try {
+    const computedReceiptId = calculateEventHash(zapReceipt);
+    if (computedReceiptId !== zapReceipt.id) {
+      return { valid: false, message: "Invalid zap receipt event ID" };
+    }
+    const isValidReceiptSig = verifySignatureSync(
+      zapReceipt.id,
+      zapReceipt.sig,
+      zapReceipt.pubkey,
+    );
+    if (!isValidReceiptSig) {
+      return { valid: false, message: "Invalid zap receipt signature" };
+    }
+  } catch (error) {
+    return {
+      valid: false,
+      message: `Error verifying zap receipt signature: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+
   // Extract tags
   const bolt11Tag = zapReceipt.tags.find(
     (tag: string[]) => tag[0] === "bolt11",
@@ -259,8 +282,12 @@ export function validateZapReceipt(
     };
   }
 
-  // Verify zap request signature
+  // Verify zap request event ID and signature
   try {
+    const computedRequestId = calculateEventHash(zapRequest);
+    if (computedRequestId !== zapRequest.id) {
+      return { valid: false, message: "Invalid zap request event ID" };
+    }
     const isValid = verifySignatureSync(
       zapRequest.id,
       zapRequest.sig,
@@ -284,11 +311,21 @@ export function validateZapReceipt(
     };
   }
 
-  // Extract amount from zap request
+  // Extract amount from zap request (NIP-57 requires an integer millisat string)
   const amountTag = zapRequest.tags.find(
     (tag: string[]) => tag[0] === "amount",
   );
-  const amount = amountTag ? parseInt(amountTag[1], 10) : undefined;
+  let rawRequestAmount: string | undefined;
+  if (amountTag !== undefined) {
+    const tagValue = amountTag[1];
+    if (typeof tagValue !== "string" || !/^\d+$/.test(tagValue)) {
+      return {
+        valid: false,
+        message: `Invalid amount tag in zap request: ${tagValue ?? "missing"}`,
+      };
+    }
+    rawRequestAmount = tagValue;
+  }
 
   // Validate recipient
   const zapRequestPTag = zapRequest.tags.find(
@@ -346,21 +383,58 @@ export function validateZapReceipt(
         message: `Description hash mismatch: invoice=${invoiceDescriptionHash}, calculated=${calculatedHash}`,
       };
     }
+
+    // NIP-57 Appendix F: if the zap request includes an amount tag, the bolt11
+    // invoice amount MUST equal it exactly (in millisatoshis).
+    const rawInvoiceAmount =
+      typeof parsedInvoice.amount === "string" &&
+      /^\d+$/.test(parsedInvoice.amount)
+        ? parsedInvoice.amount
+        : undefined;
+    const invoiceAmountBigInt =
+      rawInvoiceAmount !== undefined ? BigInt(rawInvoiceAmount) : undefined;
+
+    if (rawRequestAmount !== undefined) {
+      if (
+        invoiceAmountBigInt === undefined ||
+        BigInt(rawRequestAmount) !== invoiceAmountBigInt
+      ) {
+        return {
+          valid: false,
+          message: `Zap amount mismatch: request=${rawRequestAmount}, invoice=${parsedInvoice.amount ?? "missing"}`,
+        };
+      }
+    }
+
+    if (
+      invoiceAmountBigInt !== undefined &&
+      invoiceAmountBigInt > BigInt(Number.MAX_SAFE_INTEGER)
+    ) {
+      return {
+        valid: false,
+        message: `Zap amount exceeds safe integer precision: ${rawInvoiceAmount}`,
+      };
+    }
+
+    const resolvedAmount =
+      invoiceAmountBigInt !== undefined
+        ? Number(invoiceAmountBigInt)
+        : undefined;
+
+    return {
+      valid: true,
+      amount: resolvedAmount,
+      sender: zapRequest.pubkey,
+      recipient: pTag[1],
+      eventId: eTag?.[1],
+      content: zapRequest.content,
+    };
   } catch (error) {
     return {
       valid: false,
       message: `Error validating description hash: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
-
-  return {
-    valid: true,
-    amount,
-    sender: zapRequest.pubkey,
-    recipient: pTag[1],
-    eventId: eTag?.[1],
-    content: zapRequest.content,
-  };
 }
 
 /**

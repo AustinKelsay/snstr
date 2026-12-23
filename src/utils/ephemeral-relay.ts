@@ -1,19 +1,19 @@
 import EventEmitter from "events";
-import { NostrEvent } from "../types/nostr";
-import { protectDiagnosticLogger } from "./diagnostics";
-import { maybeUnref } from "./timers";
-import { notifyRelayDisconnectObservers } from "./websocket";
-import { DiagnosticLogger, Logger } from "./logger";
+import { NostrEvent } from "../types/nostr.js";
+import { protectDiagnosticLogger } from "./diagnostics.js";
+import { maybeUnref } from "./timers.js";
+import { notifyRelayDisconnectObservers } from "./websocket.js";
+import { DiagnosticLogger, Logger } from "./logger.js";
 import {
   createClientSession,
   RelaySession,
   RelaySessionHost,
   RelaySubscription,
-} from "./ephemeral-relay/client-session";
+} from "./ephemeral-relay/client-session.js";
 import {
   createRelayTransport,
   RelayTransport,
-} from "./ephemeral-relay/transport";
+} from "./ephemeral-relay/transport.js";
 
 /* ================ [ Configuration ] ================ */
 

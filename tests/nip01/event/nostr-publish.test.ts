@@ -1,4 +1,4 @@
-import { Nostr } from "../../../src/nip01/nostr";
+import { createClient, type NostrClient } from "../../../src/nip01/client.js";
 import {
   NostrEvent,
   RelayEvent,
@@ -6,30 +6,20 @@ import {
   PublishResponse,
   RelayStatus,
   NostrFilter,
-} from "../../../src/types/nostr";
-import { installNostrTestRelay } from "../../../src/testing";
+} from "../../../src/types/nostr.js";
+import { installPoolTestRelay } from "../../../src/testing/index.js";
 
-// Simulated relay for testing
 class MockRelay {
   public publishResults: PublishResponse[] = [];
   public readonly url: string;
   public connected = true;
-  private connectionTimeout = 10000;
-  // Add status property required by the real interface
   public readonly status: RelayStatus = RelayStatus.CONNECTED;
 
-  constructor(
-    url: string,
-    publishResults: PublishResponse[] = [],
-    options: { connectionTimeout?: number } = {},
-  ) {
+  constructor(url: string, publishResults: PublishResponse[] = []) {
     this.url = url;
     this.publishResults = publishResults.length
       ? publishResults
-      : [{ success: true }];
-    if (options.connectionTimeout !== undefined) {
-      this.connectionTimeout = options.connectionTimeout;
-    }
+      : [{ success: true, relay: url }];
   }
 
   async connect(): Promise<boolean> {
@@ -38,7 +28,6 @@ class MockRelay {
   }
 
   async publish(_event: NostrEvent): Promise<PublishResponse> {
-    // Return and remove the first result from the array, or the last one if only one remains
     return this.publishResults.length > 1
       ? this.publishResults.shift()!
       : this.publishResults[0];
@@ -56,9 +45,6 @@ class MockRelay {
     _event: E,
     _callback: RelayEventCallbacks[E],
   ): void {}
-
-  // These methods are needed to satisfy the interface but aren't used in tests
-  send(_message: string): void {}
   subscribe(
     _filters: NostrFilter[],
     _onEvent: (event: NostrEvent) => void,
@@ -67,184 +53,110 @@ class MockRelay {
     return "";
   }
   unsubscribe(_subscriptionId: string): void {}
-
-  setConnectionTimeout(timeout: number): void {
-    if (timeout < 0) {
-      throw new Error("Connection timeout must be a positive number");
-    }
-    this.connectionTimeout = timeout;
-  }
-
-  getConnectionTimeout(): number {
-    return this.connectionTimeout;
-  }
 }
 
 function installMockRelays(
-  nostr: Nostr,
+  client: NostrClient,
   relays: ReadonlyMap<string, MockRelay>,
 ): void {
   for (const [url, relay] of relays) {
-    installNostrTestRelay(nostr, url, relay);
+    client.addRelay(url);
+    installPoolTestRelay(client.pool, url, relay);
   }
 }
 
-describe("Nostr publish methods", () => {
-  let nostr: Nostr;
+describe("NostrClient publish methods", () => {
+  let client: NostrClient;
 
   beforeEach(() => {
-    nostr = new Nostr();
+    client = createClient();
   });
 
-  describe("publishEvent", () => {
-    it("should aggregate results from multiple relays and report success if at least one succeeds", async () => {
-      // Create mock relays
-      const relays = new Map<string, MockRelay>();
-      relays.set(
-        "wss://relay1.com",
-        new MockRelay("wss://relay1.com", [
-          { success: true, reason: "accepted" },
-        ]),
-      );
-      relays.set(
-        "wss://relay2.com",
-        new MockRelay("wss://relay2.com", [
-          { success: false, reason: "error" },
-        ]),
-      );
-
-      // Inject mock relays
-      installMockRelays(nostr, relays);
-      // Create test event
-      const event: NostrEvent = {
-        id: "test-event-id",
-        pubkey: "test-public-key",
-        created_at: Math.floor(Date.now() / 1000),
-        kind: 1,
-        tags: [],
-        content: "Test content",
-        sig: "test-signature",
-      };
-
-      // Call publishEvent
-      const result = await nostr.publishEvent(event);
-
-      // Verify the result
-      expect(result.success).toBe(true);
-      expect(result.event).toBe(event);
-      expect(result.relayResults.size).toBe(2);
-      expect(result.relayResults.get("wss://relay1.com")?.success).toBe(true);
-      expect(result.relayResults.get("wss://relay2.com")?.success).toBe(false);
-    });
-
-    it("should report failure when all relays fail", async () => {
-      // Create mock relays that all fail
-      const relays = new Map<string, MockRelay>();
-      relays.set(
-        "wss://relay1.com",
-        new MockRelay("wss://relay1.com", [
-          { success: false, reason: "reason1" },
-        ]),
-      );
-      relays.set(
-        "wss://relay2.com",
-        new MockRelay("wss://relay2.com", [
-          { success: false, reason: "reason2" },
-        ]),
-      );
-
-      // Inject mock relays
-      installMockRelays(nostr, relays);
-      // Create test event
-      const event: NostrEvent = {
-        id: "test-event-id",
-        pubkey: "test-public-key",
-        created_at: Math.floor(Date.now() / 1000),
-        kind: 1,
-        tags: [],
-        content: "Test content",
-        sig: "test-signature",
-      };
-
-      // Call publishEvent
-      const result = await nostr.publishEvent(event);
-
-      // Verify the result
-      expect(result.success).toBe(false);
-      expect(result.event).toBeNull();
-      expect(result.relayResults.size).toBe(2);
-      expect(result.relayResults.get("wss://relay1.com")?.success).toBe(false);
-      expect(result.relayResults.get("wss://relay2.com")?.success).toBe(false);
-    });
-
-    it("should handle having no relays configured", async () => {
-      // Empty relays map
-      // Create test event
-      const event: NostrEvent = {
-        id: "test-event-id",
-        pubkey: "test-public-key",
-        created_at: Math.floor(Date.now() / 1000),
-        kind: 1,
-        tags: [],
-        content: "Test content",
-        sig: "test-signature",
-      };
-
-      // Call publishEvent
-      const result = await nostr.publishEvent(event);
-
-      // Verify the result
-      expect(result.success).toBe(false);
-      expect(result.event).toBeNull();
-      expect(result.relayResults.size).toBe(0);
-    });
+  afterEach(async () => {
+    await client.close();
   });
 
-  describe("publishWithDetails", () => {
-    it("should return detailed statistics including success and failure counts", async () => {
-      // Create mock relays with mixed results
-      const relays = new Map<string, MockRelay>();
-      relays.set(
+  const sampleEvent: NostrEvent = {
+    id: "a".repeat(64),
+    pubkey: "b".repeat(64),
+    created_at: Math.floor(Date.now() / 1000),
+    kind: 1,
+    tags: [],
+    content: "Test content",
+    sig: "c".repeat(128),
+  };
+
+  it("aggregates results from multiple relays and succeeds if minSuccess relays accept", async () => {
+    const relays = new Map<string, MockRelay>([
+      [
         "wss://relay1.com",
         new MockRelay("wss://relay1.com", [
-          { success: true, reason: "accepted" },
+          { success: true, reason: "accepted", relay: "wss://relay1.com" },
         ]),
-      );
-      relays.set(
+      ],
+      [
         "wss://relay2.com",
         new MockRelay("wss://relay2.com", [
-          { success: false, reason: "error" },
+          { success: false, reason: "blocked", relay: "wss://relay2.com" },
         ]),
-      );
-      relays.set(
-        "wss://relay3.com",
-        new MockRelay("wss://relay3.com", [
-          { success: true, reason: "stored" },
+      ],
+    ]);
+
+    installMockRelays(client, relays);
+    const report = await client.publish(sampleEvent);
+
+    expect(report.ok).toBe(true);
+    expect(report.event).toBe(sampleEvent);
+    expect(report.accepted).toEqual(["wss://relay1.com"]);
+    expect(report.rejected.get("wss://relay2.com")).toBe("blocked");
+    expect(report.results.size).toBe(2);
+  });
+
+  it("reports failure when all relays reject", async () => {
+    const relays = new Map<string, MockRelay>([
+      [
+        "wss://relay1.com",
+        new MockRelay("wss://relay1.com", [
+          { success: false, reason: "reason1", relay: "wss://relay1.com" },
         ]),
-      );
+      ],
+      [
+        "wss://relay2.com",
+        new MockRelay("wss://relay2.com", [
+          { success: false, reason: "reason2", relay: "wss://relay2.com" },
+        ]),
+      ],
+    ]);
 
-      // Inject mock relays
-      installMockRelays(nostr, relays);
-      // Create test event
-      const event: NostrEvent = {
-        id: "test-event-id",
-        pubkey: "test-public-key",
-        created_at: Math.floor(Date.now() / 1000),
-        kind: 1,
-        tags: [],
-        content: "Test content",
-        sig: "test-signature",
-      };
+    installMockRelays(client, relays);
+    const report = await client.publish(sampleEvent);
 
-      // Call publishWithDetails
-      const result = await nostr.publishWithDetails(event);
+    expect(report.ok).toBe(false);
+    expect(report.accepted).toEqual([]);
+    expect(report.rejected.get("wss://relay1.com")).toBe("reason1");
+    expect(report.rejected.get("wss://relay2.com")).toBe("reason2");
+  });
 
-      // Verify the result includes the additional statistics
-      expect(result.success).toBe(true);
-      expect(result.event).toBe(event);
-      expect(result.relayResults.size).toBe(3);
-      expect(result.successCount).toBe(2);
-      expect(result.failureCount).toBe(1);
-    });
+  it("honors minSuccess threshold", async () => {
+    const relays = new Map<string, MockRelay>([
+      [
+        "wss://relay1.com",
+        new MockRelay("wss://relay1.com", [
+          { success: true, relay: "wss://relay1.com" },
+        ]),
+      ],
+      [
+        "wss://relay2.com",
+        new MockRelay("wss://relay2.com", [
+          { success: false, reason: "rate-limited", relay: "wss://relay2.com" },
+        ]),
+      ],
+    ]);
+
+    installMockRelays(client, relays);
+    const report = await client.publish(sampleEvent, { minSuccess: 2 });
+
+    expect(report.ok).toBe(false);
+    expect(report.accepted).toHaveLength(1);
   });
 });

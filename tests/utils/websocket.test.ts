@@ -4,7 +4,7 @@ import {
   registerRelayDisconnectObserver,
   resetWebSocketImplementation,
   useWebSocketImplementation,
-} from "../../src/utils/websocket";
+} from "../../src/utils/websocket.js";
 
 type WebSocketCtorTest = {
   new (...args: unknown[]): unknown;
@@ -97,15 +97,15 @@ describe("utils/websocket", () => {
     useWebSocketImplementation(undefined as unknown as typeof WebSocket);
 
     expect(() => getWebSocketImplementation()).toThrow(
-      "WebSocket implementation not available. Make sure websocket-polyfill is properly loaded.",
+      "WebSocket implementation not available. Use Node >= 22, a browser/Edge runtime with global WebSocket, or pass a custom `webSocket` option.",
     );
   });
 
   test("notifies every Relay disconnect observer when one observer throws", () => {
-    const firstObserver = jest.fn(() => {
+    const firstObserver = vi.fn(() => {
       throw new Error("observer failed");
     });
-    const secondObserver = jest.fn();
+    const secondObserver = vi.fn();
     const unregisterFirst = registerRelayDisconnectObserver(
       "ws://127.0.0.1:45103",
       firstObserver,

@@ -1,6 +1,7 @@
 /**
  * Rate limiting system for NIP-46 to prevent DoS attacks
  */
+import { maybeUnref } from "../../utils/timers.js";
 
 export interface RateLimitConfig {
   maxRequestsPerMinute?: number;
@@ -27,7 +28,7 @@ export class NIP46RateLimiter {
   private readonly cleanupIntervalMs: number;
 
   private clientHistory = new Map<string, ClientRequestHistory>();
-  private cleanupInterval: NodeJS.Timeout | null = null;
+  private cleanupInterval: ReturnType<typeof setInterval> | null = null;
 
   constructor(config: RateLimitConfig = {}) {
     this.maxRequestsPerMinute = config.maxRequestsPerMinute ?? 60;
@@ -209,7 +210,8 @@ export class NIP46RateLimiter {
     if (this.cleanupInterval) return;
     this.cleanupInterval = setInterval(() => {
       this.performCleanup();
-    }, this.cleanupIntervalMs).unref(); // Don't keep process alive
+    }, this.cleanupIntervalMs);
+    maybeUnref(this.cleanupInterval); // Don't keep process alive
   }
 
   /**

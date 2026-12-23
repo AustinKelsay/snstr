@@ -1,18 +1,17 @@
 import {
-  SimpleNIP46Client,
-  SimpleNIP46Bunker,
+  NostrRemoteSignerClient,
   NostrRemoteSignerBunker,
   generateKeypair,
-} from "../../src";
-import { NostrRelay, replaceNip46RateLimiterDestroy } from "../../src/testing";
-import { NIP46RateLimiter } from "../../src/nip46/utils/rate-limiter";
+} from "../../src/index.js";
+import { NostrRelay, replaceNip46RateLimiterDestroy } from "../../src/testing/index.js";
+import { NIP46RateLimiter } from "../../src/nip46/utils/rate-limiter.js";
 
-jest.setTimeout(60000); // 60 second timeout for performance tests to handle full test suite load
+vi.setConfig({ testTimeout: 60000 }); // 60 second timeout for performance tests to handle full test suite load
 
 describe("[slow] NIP-46 Performance & DoS Protection", () => {
   let relay: NostrRelay;
-  let client: SimpleNIP46Client;
-  let bunker: SimpleNIP46Bunker;
+  let client: NostrRemoteSignerClient;
+  let bunker: NostrRemoteSignerBunker;
   let userKeypair: { publicKey: string; privateKey: string };
 
   beforeAll(async () => {
@@ -25,11 +24,10 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
   });
 
   beforeEach(async () => {
-    bunker = new SimpleNIP46Bunker(
-      [relay.url],
-      userKeypair.publicKey,
-      userKeypair.publicKey,
-      { debug: false },
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relay.url],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: userKeypair.publicKey, debug: false },
     );
     bunker.setUserPrivateKey(userKeypair.privateKey);
     bunker.setSignerPrivateKey(userKeypair.privateKey);
@@ -39,7 +37,10 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
     // Further reduced connection delay
     await new Promise((resolve) => setTimeout(resolve, 10));
 
-    client = new SimpleNIP46Client([relay.url], { timeout: 10000 }); // Increased timeout for full test suite
+    client = new NostrRemoteSignerClient({
+      relays: [relay.url], timeout: 10000 
+    
+    }); // Increased timeout for full test suite
   });
 
   afterEach(async () => {
@@ -396,9 +397,11 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
         .fill(null)
         .map(async () => {
           // Reduced from 5
-          const tempClient = new SimpleNIP46Client([relay.url], {
+          const tempClient = new NostrRemoteSignerClient({
+      relays: [relay.url],
             timeout: 2000,
-          }); // Reduced timeout
+          
+    }); // Reduced timeout
           try {
             await tempClient.connect(connectionString);
             await tempClient.ping();
@@ -418,9 +421,11 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
 
     test("cleans up resources on connection failure", async () => {
       // Try to connect to invalid bunker
-      const invalidClient = new SimpleNIP46Client([relay.url], {
+      const invalidClient = new NostrRemoteSignerClient({
+      relays: [relay.url],
         timeout: 1000,
-      });
+      
+    });
 
       try {
         await invalidClient.connect("bunker://invalid-pubkey");
@@ -439,7 +444,9 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
       const clientCount = 3;
       const clients = Array(clientCount)
         .fill(null)
-        .map(() => new SimpleNIP46Client([relay.url], { timeout: 10000 })); // Increased timeout
+        .map(() => new NostrRemoteSignerClient({
+      relays: [relay.url], timeout: 10000 
+    })); // Increased timeout
 
       try {
         // Connect all clients concurrently (not sequentially)
@@ -464,7 +471,7 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
               (
                 result as PromiseFulfilledResult<{
                   success: boolean;
-                  client: SimpleNIP46Client;
+                  client: NostrRemoteSignerClient;
                 }>
               ).value.client,
           );
@@ -534,10 +541,12 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
     });
 
     test("bunker operations remain healthy after a stop/start cycle", async () => {
-      const firstClient = new SimpleNIP46Client([relay.url], { timeout: 5000 });
+      const firstClient = new NostrRemoteSignerClient({
+      relays: [relay.url], timeout: 5000 
+    });
       try {
         await firstClient.connect(managedBunker.getConnectionString());
-        await expect(firstClient.ping()).resolves.toBe(true);
+        await expect(firstClient.ping()).resolves.toBe("pong");
       } finally {
         await firstClient.disconnect();
       }
@@ -545,12 +554,14 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
       await managedBunker.stop();
       await managedBunker.start();
 
-      const restartedClient = new SimpleNIP46Client([relay.url], {
+      const restartedClient = new NostrRemoteSignerClient({
+      relays: [relay.url],
         timeout: 5000,
-      });
+      
+    });
       try {
         await restartedClient.connect(managedBunker.getConnectionString());
-        await expect(restartedClient.ping()).resolves.toBe(true);
+        await expect(restartedClient.ping()).resolves.toBe("pong");
       } finally {
         await restartedClient.disconnect();
       }
@@ -559,7 +570,7 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
     test("Stop method handles errors gracefully", async () => {
       const restoreDestroy = replaceNip46RateLimiterDestroy(
         managedBunker,
-        jest.fn(() => {
+        vi.fn(() => {
           throw new Error("Mock rate limiter error");
         }),
       );
@@ -568,7 +579,7 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
       restoreDestroy();
     });
 
-    test("rate limiter should clean up old data", (done) => {
+    test("rate limiter should clean up old data", async () => {
       const rateLimiter = new NIP46RateLimiter({
         cleanupIntervalMs: 100, // Very short for testing
       });
@@ -580,14 +591,13 @@ describe("[slow] NIP-46 Performance & DoS Protection", () => {
       expect(initialStats.totalClients).toBe(1);
 
       // Wait for cleanup to run
-      setTimeout(() => {
-        // Make sure cleanup doesn't remove active clients immediately
-        const statsAfterShortTime = rateLimiter.getStats();
-        expect(statsAfterShortTime.totalClients).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, 150));
 
-        rateLimiter.destroy();
-        done();
-      }, 150);
+      // Make sure cleanup doesn't remove active clients immediately
+      const statsAfterShortTime = rateLimiter.getStats();
+      expect(statsAfterShortTime.totalClients).toBe(1);
+
+      rateLimiter.destroy();
     });
 
     test("rate limiter should be properly destroyable", () => {

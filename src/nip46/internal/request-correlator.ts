@@ -1,4 +1,5 @@
-import { NIP46Response } from "../types";
+import { NIP46Response } from "../types.js";
+import { maybeUnref } from "../../utils/timers.js";
 
 export interface PendingNIP46Request {
   resolve: (response: NIP46Response) => void;
@@ -27,9 +28,7 @@ export class NIP46RequestCorrelator {
         reject(timeoutError());
       }, timeoutMs);
 
-      if (typeof timeout === "object" && "unref" in timeout) {
-        timeout.unref();
-      }
+      maybeUnref(timeout);
 
       this.pending.set(requestId, { resolve, reject, timeout });
     });

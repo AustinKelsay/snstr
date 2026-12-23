@@ -1,85 +1,52 @@
 /**
  * NIP-46 Remote Signing Protocol
  *
- * This implementation provides a way to manage private keys remotely
- * and sign events from different clients. The protocol establishes a secure
- * connection between clients and a "bunker" which holds the private keys.
+ * Canonical remote signing client (`NostrRemoteSignerClient`) and bunker
+ * (`NostrRemoteSignerBunker`) built over SNSTR's universal `RelayPool` and
+ * NIP-44/NIP-04 crypto stack.
  *
- * Reference: https://github.com/nostr-protocol/nips/blob/master/46.md
- *
- * Two implementations are provided:
- *
- * 1. NostrRemoteSignerClient/NostrRemoteSignerBunker:
- *    - Full-featured implementation with all NIP-46 capabilities
- *    - Supports auth challenges via URL
- *    - Handles permissions for specific event kinds
- *    - Supports both NIP-04 and NIP-44 encryption
- *    - Connection metadata for better UX
- *    - Secret token support for secure connections
- *
- * 2. SimpleNIP46Client/SimpleNIP46Bunker:
- *    - Simplified implementation for basic use cases
- *    - Minimal code with core functionality
- *    - NIP-04 encryption only
- *    - Basic permission handling
- *    - No auth challenges or metadata support
- *    - Good for learning and simple applications
- *
- * Choose the implementation that best fits your needs based on the complexity
- * and security requirements of your application.
+ * @see https://github.com/nostr-protocol/nips/blob/master/46.md
  */
 
-// Export types
-export * from "./types";
+export * from "./types.js";
 
-// Export client and bunker implementations
-export { NostrRemoteSignerClient } from "./client";
-export { NostrRemoteSignerBunker } from "./bunker";
+export { NostrRemoteSignerClient } from "./client.js";
+export { NostrRemoteSignerBunker } from "./bunker.js";
 
-// Export simplified implementation
-export { SimpleNIP46Client } from "./simple-client";
-export { SimpleNIP46Bunker } from "./simple-bunker";
-
-// Export utilities
-export { Logger, LogLevel } from "../utils/logger";
+export { Logger, LogLevel } from "../utils/logger.js";
 
 export {
   generateRequestId,
-  initializeCrypto,
   createRequest,
   createSuccessResponse,
   createErrorResponse,
-} from "./utils/request-response";
+} from "./utils/request-response.js";
 export {
   buildConnectionString,
   parseConnectionString,
-} from "./utils/connection";
+} from "./utils/connection.js";
 export {
-  // Constants
   MAX_CONTENT_SIZE,
   MAX_ID_LENGTH,
   MAX_PARAMS_COUNT,
   MAX_PARAM_LENGTH,
   MAX_TAGS_COUNT,
   MAX_TAG_ELEMENT_LENGTH,
-  // Validation functions
-  validateEventContent,
-  validatePubkey,
-  validateEventId,
-  validateSignature,
-  validatePrivateKey,
+  isValidNip46EventContent,
+  isValidNip46Pubkey,
+  isValidNip46EventId,
+  isValidNip46Signature,
+  isValidNip46PrivateKey,
+  isValidNip46RelayUrl,
   validateRequestPayload,
   isValidMethod,
   validateParams,
-  validateRelayUrl,
   validatePermission,
   validateConnectionString,
   validateAndParseJson,
   sanitizeString,
   validateTimestamp,
-  // Error handler class
   SecureErrorHandler,
-} from "./utils/validator";
+} from "./utils/validator.js";
 
-// Re-export utility functions from crypto to make the API more convenient
-export { generateKeypair } from "../utils/crypto";
+export { generateKeypair } from "../utils/crypto.js";

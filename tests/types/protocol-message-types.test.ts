@@ -3,7 +3,7 @@ import type {
   NostrEvent,
   NostrMessage,
   NostrRelayMessage,
-} from "../../src";
+} from "../../src/index.js";
 
 const event = {
   id: "0".repeat(64),

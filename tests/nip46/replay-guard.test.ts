@@ -1,4 +1,4 @@
-import { NIP46ReplayGuard } from "../../src/nip46/internal/replay-guard";
+import { NIP46ReplayGuard } from "../../src/nip46/internal/replay-guard.js";
 
 describe("NIP-46 replay guard", () => {
   test("rejects duplicate IDs inside the two-minute window", () => {

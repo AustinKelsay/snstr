@@ -1,3 +1,4 @@
+import { type Mock } from "vitest";
 import {
   fetchRelayInformation,
   supportsNIP11,
@@ -6,16 +7,16 @@ import {
   relayRequiresPayment,
   useFetchImplementation,
   clearRelayInfoCache,
-} from "../../src/nip11";
+} from "../../src/nip11/index.js";
 
 describe("NIP-11 Functions", () => {
   // Mock the global fetch function
   const originalFetch = global.fetch;
-  let mockFetch: jest.Mock;
+  let mockFetch: Mock;
 
   beforeEach(() => {
     // Mock implementation of fetch
-    mockFetch = jest.fn().mockImplementation((url, options) => {
+    mockFetch = vi.fn().mockImplementation((url, options) => {
       // Check if the correct header is sent
       if (options?.headers?.["Accept"] === "application/nostr+json") {
         // Return mock relay info for a specific test URL
@@ -76,7 +77,7 @@ describe("NIP-11 Functions", () => {
   afterEach(() => {
     // Restore the original fetch
     useFetchImplementation(originalFetch);
-    jest.clearAllMocks();
+    vi.clearAllMocks();
   });
 
   test("fetchRelayInformation should convert WebSocket URL to HTTP", async () => {

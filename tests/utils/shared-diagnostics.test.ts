@@ -1,25 +1,26 @@
+import { type Mocked } from "vitest";
 import fs from "fs";
 import path from "path";
 import {
-  Nostr,
+  NostrClient,
   Relay,
   RelayPool,
   resetWebSocketImplementation,
   useWebSocketImplementation,
-} from "../../src";
-import type { NostrEvent } from "../../src";
-import type { DiagnosticLogger } from "../../src/utils/logger";
-import { diagnosticFailureType } from "../../src/utils/diagnostics";
-import { createRelayListEvent } from "../../src/nip65";
-import { fetchRelayInformation } from "../../src/nip11";
+} from "../../src/index.js";
+import type { NostrEvent } from "../../src/index.js";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
+import { diagnosticFailureType } from "../../src/utils/diagnostics.js";
+import { createRelayListEvent } from "../../src/nip65/index.js";
+import { fetchRelayInformation } from "../../src/nip11/index.js";
 
-function createLogger(): jest.Mocked<DiagnosticLogger> {
+function createLogger(): Mocked<DiagnosticLogger> {
   return {
-    error: jest.fn(),
-    warn: jest.fn(),
-    info: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   };
 }
 
@@ -70,7 +71,7 @@ describe("shared production diagnostic seam", () => {
   afterEach(() => {
     ControlledWebSocket.latest = undefined;
     resetWebSocketImplementation();
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   test("keeps console ownership inside the canonical logger", () => {
@@ -180,12 +181,12 @@ describe("shared production diagnostic seam", () => {
     expect(originalLogger.error).not.toHaveBeenCalled();
   });
 
-  test("keeps Nostr public fallback behavior when its logger throws", async () => {
+  test("keeps NostrClient public fallback behavior when its logger throws", async () => {
     const logger = createLogger();
     logger.warn.mockImplementation(() => {
       throw new Error("diagnostic sink unavailable");
     });
-    const client = new Nostr([], { logger });
+    const client = new NostrClient({ logger });
     const event = {
       id: "event-id",
       pubkey: "pubkey",
@@ -196,28 +197,19 @@ describe("shared production diagnostic seam", () => {
       sig: "signature",
     } as NostrEvent;
 
-    await expect(client.publishEvent(event)).resolves.toEqual({
-      success: false,
-      event: null,
-      relayResults: new Map(),
-    });
-    expect(logger.warn).toHaveBeenCalledWith(
-      "No relays configured for publishing",
-      {
-        eventId: "event-id",
-        eventKind: 1,
-        operation: "publishEvent",
-      },
-    );
+    const report = await client.publish(event);
+    expect(report.ok).toBe(false);
+    expect(report.accepted).toEqual([]);
+    expect(report.results.size).toBe(0);
   });
 
   test("configures stateless warning and error diagnostics without leaking inputs", async () => {
     const logger = createLogger();
     const secret = "secret-token";
-    const warn = jest
+    const warn = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
-    const error = jest
+    const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
 
@@ -241,7 +233,7 @@ describe("shared production diagnostic seam", () => {
   });
 
   test("keeps default stateless warnings visible through ConsoleLogger", () => {
-    const warn = jest
+    const warn = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
 
@@ -272,7 +264,7 @@ describe("shared production diagnostic seam", () => {
   });
 
   test("propagates default parent logger policies to child Relays", async () => {
-    const error = jest
+    const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     useWebSocketImplementation(
@@ -290,19 +282,23 @@ describe("shared production diagnostic seam", () => {
     );
 
     error.mockClear();
-    const client = new Nostr(["wss://nostr.example"], {
+    const client = new NostrClient({
+      relays: ["wss://nostr.example"],
       relayOptions: { autoReconnect: false },
     });
-    await client.connectToRelays();
-    expect(error).not.toHaveBeenCalled();
+    await client.connect();
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("[NostrClient] Connection failed"),
+      expect.any(Object),
+    );
   });
 
   test("keeps default Relay and RelayPool failures visible through ConsoleLogger", async () => {
     const secret = "secret-token";
-    const warn = jest
+    const warn = vi
       .spyOn(console, "warn")
       .mockImplementation(() => undefined);
-    const error = jest
+    const error = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
     useWebSocketImplementation(

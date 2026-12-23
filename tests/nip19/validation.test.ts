@@ -13,7 +13,7 @@ import {
   decodeAddress,
   Bech32String,
   AddressData,
-} from "../../src/nip19";
+} from "../../src/nip19/index.js";
 
 describe("NIP-19: Validation and Edge Cases", () => {
   describe("Input Validation", () => {

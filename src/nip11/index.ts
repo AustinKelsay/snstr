@@ -14,23 +14,25 @@ export type {
   RelayLimitation,
   RelayFees,
   FeeSchedule,
-} from "../types/nostr";
+} from "../types/nostr.js";
 
 // Import types for internal use
-import type { RelayInfo } from "../types/nostr";
-import type { DiagnosticLogger } from "../utils/logger";
+import type { RelayInfo } from "../types/nostr.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   reportDiagnostic,
   safeRelayDiagnostic,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.js";
 
 const defaultLogger = createDefaultDiagnosticLogger({ prefix: "NIP-11" });
 
 export interface FetchRelayInformationOptions {
   useCache?: boolean;
   timeoutMs?: number;
+  /** Optional per-call fetch implementation (defaults to globalThis.fetch). */
+  fetch?: typeof globalThis.fetch;
   /** Optional canonical diagnostic logger. */
   logger?: DiagnosticLogger;
 }
@@ -42,8 +44,8 @@ const relayInfoCache: Record<
 > = {};
 const CACHE_TTL = 1000 * 60 * 60; // 1 hour cache TTL
 
-// Default fetch implementation
-let fetchImplementation = globalThis.fetch;
+// Optional custom fetch implementation override (undefined uses globalThis.fetch)
+let customFetchImplementation: typeof fetch | undefined;
 
 /**
  * Configure the fetch implementation to use
@@ -52,7 +54,7 @@ let fetchImplementation = globalThis.fetch;
  * @param fetchImpl - The fetch implementation to use
  */
 export function useFetchImplementation(fetchImpl: typeof fetch) {
-  fetchImplementation = fetchImpl;
+  customFetchImplementation = fetchImpl;
 }
 
 /**
@@ -80,7 +82,12 @@ export async function fetchRelayInformation(
   options: FetchRelayInformationOptions = {},
 ): Promise<RelayInfo | null> {
   // Default options
-  const { useCache = true, timeoutMs = 5000, logger = defaultLogger } = options;
+  const {
+    useCache = true,
+    timeoutMs = 5000,
+    fetch: fetchFn = customFetchImplementation,
+    logger = defaultLogger,
+  } = options;
 
   // Validate the URL
   if (!isValidWebSocketURL(url)) {
@@ -108,16 +115,21 @@ export async function fetchRelayInformation(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-    // Fetch the relay information document using the proper Accept header
-    const response = await fetchImplementation(httpUrl, {
-      headers: {
-        Accept: "application/nostr+json",
-      },
-      signal: controller.signal,
-    });
-
-    // Clear the timeout
-    clearTimeout(timeoutId);
+    let response: Response;
+    try {
+      // Fetch the relay information document using the proper Accept header
+      const requestInit: RequestInit = {
+        headers: {
+          Accept: "application/nostr+json",
+        },
+        signal: controller.signal,
+      };
+      response = fetchFn
+        ? await fetchFn(httpUrl, requestInit)
+        : await globalThis.fetch(httpUrl, requestInit);
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     // If the response is successful, parse as JSON
     if (response.ok) {

@@ -1,22 +1,37 @@
-import { Relay } from "./relay";
+import { Relay } from "./relay.js";
+import {
+  getRelayDisconnectGeneration,
+  getSubscribeHooks,
+  hasRelaySubscription,
+  onRelayReplay,
+  onRelayUnsubscribe,
+} from "./relay-hooks.js";
+import { RelayRegistry } from "./relayRegistry.js";
 import {
   NostrEvent,
   Filter,
+  ParsedOkReason,
   PublishOptions,
   PublishResponse,
-} from "../types/nostr";
-import { RelayConnectionOptions } from "../types/protocol";
-import { normalizeRelayUrl as normalizeRelayUrlUtil } from "../utils/relayUrl";
-import type { DiagnosticLogger } from "../utils/logger";
+  RelayEvent,
+  RelayStatus,
+} from "../types/nostr.js";
+import { RelayConnectionOptions } from "../types/protocol.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
 import {
   createDefaultDiagnosticLogger,
   diagnosticFailureType,
   protectDiagnosticLogger,
   safeRelayDiagnostic,
-} from "../utils/diagnostics";
+} from "../utils/diagnostics.js";
+import {
+  secureRandomHex,
+  validateFilters,
+} from "../utils/security-validator.js";
+import { createCombinedAbortSignal, maybeUnref } from "../utils/timers.js";
 
 /**
- * Result enum for removeRelay operations to provide clear error diagnostics
+ * Result enum for removeRelay operations to provide clear diagnostics.
  */
 export enum RemoveRelayResult {
   /** The relay was successfully removed */
@@ -27,29 +42,190 @@ export enum RemoveRelayResult {
   InvalidUrl = "invalid_url",
 }
 
-export class RelayPool {
-  private relays: Map<string, Relay> = new Map();
-  private relayOptions?: RelayConnectionOptions;
-  private logger: DiagnosticLogger;
+export interface RelayPoolOptions {
+  /** Default connection options applied to relays created by this pool */
+  relayOptions?: RelayConnectionOptions;
+  /** Optional instance-level WebSocket constructor */
+  webSocket?: typeof WebSocket;
+  /** Optional canonical diagnostic logger used by the pool and child Relays */
+  logger?: DiagnosticLogger;
+}
 
-  constructor(
-    relayUrls: string[] = [],
-    options?: {
-      relayOptions?: RelayConnectionOptions;
-      /** Optional canonical logger used by the pool and child Relays. */
-      logger?: DiagnosticLogger;
-    },
-  ) {
-    this.logger = options?.logger
+export interface PoolPublishOptions extends PublishOptions {
+  /** Minimum number of relays that must accept the event for `report.ok` to be true (default: 1) */
+  minSuccess?: number;
+}
+
+export interface PublishReport {
+  /** The published Nostr Event */
+  event: NostrEvent;
+  /** True when `accepted.length >= minSuccess` */
+  ok: boolean;
+  /** Canonical URLs of relays that accepted the event */
+  accepted: string[];
+  /** Relays that explicitly rejected the event with an OK=false reason */
+  rejected: Map<string, ParsedOkReason | string>;
+  /** Relays that failed due to connection, timeout, or transport errors */
+  failed: Map<string, Error>;
+  /** Per-relay raw PublishResponse map */
+  results: Map<string, PublishResponse>;
+}
+
+export interface PoolSubscribeOptions {
+  /** Called for each matching validated event */
+  onEvent: (event: NostrEvent, relay: string) => void;
+  /** Called once all active relays signal EOSE (or `eoseTimeoutMs` elapses) */
+  onEose?: () => void;
+  /** Called when an individual relay explicitly signals EOSE for this subscription */
+  onRelayEose?: (relay: string) => void;
+  /** Called when this subscription is closed/removed on an individual relay (CLOSED, local unsubscribe, or disconnect) */
+  onRelayClosed?: (relay: string) => void;
+  /** Called when an individual relay fails to connect or subscribe */
+  onError?: (relay: string, error: Error) => void;
+  /** Maximum time in ms to wait for lagging relays before firing aggregated `onEose` */
+  eoseTimeoutMs?: number;
+  /** Optional grace window (ms) after the first relay confirms EOSE before resolving `subscribe()` while remaining relays continue connecting in the background */
+  eoseGraceMs?: number;
+  /** Deduplicate events across relays by `event.id` (default: true) */
+  dedupe?: boolean;
+  /** AbortSignal to close this subscription */
+  signal?: AbortSignal;
+}
+
+export interface SubscriptionHandle {
+  readonly id: string;
+  readonly relays: string[];
+  readonly closed: Promise<void>;
+  close(): void;
+  [Symbol.dispose](): void;
+}
+
+export interface PoolStreamOptions {
+  /** AbortSignal to stop streaming and close the subscription */
+  signal?: AbortSignal;
+  /** Automatically close the stream once aggregated EOSE fires (default: false) */
+  closeOnEose?: boolean;
+  /** Maximum time in ms to wait for lagging relays before triggering EOSE */
+  eoseTimeoutMs?: number;
+  /** Deduplicate events across relays by `event.id` (default: true) */
+  dedupe?: boolean;
+  /** Bounded internal buffer size for slow consumers (default: 1000) */
+  maxBufferSize?: number;
+  /** Per-relay connection/subscription error observer */
+  onError?: (relay: string, error: Error) => void;
+}
+
+export interface FetchOptions {
+  /** Overall timeout in milliseconds (default: 10000) */
+  timeout?: number;
+  /** Maximum time to wait for lagging relays after opening subscriptions */
+  eoseTimeoutMs?: number;
+  /** AbortSignal to cancel the fetch */
+  signal?: AbortSignal;
+  /** Resolve replaceable and addressable events to their latest canonical winner (default: true) */
+  resolveReplaceable?: boolean;
+  /** Maximum number of events to return after deduplication and sorting */
+  limit?: number;
+  /** Per-relay connection/subscription error observer */
+  onError?: (relay: string, error: Error) => void;
+}
+
+function compareEventsNip01(a: NostrEvent, b: NostrEvent): number {
+  if (b.created_at !== a.created_at) {
+    return b.created_at - a.created_at;
+  }
+  return a.id.localeCompare(b.id);
+}
+
+function isReplaceableKind(kind: number): boolean {
+  return kind === 0 || kind === 3 || (kind >= 10000 && kind < 20000);
+}
+
+function isAddressableKind(kind: number): boolean {
+  return kind >= 30000 && kind < 40000;
+}
+
+function getDTagValue(event: NostrEvent): string {
+  const dTag = event.tags.find((tag) => tag[0] === "d");
+  return dTag?.[1] ?? "";
+}
+
+function dedupeAndSortEvents(
+  events: NostrEvent[],
+  resolveReplaceable: boolean,
+  limit?: number,
+): NostrEvent[] {
+  const byId = new Map<string, NostrEvent>();
+  for (const event of events) {
+    if (!byId.has(event.id)) {
+      byId.set(event.id, event);
+    }
+  }
+
+  let list = Array.from(byId.values());
+
+  if (resolveReplaceable) {
+    const regular: NostrEvent[] = [];
+    const replaceable = new Map<string, NostrEvent>();
+    const addressable = new Map<string, NostrEvent>();
+
+    for (const event of list) {
+      if (isReplaceableKind(event.kind)) {
+        const key = `${event.pubkey}:${event.kind}`;
+        const existing = replaceable.get(key);
+        if (!existing || compareEventsNip01(event, existing) < 0) {
+          replaceable.set(key, event);
+        }
+      } else if (isAddressableKind(event.kind)) {
+        const key = `${event.kind}:${event.pubkey}:${getDTagValue(event)}`;
+        const existing = addressable.get(key);
+        if (!existing || compareEventsNip01(event, existing) < 0) {
+          addressable.set(key, event);
+        }
+      } else {
+        regular.push(event);
+      }
+    }
+
+    list = [...regular, ...replaceable.values(), ...addressable.values()];
+  }
+
+  list.sort(compareEventsNip01);
+
+  if (limit !== undefined && limit >= 0) {
+    return list.slice(0, limit);
+  }
+  return list;
+}
+
+/**
+ * Canonical multi-relay coordinator for SNSTR 1.0.
+ * Owns relay identity via `RelayRegistry`, multiplexing, deduplication,
+ * resilient partial failure handling, and deterministic event queries.
+ */
+export class RelayPool {
+  private readonly registry: RelayRegistry;
+  private readonly relayOptions: RelayConnectionOptions;
+  private readonly logger: DiagnosticLogger;
+  private readonly activeSubscriptions = new Set<SubscriptionHandle>();
+
+  constructor(relayUrls: string[] = [], options: RelayPoolOptions = {}) {
+    this.logger = options.logger
       ? protectDiagnosticLogger(options.logger)
       : createDefaultDiagnosticLogger({ prefix: "RelayPool" });
+
     const relayLogger =
-      options?.relayOptions?.logger ?? options?.logger ?? this.logger;
+      options.relayOptions?.logger ?? options.logger ?? this.logger;
+
     this.relayOptions = {
-      ...(options?.relayOptions ?? {}),
+      ...(options.relayOptions ?? {}),
+      webSocket: options.webSocket ?? options.relayOptions?.webSocket,
       logger: relayLogger,
     };
-    relayUrls.forEach((url) => {
+
+    this.registry = new RelayRegistry(this.relayOptions);
+
+    for (const url of relayUrls) {
       try {
         this.addRelay(url);
       } catch (error) {
@@ -58,94 +234,68 @@ export class RelayPool {
           relay: safeRelayDiagnostic(url),
         });
       }
-    });
+    }
   }
 
   /**
-   * Normalize a relay URL by preprocessing, case normalizing, and validating.
-   * This ensures consistent URL keys in the relay map and prevents duplicates.
-   *
-   * @param url - The input URL string to normalize
-   * @returns The canonicalized URL
-   * @throws Error if the URL is invalid or normalization fails
+   * Default connection timeout (ms) applied to relays managed by this pool.
    */
-  private normalizeRelayUrl(url: string): string {
-    const normalizedUrl = normalizeRelayUrlUtil(url);
-
-    // Guard against unexpected undefined/null return values or invalid types
-    if (
-      normalizedUrl === undefined ||
-      normalizedUrl === null ||
-      typeof normalizedUrl !== "string"
-    ) {
-      throw new Error(
-        `Failed to normalize relay URL "${url}": received invalid result`,
-      );
-    }
-
-    // Additional safeguard: ensure the result is a non-empty string
-    if (normalizedUrl.length === 0) {
-      throw new Error(
-        `Failed to normalize relay URL "${url}": received empty string`,
-      );
-    }
-
-    return normalizedUrl;
+  public getConnectionTimeout(): number {
+    return this.relayOptions.connectionTimeout ?? 10000;
   }
 
   /**
-   * Add a relay to the pool or update an existing relay's configuration.
-   *
-   * @param url - The relay URL to add
-   * @param options - Connection options for the relay
-   * @returns The relay instance (new or existing)
-   *
-   * Note: If the relay already exists, most options will be merged into the existing
-   * relay's configuration. However, `bufferFlushDelay` can only be set during
-   * relay construction and will be ignored for existing relays.
+   * Normalize and validate a relay URL using canonical pool rules.
+   */
+  public normalizeRelayUrl(url: string): string {
+    return this.registry.canonicalUrl(url);
+  }
+
+  /**
+   * Add a relay to the pool or update an existing relay's mutable options.
    */
   public addRelay(url: string, options?: RelayConnectionOptions): Relay {
-    const normalizedUrl = this.normalizeRelayUrl(url);
-    let relay = this.relays.get(normalizedUrl);
-    if (!relay) {
-      const relayOptions = options
+    const canonical = this.registry.canonicalUrl(url);
+    const existing = this.registry.lookup(canonical);
+
+    if (!existing) {
+      const mergedOptions: RelayConnectionOptions = options
         ? {
+            ...this.relayOptions,
             ...options,
-            logger: options.logger ?? this.relayOptions?.logger,
+            webSocket: options.webSocket ?? this.relayOptions.webSocket,
+            logger: options.logger ?? this.relayOptions.logger,
           }
         : this.relayOptions;
-      relay = new Relay(normalizedUrl, relayOptions);
-      this.relays.set(normalizedUrl, relay);
-    } else if (options) {
-      // Merge the new options into the existing relay's configuration
-      if (options.logger !== undefined) {
-        relay.setLogger(options.logger);
-      }
+      const relay = new Relay(canonical, mergedOptions);
+      this.registry.set(canonical, relay);
+      return relay;
+    }
+
+    if (options) {
+      if (options.logger !== undefined) existing.setLogger(options.logger);
       if (options.connectionTimeout !== undefined) {
-        relay.setConnectionTimeout(options.connectionTimeout);
+        existing.setConnectionTimeout(options.connectionTimeout);
       }
       if (options.autoReconnect !== undefined) {
-        relay.setAutoReconnect(options.autoReconnect);
+        existing.setAutoReconnect(options.autoReconnect);
       }
       if (options.maxReconnectAttempts !== undefined) {
-        relay.setMaxReconnectAttempts(options.maxReconnectAttempts);
+        existing.setMaxReconnectAttempts(options.maxReconnectAttempts);
       }
       if (options.maxReconnectDelay !== undefined) {
-        relay.setMaxReconnectDelay(options.maxReconnectDelay);
+        existing.setMaxReconnectDelay(options.maxReconnectDelay);
       }
-      // Note: bufferFlushDelay cannot be updated after construction as it requires internal state changes
     }
-    return relay;
+
+    return existing;
   }
 
   public removeRelay(url: string): RemoveRelayResult {
-    let normalizedUrl: string;
-
-    // First, attempt to normalize the URL - this is where input validation errors occur
+    let canonical: string;
     try {
-      normalizedUrl = this.normalizeRelayUrl(url);
+      canonical = this.registry.canonicalUrl(url);
     } catch (error) {
-      // URL normalization failed - this is a user input error, not a programmer bug
       this.logger.warn("Invalid relay URL", {
         failureType: diagnosticFailureType(error),
         relay: safeRelayDiagnostic(url),
@@ -153,349 +303,882 @@ export class RelayPool {
       return RemoveRelayResult.InvalidUrl;
     }
 
-    // Check if the relay exists in our pool
-    const relay = this.relays.get(normalizedUrl);
-    if (!relay) {
+    if (!this.registry.has(canonical)) {
       return RemoveRelayResult.NotFound;
     }
 
-    // Relay exists, disconnect and remove it
-    // Note: relay.disconnect() handles errors internally and doesn't throw
-    try {
-      relay.disconnect();
-      this.relays.delete(normalizedUrl);
-      return RemoveRelayResult.Removed;
-    } catch (error) {
-      // This should be rare since disconnect() handles errors internally,
-      // but if it does occur, it's likely a programmer bug and should be re-thrown
-      const errorMessage =
-        error instanceof Error ? error.message : String(error);
-      throw new Error(
-        `Unexpected error during relay removal for "${url}": ${errorMessage}`,
-      );
-    }
+    this.registry.delete(canonical);
+    return RemoveRelayResult.Removed;
   }
 
-  public async ensureRelay(url: string): Promise<Relay> {
+  public getRelay(url: string): Relay | undefined {
+    return this.registry.lookup(url);
+  }
+
+  public getRelays(): Relay[] {
+    return Array.from(this.registry.values());
+  }
+
+  public getRelayUrls(): string[] {
+    return Array.from(this.registry.entries(), ([url]) => url);
+  }
+
+  public async ensureRelay(
+    url: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<Relay> {
     const relay = this.addRelay(url);
-    await relay.connect();
+    const connected = await relay.connect(options);
+    if (!connected) {
+      throw new Error(
+        options?.signal?.aborted
+          ? `Connection aborted for relay ${relay.url}`
+          : `Failed to connect to relay ${relay.url}`,
+      );
+    }
     return relay;
   }
 
   /**
-   * Close relay connections. Invalid relay URLs are ignored.
-   * @param relayUrls Optional array of relay URLs to close. If not provided, all relays are closed.
+   * Connect to specified relays (or all registered relays if omitted).
+   */
+  public async connect(
+    relayUrls?: string[],
+    options?: { signal?: AbortSignal },
+  ): Promise<Map<string, boolean>> {
+    const results = new Map<string, boolean>();
+    const targets = this.resolveTargetRelays(relayUrls, (url) => {
+      results.set(url, false);
+    });
+
+    await Promise.all(
+      targets.map(async (url) => {
+        try {
+          const relay = this.addRelay(url);
+          const connected = await relay.connect(options);
+          results.set(relay.url, connected);
+        } catch {
+          results.set(url, false);
+        }
+      }),
+    );
+
+    return results;
+  }
+
+  /**
+   * Close specified relay connections, or all relays in the pool if omitted.
    */
   public async close(relayUrls?: string[]): Promise<void> {
     if (relayUrls) {
-      relayUrls.forEach((url) => {
+      for (const url of relayUrls) {
         try {
-          // Normalize URL to match the key used in the map
-          const normalizedUrl = this.normalizeRelayUrl(url);
-          const relay = this.relays.get(normalizedUrl);
+          const relay = this.registry.lookup(url);
           if (relay) relay.disconnect();
         } catch (error) {
-          // Log the error for debugging purposes, but continue processing other URLs
           this.logger.warn("Failed to close relay", {
             failureType: diagnosticFailureType(error),
             relay: safeRelayDiagnostic(url),
           });
         }
-      });
+      }
     } else {
-      this.relays.forEach((relay) => relay.disconnect());
+      for (const handle of [...this.activeSubscriptions]) {
+        handle.close();
+      }
+      this.activeSubscriptions.clear();
+      for (const relay of this.registry.values()) {
+        relay.disconnect();
+      }
     }
 
-    // Add a small delay to ensure WebSocket connections have time to close properly
-    // This helps prevent Jest open handle warnings
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 
-  public publish(
-    relays: string[],
-    event: NostrEvent,
-    options?: PublishOptions,
-  ): Promise<PublishResponse>[] {
-    return relays.map(async (url) => {
-      const relay = await this.ensureRelay(url);
-      return relay.publish(event, options);
-    });
+  public async [Symbol.asyncDispose](): Promise<void> {
+    await this.close();
   }
 
+  /**
+   * Publish an already-signed Nostr Event to one or more relays and return a structured PublishReport.
+   */
+  public async publish(
+    relays: string[],
+    event: NostrEvent,
+    options: PoolPublishOptions = {},
+  ): Promise<PublishReport> {
+    const minSuccess = options.minSuccess ?? 1;
+    const accepted: string[] = [];
+    const rejected = new Map<string, ParsedOkReason | string>();
+    const failed = new Map<string, Error>();
+    const results = new Map<string, PublishResponse>();
+
+    const targets = this.dedupeRelayUrls(relays, (url, err) => {
+      failed.set(url, err);
+    });
+
+    await Promise.all(
+      targets.map(async (url) => {
+        let connectTimeoutId: ReturnType<typeof setTimeout> | null = null;
+        let connectController: AbortController | null = null;
+        const onOuterAbort = () => connectController?.abort();
+
+        try {
+          if (options.signal?.aborted) {
+            const response: PublishResponse = {
+              success: false,
+              reason: "aborted",
+              relay: url,
+            };
+            results.set(url, response);
+            failed.set(url, new Error("aborted"));
+            return;
+          }
+
+          let connectSignal = options.signal;
+          if (options.timeout && options.timeout > 0) {
+            connectController = new AbortController();
+            if (options.signal) {
+              if (options.signal.aborted) {
+                connectController.abort();
+              } else {
+                options.signal.addEventListener("abort", onOuterAbort, {
+                  once: true,
+                });
+              }
+            }
+            connectTimeoutId = setTimeout(
+              () => connectController?.abort(),
+              options.timeout,
+            );
+            maybeUnref(connectTimeoutId);
+            connectSignal = connectController.signal;
+          }
+
+          const preRelay = this.registry.lookup(url);
+          const preDisconnectGen = preRelay
+            ? getRelayDisconnectGeneration(preRelay)
+            : 0;
+          const relay = await this.ensureRelay(url, { signal: connectSignal });
+          if (options.signal?.aborted) {
+            const response: PublishResponse = {
+              success: false,
+              reason: "aborted",
+              relay: relay.url,
+            };
+            results.set(relay.url, response);
+            failed.set(relay.url, new Error("aborted"));
+            return;
+          }
+          const postDisconnectGen = getRelayDisconnectGeneration(relay);
+          const closedDuringAwait =
+            this.registry.lookup(relay.url) !== relay ||
+            relay.status !== RelayStatus.CONNECTED ||
+            (preRelay !== undefined && relay !== preRelay) ||
+            (postDisconnectGen !== undefined &&
+              preDisconnectGen !== undefined &&
+              postDisconnectGen !== preDisconnectGen);
+          if (closedDuringAwait) {
+            const response: PublishResponse = {
+              success: false,
+              reason: "not_connected",
+              relay: relay.url,
+            };
+            results.set(relay.url, response);
+            failed.set(relay.url, new Error("not_connected"));
+            return;
+          }
+          const response = await relay.publish(event, options);
+          results.set(relay.url, response);
+
+          if (response.success) {
+            accepted.push(relay.url);
+          } else if (response.parsedReason) {
+            rejected.set(relay.url, response.parsedReason);
+          } else {
+            const reason = response.reason ?? "publish_failed";
+            if (
+              reason === "timeout" ||
+              reason === "disconnected" ||
+              reason === "aborted" ||
+              reason === "not_connected" ||
+              reason.startsWith("connection_") ||
+              reason.startsWith("error:")
+            ) {
+              failed.set(relay.url, new Error(reason));
+            } else {
+              rejected.set(relay.url, reason);
+            }
+          }
+        } catch (error) {
+          if (options.signal?.aborted) {
+            failed.set(url, new Error("aborted"));
+            results.set(url, {
+              success: false,
+              reason: "aborted",
+              relay: url,
+            });
+            return;
+          }
+          const err = error instanceof Error ? error : new Error(String(error));
+          failed.set(url, err);
+          results.set(url, {
+            success: false,
+            reason: err.message,
+            relay: url,
+          });
+        } finally {
+          if (connectTimeoutId) clearTimeout(connectTimeoutId);
+          if (options.signal) {
+            options.signal.removeEventListener("abort", onOuterAbort);
+          }
+        }
+      }),
+    );
+
+    const ok = targets.length > 0 && accepted.length >= minSuccess;
+    return {
+      event,
+      ok,
+      accepted,
+      rejected,
+      failed,
+      results,
+    };
+  }
+
+  /**
+   * Subscribe across multiple relays with deduplication, partial-failure resilience,
+   * optional EOSE timeout, and AbortSignal cancellation.
+   */
   public async subscribe(
     relays: string[],
     filters: Filter[],
-    onEvent: (event: NostrEvent, relay: string) => void,
-    onEOSE?: () => void,
-  ): Promise<{ close: () => void }> {
-    const subscriptions: { relay: Relay; id: string; ready: boolean }[] = [];
-    let eoseCount = 0;
-    let isClosed = false;
-    let successfulRelayCount = 0;
-    let eoseSent = false;
+    options: PoolSubscribeOptions,
+  ): Promise<SubscriptionHandle> {
+    validateFilters(filters);
 
-    // Safe event handler that catches and logs errors
-    const safeOnEvent = (event: NostrEvent, relayUrl: string) => {
-      if (isClosed) return; // Don't process events after close
+    const handleId = secureRandomHex(16);
+    const dedupe = options.dedupe ?? true;
+    const seenEventIds = dedupe ? new Set<string>() : null;
+    const activeSubs: Array<{ relay: Relay; subId: string }> = [];
+
+    let isClosed = false;
+    let eoseFired = false;
+    let eoseTimer: ReturnType<typeof setTimeout> | null = null;
+    let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    const relayDetachCallbacks = new Set<() => void>();
+    const connectController = new AbortController();
+    let resolveClosed!: () => void;
+    const closed = new Promise<void>((resolve) => {
+      resolveClosed = resolve;
+    });
+    let resolveEose!: () => void;
+    const eoseDone = new Promise<void>((resolve) => {
+      resolveEose = resolve;
+    });
+    let resolveGrace!: () => void;
+    const graceDone = new Promise<void>((resolve) => {
+      resolveGrace = resolve;
+    });
+
+    const fireEoseOnce = () => {
+      if (isClosed || eoseFired) return;
+      eoseFired = true;
+      if (eoseTimer) {
+        clearTimeout(eoseTimer);
+        eoseTimer = null;
+      }
+      if (graceTimer) {
+        clearTimeout(graceTimer);
+        graceTimer = null;
+      }
+      resolveGrace();
+      resolveEose();
+      if (!options.onEose) return;
       try {
-        onEvent(event, relayUrl);
-      } catch (eventError) {
+        options.onEose();
+      } catch (error) {
+        this.logger.warn("RelayPool EOSE callback failed", {
+          failureType: diagnosticFailureType(error),
+        });
+      }
+    };
+
+    const reportError = (relayUrl: string, error: unknown) => {
+      const err = error instanceof Error ? error : new Error(String(error));
+      this.logger.warn("RelayPool relay operation failed", {
+        failureType: diagnosticFailureType(err),
+        relay: safeRelayDiagnostic(relayUrl),
+      });
+      if (options.onError) {
+        try {
+          options.onError(relayUrl, err);
+        } catch {
+          // Never allow observer errors to disrupt subscription lifecycle
+        }
+      }
+    };
+
+    const close = () => {
+      if (isClosed) return;
+      isClosed = true;
+      this.activeSubscriptions.delete(handle);
+
+      if (eoseTimer) {
+        clearTimeout(eoseTimer);
+        eoseTimer = null;
+      }
+      if (graceTimer) {
+        clearTimeout(graceTimer);
+        graceTimer = null;
+      }
+      resolveGrace();
+
+      if (options.signal) {
+        options.signal.removeEventListener("abort", close);
+      }
+
+      connectController.abort();
+
+      for (const detach of [...relayDetachCallbacks]) {
+        detach();
+      }
+      relayDetachCallbacks.clear();
+
+      for (const { relay, subId } of activeSubs) {
+        try {
+          relay.unsubscribe(subId);
+        } catch (error) {
+          this.logger.warn("RelayPool unsubscribe failed", {
+            failureType: diagnosticFailureType(error),
+            relay: safeRelayDiagnostic(relay.url),
+          });
+        }
+      }
+      activeSubs.length = 0;
+      seenEventIds?.clear();
+      resolveEose();
+      resolveClosed();
+    };
+
+    const handle: SubscriptionHandle = {
+      id: handleId,
+      get relays() {
+        return activeSubs
+          .filter((s) => hasRelaySubscription(s.relay, s.subId))
+          .map((s) => s.relay.url);
+      },
+      closed,
+      close,
+      [Symbol.dispose]: close,
+    };
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        close();
+        return handle;
+      }
+      options.signal.addEventListener("abort", close, { once: true });
+    }
+
+    this.activeSubscriptions.add(handle);
+
+    const targets = this.dedupeRelayUrls(relays, reportError);
+    const pendingInitialRelays = new Set<string>(targets);
+
+    const checkEoseComplete = () => {
+      if (isClosed || eoseFired) return;
+      if (pendingInitialRelays.size === 0) {
+        fireEoseOnce();
+      }
+    };
+
+    const markRelaySettled = (relayUrl: string) => {
+      if (isClosed || eoseFired || !pendingInitialRelays.has(relayUrl)) return;
+      pendingInitialRelays.delete(relayUrl);
+      checkEoseComplete();
+    };
+
+    const handleEvent = (event: NostrEvent, relayUrl: string) => {
+      if (isClosed) return;
+      if (seenEventIds) {
+        if (seenEventIds.has(event.id)) return;
+        seenEventIds.add(event.id);
+      }
+      try {
+        options.onEvent(event, relayUrl);
+      } catch (error) {
         this.logger.warn("RelayPool event callback failed", {
           eventId: event.id,
           eventKind: event.kind,
-          failureType: diagnosticFailureType(eventError),
+          failureType: diagnosticFailureType(error),
           relay: safeRelayDiagnostic(relayUrl),
         });
       }
     };
 
-    // Track subscription promises individually to handle partial failures
-    const subscriptionPromises = relays.map(
-      async (
-        url,
-      ): Promise<
-        | { success: true; url: string; relay: Relay }
-        | { success: false; url: string; error: string }
-      > => {
-        try {
-          const relay = await this.ensureRelay(url);
-          // We'll set up the subscription with EOSE handler after we know the final count
-          return { success: true, url, relay };
-        } catch (error) {
-          const errorMessage =
-            error instanceof Error ? error.message : String(error);
-          this.logger.warn("Failed to subscribe to relay", {
-            failureType: diagnosticFailureType(error),
-            relay: safeRelayDiagnostic(url),
-          });
-          return { success: false, url, error: errorMessage };
-        }
-      },
-    );
-
-    // Wait for all subscription attempts to complete (success or failure)
-    const results = await Promise.all(subscriptionPromises);
-
-    // Process results to determine successful relays
-    const successfulRelays: { url: string; relay: Relay }[] = [];
-    results.forEach((result) => {
-      if (result.success) {
-        successfulRelays.push({ url: result.url, relay: result.relay });
-      }
-    });
-
-    // Now we know the exact count of successful relays
-    successfulRelayCount = successfulRelays.length;
-
-    // Safe EOSE handler - now created with accurate successful relay count
-    const safeOnEOSE = () => {
-      if (isClosed || eoseSent) return;
-      eoseCount++;
-      if (eoseCount >= successfulRelayCount && onEOSE) {
-        try {
-          eoseSent = true;
-          onEOSE();
-        } catch (eoseError) {
-          this.logger.warn("RelayPool EOSE callback failed", {
-            failureType: diagnosticFailureType(eoseError),
-          });
-        }
-      }
-    };
-
-    // Now create subscriptions with the correct EOSE handler
-    successfulRelays.forEach(({ url, relay }) => {
-      try {
-        const id = relay.subscribe(
-          filters,
-          (ev) => safeOnEvent(ev, url),
-          safeOnEOSE,
-        );
-
-        // Mark as ready and add to subscriptions
-        const subscription = { relay, id, ready: true };
-        subscriptions.push(subscription);
-      } catch (error) {
-        this.logger.warn("Failed to create relay subscription", {
-          failureType: diagnosticFailureType(error),
-          relay: safeRelayDiagnostic(url),
-        });
-        // Decrease successful count since this relay actually failed, but prevent going negative
-        if (successfulRelayCount > 0) {
-          successfulRelayCount--;
-          // Check if we've now reached the condition where EOSE should be called
-          if (
-            eoseCount >= successfulRelayCount &&
-            onEOSE &&
-            !isClosed &&
-            !eoseSent
-          ) {
-            try {
-              eoseSent = true;
-              onEOSE();
-            } catch (eoseError) {
-              this.logger.warn(
-                "RelayPool EOSE callback failed after subscription failure",
-                { failureType: diagnosticFailureType(eoseError) },
-              );
-            }
-          }
-        }
-      }
-    });
-
-    // If all relays failed, trigger onEOSE immediately to prevent hanging
-    if (successfulRelayCount === 0 && onEOSE && !isClosed && !eoseSent) {
-      try {
-        eoseSent = true;
-        onEOSE();
-      } catch (eoseError) {
-        this.logger.warn(
-          "RelayPool EOSE callback failed after all relays failed",
-          {
-            failureType: diagnosticFailureType(eoseError),
-          },
-        );
-      }
+    if (pendingInitialRelays.size === 0) {
+      fireEoseOnce();
+      return handle;
     }
 
-    // Immediate close function that doesn't wait for connections
-    const immediateClose = () => {
-      if (isClosed) return; // Prevent multiple closes
-      isClosed = true;
-
-      // Unsubscribe from ready subscriptions immediately
-      subscriptions.forEach(({ relay, id, ready }) => {
-        if (ready) {
-          try {
-            relay.unsubscribe(id);
-          } catch (unsubError) {
-            this.logger.warn("RelayPool unsubscribe failed", {
-              failureType: diagnosticFailureType(unsubError),
-            });
-          }
-        }
-      });
-
-      // Clear the subscriptions array
-      subscriptions.length = 0;
+    const startEoseTimerOnce = () => {
+      if (
+        isClosed ||
+        eoseFired ||
+        eoseTimer !== null ||
+        !options.eoseTimeoutMs ||
+        options.eoseTimeoutMs <= 0
+      ) {
+        return;
+      }
+      eoseTimer = setTimeout(() => {
+        fireEoseOnce();
+      }, options.eoseTimeoutMs);
+      maybeUnref(eoseTimer);
     };
 
+    const subscribeHooks = getSubscribeHooks(options);
+    const pendingLateRelays = new Set<string>();
+    const attachLateConnect = (url: string) => {
+      if (
+        isClosed ||
+        subscribeHooks?.skipLateConnect ||
+        pendingLateRelays.has(url)
+      ) {
+        return;
+      }
+      // Only attach to an existing registered relay (never re-add a removed relay)
+      const relay = this.registry.lookup(url);
+      if (!relay) return;
+      if (relay.status === RelayStatus.CONNECTED) {
+        if (!activeSubs.some((s) => s.relay === relay)) {
+          subscribeOne(relay);
+        }
+        return;
+      }
+      pendingLateRelays.add(relay.url);
+      const detachLate = () => {
+        relay.off(RelayEvent.Connect, onLateConnect);
+        pendingLateRelays.delete(relay.url);
+        relayDetachCallbacks.delete(detachLate);
+      };
+      const onLateConnect = () => {
+        detachLate();
+        if (isClosed || this.registry.lookup(relay.url) !== relay) return;
+        if (relay.status !== RelayStatus.CONNECTED) return;
+        if (activeSubs.some((s) => s.relay === relay)) return;
+        subscribeOne(relay);
+      };
+      relay.on(RelayEvent.Connect, onLateConnect);
+      relayDetachCallbacks.add(detachLate);
+    };
+
+    const notifyRelayClosed = (relayUrl: string) => {
+      if (isClosed) return;
+      try {
+        options.onRelayClosed?.(relayUrl);
+      } catch (error) {
+        this.logger.warn("RelayPool onRelayClosed callback failed", {
+          failureType: diagnosticFailureType(error),
+          relay: safeRelayDiagnostic(relayUrl),
+        });
+      }
+    };
+
+    const subscribeOne = (relay: Relay) => {
+      if (isClosed) return;
+      if (relay.status !== RelayStatus.CONNECTED) {
+        pendingInitialRelays.delete(relay.url);
+        reportError(
+          relay.url,
+          new Error("Relay disconnected before subscribe"),
+        );
+        attachLateConnect(relay.url);
+        checkEoseComplete();
+        return;
+      }
+      try {
+        try {
+          subscribeHooks?.onRelayDispatched?.(relay.url);
+        } catch {
+          // Isolate internal dispatch hook failures
+        }
+        const subId = relay.subscribe(
+          filters,
+          (event) => handleEvent(event, relay.url),
+          () => {
+            if (!isClosed) {
+              try {
+                options.onRelayEose?.(relay.url);
+              } catch (error) {
+                this.logger.warn("RelayPool onRelayEose callback failed", {
+                  failureType: diagnosticFailureType(error),
+                  relay: safeRelayDiagnostic(relay.url),
+                });
+              }
+              if (
+                !eoseFired &&
+                graceTimer === null &&
+                options.eoseGraceMs &&
+                options.eoseGraceMs > 0
+              ) {
+                graceTimer = setTimeout(() => {
+                  graceTimer = null;
+                  resolveGrace();
+                }, options.eoseGraceMs);
+                maybeUnref(graceTimer);
+              }
+            }
+            markRelaySettled(relay.url);
+          },
+        );
+        // Handle synchronous close() triggered from an immediate onEvent/onEose callback
+        if (isClosed) {
+          try {
+            relay.unsubscribe(subId);
+          } catch {
+            // Ignore unsubscribe errors during synchronous teardown
+          }
+          return;
+        }
+        startEoseTimerOnce();
+        // Handle relays that emit CLOSED synchronously during REQ send()
+        if (!hasRelaySubscription(relay, subId)) {
+          notifyRelayClosed(relay.url);
+          markRelaySettled(relay.url);
+          return;
+        }
+        const entry = { relay, subId };
+        activeSubs.push(entry);
+
+        let legDetached = false;
+        const detachLeg = () => {
+          if (legDetached) return;
+          legDetached = true;
+          relay.off(RelayEvent.Closed, onClosed);
+          relay.off(RelayEvent.Disconnect, onDisconnect);
+          detachUnsubscribe();
+          detachReplay();
+          relayDetachCallbacks.delete(detachLeg);
+        };
+        const onClosed = (closedSubId: string) => {
+          if (legDetached) return;
+          if (closedSubId === subId) {
+            const idx = activeSubs.indexOf(entry);
+            if (idx !== -1) activeSubs.splice(idx, 1);
+            detachLeg();
+            notifyRelayClosed(relay.url);
+            markRelaySettled(relay.url);
+          }
+        };
+        const onDisconnect = () => {
+          if (legDetached) return;
+          if (!hasRelaySubscription(relay, subId)) {
+            onClosed(subId);
+            return;
+          }
+          markRelaySettled(relay.url);
+        };
+        const onReplayed = () => {
+          if (!isClosed && !legDetached) {
+            try {
+              subscribeHooks?.onRelayReplayed?.(relay.url);
+            } catch {
+              // Isolate internal replay hook failures
+            }
+          }
+        };
+        const detachUnsubscribe = onRelayUnsubscribe(relay, onClosed, subId);
+        const detachReplay = onRelayReplay(relay, onReplayed, subId);
+        relay.on(RelayEvent.Closed, onClosed);
+        relay.on(RelayEvent.Disconnect, onDisconnect);
+        relayDetachCallbacks.add(detachLeg);
+      } catch (error) {
+        pendingInitialRelays.delete(relay.url);
+        reportError(relay.url, error);
+        checkEoseComplete();
+      }
+    };
+
+    // Connect and subscribe each relay independently so a hanging relay
+    // never delays REQ dispatch on healthy relays.
+    const connectTasks = targets.map(async (url) => {
+      try {
+        const existing = this.registry.lookup(url);
+        if (existing && existing.status === RelayStatus.CONNECTED) {
+          subscribeOne(existing);
+          return;
+        }
+        const relay = await this.ensureRelay(url, {
+          signal: connectController.signal,
+        });
+        subscribeOne(relay);
+      } catch (error) {
+        if (!isClosed) {
+          pendingInitialRelays.delete(url);
+          reportError(url, error);
+          attachLateConnect(url);
+          checkEoseComplete();
+        }
+      }
+    });
+
+    const allAttempted = Promise.all(connectTasks).then(() => undefined);
+    const waitPromises: Array<Promise<void>> = [allAttempted, closed];
+    if (options.eoseTimeoutMs && options.eoseTimeoutMs > 0) {
+      waitPromises.push(eoseDone);
+    }
+    if (options.eoseGraceMs && options.eoseGraceMs > 0) {
+      waitPromises.push(graceDone);
+    }
+    await Promise.race(waitPromises);
+
+    return handle;
+  }
+
+  /**
+   * Ergonomic AsyncIterable stream over a multi-relay subscription.
+   */
+  public stream(
+    relays: string[],
+    filters: Filter[],
+    options: PoolStreamOptions = {},
+  ): AsyncIterable<NostrEvent> {
+    const subscribe = this.subscribe.bind(this);
+    const maxBufferSize = options.maxBufferSize ?? 1000;
+
     return {
-      close: immediateClose,
+      async *[Symbol.asyncIterator](): AsyncGenerator<NostrEvent, void, void> {
+        validateFilters(filters);
+
+        const queue: NostrEvent[] = [];
+        let wake: (() => void) | null = null;
+        let done = false;
+        let subscribeError: unknown = null;
+        let hasSubscribeError = false;
+        const handleRef: { current: SubscriptionHandle | null } = {
+          current: null,
+        };
+        const streamController = new AbortController();
+        const combined = createCombinedAbortSignal([
+          options.signal,
+          streamController.signal,
+        ]);
+
+        const notify = () => {
+          if (wake) {
+            const resolve = wake;
+            wake = null;
+            resolve();
+          }
+        };
+
+        const onCombinedAbort = () => {
+          done = true;
+          notify();
+        };
+        if (combined.signal.aborted) {
+          done = true;
+        } else {
+          combined.signal.addEventListener("abort", onCombinedAbort, {
+            once: true,
+          });
+        }
+
+        // Start subscription asynchronously so events from healthy relays yield
+        // immediately even while slower/hanging relays are still connecting.
+        if (!done) {
+          subscribe(relays, filters, {
+            dedupe: options.dedupe ?? true,
+            eoseTimeoutMs: options.eoseTimeoutMs,
+            signal: combined.signal,
+            onError: options.onError,
+            onEvent: (event) => {
+              if (done) return;
+              if (queue.length >= maxBufferSize) {
+                queue.shift();
+              }
+              queue.push(event);
+              notify();
+            },
+            onEose: () => {
+              if (options.closeOnEose) {
+                done = true;
+                notify();
+              }
+            },
+          })
+            .then((sub) => {
+              if (done) {
+                sub.close();
+                return;
+              }
+              handleRef.current = sub;
+              sub.closed.then(() => {
+                done = true;
+                notify();
+              });
+            })
+            .catch((error) => {
+              subscribeError = error;
+              hasSubscribeError = true;
+              done = true;
+              notify();
+            });
+        }
+
+        try {
+          while (true) {
+            if (queue.length > 0) {
+              yield queue.shift()!;
+              continue;
+            }
+            if (hasSubscribeError) {
+              throw subscribeError;
+            }
+            if (done) break;
+            await new Promise<void>((resolve) => {
+              wake = resolve;
+            });
+          }
+        } finally {
+          done = true;
+          combined.signal.removeEventListener("abort", onCombinedAbort);
+          streamController.abort();
+          combined.cleanup();
+          handleRef.current?.close();
+        }
+      },
     };
   }
 
-  public async querySync(
+  /**
+   * Fetch events matching filters across relays, resolving on aggregated EOSE,
+   * timeout, or abort, with deduplication, replaceable resolution, and NIP-01 sorting.
+   */
+  public async fetchMany(
     relays: string[],
-    filter: Filter,
-    options: { timeout?: number } = {},
+    filters: Filter[],
+    options: FetchOptions = {},
   ): Promise<NostrEvent[]> {
-    return new Promise((resolve, reject) => {
-      const events: NostrEvent[] = [];
-      let timer: NodeJS.Timeout | null = null;
-      let sub: { close: () => void } | null = null;
-      let isResolved = false;
+    validateFilters(filters);
 
-      // Cleanup function to ensure resources are always freed
-      const cleanup = () => {
+    if (options.signal?.aborted) {
+      return [];
+    }
+
+    const timeout = options.timeout ?? 10000;
+    const eoseTimeoutMs = options.eoseTimeoutMs ?? timeout;
+    const resolveReplaceable = options.resolveReplaceable ?? true;
+    const collected: NostrEvent[] = [];
+
+    return new Promise<NostrEvent[]>((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      let handle: SubscriptionHandle | null = null;
+      const fetchController = new AbortController();
+
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+
         if (timer) {
           clearTimeout(timer);
           timer = null;
         }
-        if (sub) {
-          try {
+        options.signal?.removeEventListener("abort", finish);
+        fetchController.abort();
+        handle?.close();
+        handle = null;
+
+        resolve(
+          dedupeAndSortEvents(collected, resolveReplaceable, options.limit),
+        );
+      };
+
+      if (options.signal) {
+        if (options.signal.aborted) {
+          finish();
+          return;
+        }
+        options.signal.addEventListener("abort", finish, { once: true });
+      }
+
+      if (timeout > 0) {
+        timer = setTimeout(finish, timeout);
+        maybeUnref(timer);
+      }
+
+      this.subscribe(relays, filters, {
+        dedupe: true,
+        eoseTimeoutMs,
+        signal: fetchController.signal,
+        onError: options.onError,
+        onEvent: (event) => {
+          if (!settled) {
+            collected.push(event);
+          }
+        },
+        onEose: () => {
+          finish();
+        },
+      })
+        .then((sub) => {
+          if (settled) {
             sub.close();
-          } catch (cleanupError) {
-            // Ignore cleanup errors, but log them if needed
-            this.logger.warn("RelayPool subscription cleanup failed", {
-              failureType: diagnosticFailureType(cleanupError),
+          } else {
+            handle = sub;
+            sub.closed.then(() => {
+              finish();
             });
           }
-          sub = null;
-        }
-      };
-
-      // Safe resolve function that ensures cleanup and prevents multiple resolves
-      const safeResolve = (result: NostrEvent[]) => {
-        if (!isResolved) {
-          isResolved = true;
-          cleanup();
-          resolve(result);
-        }
-      };
-
-      // Safe reject function that ensures cleanup and prevents multiple rejects
-      const safeReject = (error: Error) => {
-        if (!isResolved) {
-          isResolved = true;
-          cleanup();
-          reject(error);
-        }
-      };
-
-      try {
-        this.subscribe(
-          relays,
-          [filter],
-          (ev) => {
-            try {
-              events.push(ev);
-            } catch (eventError) {
-              this.logger.warn("RelayPool query event processing failed", {
-                eventId: ev.id,
-                eventKind: ev.kind,
-                failureType: diagnosticFailureType(eventError),
-              });
-              // Continue processing other events instead of failing completely
-            }
-          },
-          () => {
-            // EOSE callback - all relays finished sending stored events
-            safeResolve(events);
-          },
-        )
-          .then((subscription) => {
-            try {
-              sub = subscription;
-              if (options.timeout && options.timeout > 0) {
-                timer = setTimeout(() => {
-                  safeResolve(events);
-                }, options.timeout);
-              }
-            } catch (subscriptionError) {
-              safeReject(
-                new Error(
-                  `Failed to setup subscription: ${subscriptionError instanceof Error ? subscriptionError.message : String(subscriptionError)}`,
-                ),
-              );
-            }
-          })
-          .catch((subscribeError) => {
-            safeReject(
-              new Error(
-                `Failed to subscribe to relays: ${subscribeError.message}`,
-              ),
-            );
-          });
-      } catch (error) {
-        safeReject(
-          new Error(
-            `Failed to initialize querySync: ${error instanceof Error ? error.message : String(error)}`,
-          ),
-        );
-      }
+        })
+        .catch(() => {
+          finish();
+        });
     });
   }
 
-  public async get(
+  /**
+   * Fetch the single latest matching event across relays.
+   */
+  public async fetchOne(
     relays: string[],
-    filter: Filter,
-    options: { timeout?: number } = {},
+    filters: Filter[],
+    options: FetchOptions = {},
   ): Promise<NostrEvent | null> {
-    const f = { ...filter, limit: 1 };
-    const events = await this.querySync(relays, f, options);
-    events.sort((a, b) => b.created_at - a.created_at);
-    return events[0] || null;
+    const events = await this.fetchMany(relays, filters, {
+      ...options,
+      limit: 1,
+    });
+    return events[0] ?? null;
+  }
+
+  private resolveTargetRelays(
+    relayUrls?: string[],
+    onInvalid?: (url: string, error: Error) => void,
+  ): string[] {
+    if (relayUrls !== undefined) {
+      return this.dedupeRelayUrls(relayUrls, onInvalid);
+    }
+    return this.getRelayUrls();
+  }
+
+  private dedupeRelayUrls(
+    relayUrls: string[],
+    onInvalid?: (url: string, error: Error) => void,
+  ): string[] {
+    const unique = new Set<string>();
+    for (const raw of relayUrls) {
+      try {
+        unique.add(this.registry.canonicalUrl(raw));
+      } catch (error) {
+        const err = error instanceof Error ? error : new Error(String(error));
+        onInvalid?.(raw, err);
+      }
+    }
+    return Array.from(unique);
   }
 }

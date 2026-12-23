@@ -5,15 +5,16 @@
  * addressing the critical vulnerabilities identified in the security audit.
  */
 
-import { Filter } from "../types/nostr";
-import { isHexOfLength } from "./wire-validation";
-import { SECURITY_LIMITS } from "./security-limits";
-import type { DiagnosticLogger } from "./logger";
-import { createDefaultDiagnosticLogger, reportDiagnostic } from "./diagnostics";
+import { randomBytes as nobleRandomBytes } from "@noble/hashes/utils.js";
+import { Filter } from "../types/nostr.js";
+import { isHexOfLength, utf8ByteLength } from "./wire-validation.js";
+import { SECURITY_LIMITS } from "./security-limits.js";
+import type { DiagnosticLogger } from "./logger.js";
+import { createDefaultDiagnosticLogger, reportDiagnostic } from "./diagnostics.js";
 
 const defaultLogger = createDefaultDiagnosticLogger({ prefix: "security" });
 
-export { SECURITY_LIMITS } from "./security-limits";
+export { SECURITY_LIMITS } from "./security-limits.js";
 
 // Security error types
 export class SecurityValidationError extends Error {
@@ -33,43 +34,41 @@ export class SecurityValidationError extends Error {
  * @returns Object with crypto methods for consistent random generation
  * @throws SecurityValidationError if no secure random source is available
  */
+/**
+ * Core secure random generation using Web Crypto (via @noble/hashes/utils).
+ */
 function getSecureCrypto(): {
   randomBytes: (length: number) => Uint8Array;
   randomUint32: () => number;
 } {
-  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
-    // Browser crypto API
-    return {
-      randomBytes: (length: number) => {
-        const array = new Uint8Array(length);
-        crypto.getRandomValues(array);
-        return array;
-      },
-      randomUint32: () => {
-        const array = new Uint32Array(1);
-        crypto.getRandomValues(array);
-        return array[0];
-      },
-    };
-  } else if (
-    typeof process !== "undefined" &&
-    process.versions &&
-    process.versions.node
-  ) {
-    // Node.js crypto API (loaded via eval to avoid Metro/Expo static resolution)
-    // Use direct eval so local CommonJS require is accessible under Jest/Node.
-    // eslint-disable-next-line no-eval
-    const nodeCrypto = eval('require("crypto")');
-    return {
-      randomBytes: (length: number) => nodeCrypto.randomBytes(length),
-      randomUint32: () => nodeCrypto.randomInt(0, 0x100000000),
-    };
-  } else {
-    throw new SecurityValidationError(
-      "No secure random source available",
-      "NO_SECURE_RANDOM",
-    );
-  }
+  return {
+    randomBytes: (length: number) => {
+      try {
+        return nobleRandomBytes(length);
+      } catch {
+        throw new SecurityValidationError(
+          "No secure random source available",
+          "NO_SECURE_RANDOM",
+        );
+      }
+    },
+    randomUint32: () => {
+      try {
+        const bytes = nobleRandomBytes(4);
+        const view = new DataView(
+          bytes.buffer,
+          bytes.byteOffset,
+          bytes.byteLength,
+        );
+        return view.getUint32(0, false);
+      } catch {
+        throw new SecurityValidationError(
+          "No secure random source available",
+          "NO_SECURE_RANDOM",
+        );
+      }
+    },
+  };
 }
 
 // Secure random bytes generation
@@ -212,9 +211,14 @@ export function validateNumber(
 // Event content validation
 export function validateEventContent(content: unknown): string {
   const contentStr = sanitizeString(content, SECURITY_LIMITS.MAX_CONTENT_SIZE);
-
-  // Additional content validation could go here
-  // e.g., checking for suspicious patterns, encoding issues, etc.
+  const contentByteLength = utf8ByteLength(contentStr);
+  if (contentByteLength > SECURITY_LIMITS.MAX_CONTENT_SIZE) {
+    throw new SecurityValidationError(
+      `Content too large: ${contentByteLength} bytes (max ${SECURITY_LIMITS.MAX_CONTENT_SIZE})`,
+      "CONTENT_TOO_LARGE",
+      "content",
+    );
+  }
 
   return contentStr;
 }

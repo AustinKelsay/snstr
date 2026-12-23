@@ -1,4 +1,4 @@
-import type { EventTemplate, NostrEvent } from "../types/nostr";
+import type { EventTemplate, NostrEvent } from "../types/nostr.js";
 
 export interface SignerEncryption {
   encrypt(pubkey: string, plaintext: string): Promise<string>;
@@ -17,8 +17,15 @@ export interface SignerCapabilities {
   supportsNip44: boolean;
 }
 
-export interface RemoteSigner {
+export interface Nip07Provider {
   getPublicKey(): Promise<string>;
+  signEvent(event: EventTemplate): Promise<NostrEvent>;
+  nip04?: SignerEncryption;
+  nip44?: SignerEncryption;
+}
+
+export interface RemoteSigner {
+  getUserPublicKey(): Promise<string>;
   signEvent(event: EventTemplate): Promise<NostrEvent>;
   nip04Encrypt?(pubkey: string, plaintext: string): Promise<string>;
   nip04Decrypt?(pubkey: string, ciphertext: string): Promise<string>;

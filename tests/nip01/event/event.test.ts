@@ -7,13 +7,12 @@ import {
   UnsignedEvent,
   getEventHash,
   validateEvent,
-  NostrValidationError,
-} from "../../../src/nip01/event";
-import { NostrEvent } from "../../../src/types/nostr";
-import { verifySignature } from "../../../src/utils/crypto";
-import { getPublicKey } from "../../../src/utils/crypto";
+} from "../../../src/nip01/event.js";
+import { NostrEvent } from "../../../src/types/nostr.js";
+import { verifySignature } from "../../../src/utils/crypto.js";
+import { getPublicKey } from "../../../src/utils/crypto.js";
 // Import nip04 to register the module for createDirectMessage tests
-import "../../../src/nip04";
+import "../../../src/nip04/index.js";
 
 describe("Event Creation and Signing", () => {
   const privateKey =
@@ -493,12 +492,11 @@ describe("Event Creation and Signing", () => {
             validateSignatures: false,
             validateIds: false,
           }),
-        ).rejects.toThrow(
-          new NostrValidationError(
-            "Invalid event ID: must be lowercase hex",
-            "id",
-          ),
-        );
+        ).rejects.toMatchObject({
+          name: "NostrValidationError",
+          message: "Invalid event ID: must be lowercase hex",
+          field: "id",
+        });
       });
     });
 
@@ -526,12 +524,11 @@ describe("Event Creation and Signing", () => {
             validateSignatures: false,
             validateIds: false,
           }),
-        ).rejects.toThrow(
-          new NostrValidationError(
-            "Invalid pubkey: must be lowercase hex",
-            "pubkey",
-          ),
-        );
+        ).rejects.toMatchObject({
+          name: "NostrValidationError",
+          message: "Invalid pubkey: must be lowercase hex",
+          field: "pubkey",
+        });
       });
 
       it("should throw NostrValidationError for an invalid curve point", async () => {
@@ -545,12 +542,11 @@ describe("Event Creation and Signing", () => {
             validateSignatures: false,
             validateIds: false,
           }),
-        ).rejects.toThrow(
-          new NostrValidationError(
-            "Invalid pubkey: must be a valid secp256k1 curve point",
-            "pubkey",
-          ),
-        );
+        ).rejects.toMatchObject({
+          name: "NostrValidationError",
+          message: "Invalid pubkey: must be a valid secp256k1 curve point",
+          field: "pubkey",
+        });
       });
     });
 
@@ -573,21 +569,22 @@ describe("Event Creation and Signing", () => {
             validateSignatures: false,
             validateIds: false,
           }),
-        ).rejects.toThrow(
-          new NostrValidationError(
-            "Invalid signature: must be lowercase hex",
-            "sig",
-          ),
-        );
+        ).rejects.toMatchObject({
+          name: "NostrValidationError",
+          message: "Invalid signature: must be lowercase hex",
+          field: "sig",
+        });
       });
     });
 
     // Optional: Test that other basic validations still work
     it("should still throw for other invalid fields like missing kind", async () => {
       const event = { ...baseEvent, kind: undefined } as unknown as NostrEvent;
-      await expect(validateEvent(event)).rejects.toThrow(
-        new NostrValidationError("Kind must be a number", "kind"), // Or whatever the actual error for undefined kind is
-      );
+      await expect(validateEvent(event)).rejects.toMatchObject({
+        name: "NostrValidationError",
+        message: "Kind must be a number",
+        field: "kind",
+      });
     });
   });
 });

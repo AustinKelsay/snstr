@@ -8,27 +8,22 @@ import {
   calculateZapSplitAmounts,
   NostrEvent,
   LnurlPayResponse,
-} from "../../src";
-import { generateKeypair } from "../../src";
-import { createSignedEvent, UnsignedEvent } from "../../src/nip01/event";
-import * as cryptoUtils from "../../src/utils/crypto";
-import * as nip57Utils from "../../src/nip57/utils";
+} from "../../src/index.js";
+import { generateKeypair } from "../../src/index.js";
+import { createSignedEvent, UnsignedEvent } from "../../src/nip01/event.js";
+import * as cryptoUtils from "../../src/utils/crypto.js";
+import * as nip57Utils from "../../src/nip57/utils.js";
 
 // Store originals for restoration
 const originalSha256Hex = cryptoUtils.sha256Hex;
 const originalVerifySignature = cryptoUtils.verifySignature;
-const originalVerifySignatureSync = cryptoUtils.verifySignatureSync;
 const originalParseBolt11Invoice = nip57Utils.parseBolt11Invoice;
 const originalFetchLnurlPayMetadata = nip57Utils.fetchLnurlPayMetadata;
 
-const sha256HexSpy = jest.spyOn(cryptoUtils, "sha256Hex");
-const verifySignatureSpy = jest.spyOn(cryptoUtils, "verifySignature");
-const verifySignatureSyncSpy = jest.spyOn(cryptoUtils, "verifySignatureSync");
-const parseBolt11InvoiceSpy = jest.spyOn(nip57Utils, "parseBolt11Invoice");
-const fetchLnurlPayMetadataSpy = jest.spyOn(
-  nip57Utils,
-  "fetchLnurlPayMetadata",
-);
+const sha256HexSpy = vi.spyOn(cryptoUtils, "sha256Hex");
+const verifySignatureSpy = vi.spyOn(cryptoUtils, "verifySignature");
+const parseBolt11InvoiceSpy = vi.spyOn(nip57Utils, "parseBolt11Invoice");
+const fetchLnurlPayMetadataSpy = vi.spyOn(nip57Utils, "fetchLnurlPayMetadata");
 
 describe("NIP-57: Lightning Zaps", () => {
   let senderKeypair: { privateKey: string; publicKey: string };
@@ -44,12 +39,11 @@ describe("NIP-57: Lightning Zaps", () => {
 
   // Reset mocks before each test
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
 
     // Reset to original implementations by default
     sha256HexSpy.mockImplementation(originalSha256Hex);
     verifySignatureSpy.mockImplementation(originalVerifySignature);
-    verifySignatureSyncSpy.mockImplementation(originalVerifySignatureSync);
     parseBolt11InvoiceSpy.mockImplementation(originalParseBolt11Invoice);
     fetchLnurlPayMetadataSpy.mockImplementation(originalFetchLnurlPayMetadata);
   });
@@ -58,7 +52,6 @@ describe("NIP-57: Lightning Zaps", () => {
   afterAll(() => {
     sha256HexSpy.mockImplementation(originalSha256Hex);
     verifySignatureSpy.mockImplementation(originalVerifySignature);
-    verifySignatureSyncSpy.mockImplementation(originalVerifySignatureSync);
     parseBolt11InvoiceSpy.mockImplementation(originalParseBolt11Invoice);
     fetchLnurlPayMetadataSpy.mockImplementation(originalFetchLnurlPayMetadata);
   });
@@ -324,13 +317,12 @@ describe("NIP-57: Lightning Zaps", () => {
         lnurlServerKeypair.privateKey,
       );
 
-      // Mock the parser to return valid data
-      const mockHashHex = "01020304";
-      // Setup mocks for this test only
-      sha256HexSpy.mockReturnValueOnce(mockHashHex);
-      verifySignatureSyncSpy.mockReturnValueOnce(true);
+      // Parse mock invoice using the real description hash of the signed zap request
+      const realDescriptionHash = cryptoUtils.sha256Hex(
+        JSON.stringify(signedZapRequest),
+      );
       parseBolt11InvoiceSpy.mockReturnValueOnce({
-        descriptionHash: mockHashHex,
+        descriptionHash: realDescriptionHash,
         paymentHash: "123abc",
         amount: "1000000",
       });
@@ -439,19 +431,20 @@ describe("NIP-57: Lightning Zaps", () => {
           lnurlServerKeypair.privateKey,
         );
 
-        // Mock hash calculation to match the hash in invoice - scoped to this test only
-        const mockHashHex = "01020304";
-        sha256HexSpy.mockReturnValueOnce(mockHashHex);
-        verifySignatureSyncSpy.mockReturnValueOnce(true);
+        // Use the real description hash of the signed zap request
+        const realDescriptionHash = cryptoUtils.sha256Hex(
+          JSON.stringify(signedZapRequest),
+        );
 
         // Mock invoice parsing to return matching hash - scoped to this test only
         parseBolt11InvoiceSpy.mockReturnValueOnce({
-          descriptionHash: mockHashHex,
+          descriptionHash: realDescriptionHash,
           paymentHash: "payment_hash",
           amount: "1000000",
         });
 
         // Validate
+        sha256HexSpy.mockClear();
         const validation = validateZapReceipt(
           signedZapReceipt,
           lnurlServerKeypair.publicKey,
@@ -505,12 +498,12 @@ describe("NIP-57: Lightning Zaps", () => {
           lnurlServerKeypair.privateKey,
         );
 
-        // Mock hash calculation - this will be different from invoice hash
-        const calculatedHashHex = "01020304";
-        sha256HexSpy.mockReturnValue(calculatedHashHex);
+        const calculatedHashHex = cryptoUtils.sha256Hex(
+          JSON.stringify(signedZapRequest),
+        );
 
         // Mock invoice parsing with different hash
-        parseBolt11InvoiceSpy.mockReturnValue({
+        parseBolt11InvoiceSpy.mockReturnValueOnce({
           descriptionHash: "different_hash_value",
           paymentHash: "payment_hash",
           amount: "1000000",
@@ -567,7 +560,7 @@ describe("NIP-57: Lightning Zaps", () => {
         );
 
         // Mock invoice parsing to fail
-        parseBolt11InvoiceSpy.mockReturnValue(null);
+        parseBolt11InvoiceSpy.mockReturnValueOnce(null);
 
         // Validate
         const validation = validateZapReceipt(
@@ -672,13 +665,14 @@ describe("NIP-57: Lightning Zaps", () => {
           senderKeypair.privateKey,
         );
 
-        // Mock the invoice parsing to return our custom data with description hash
-        parseBolt11InvoiceSpy.mockReturnValue(mockInvoiceData);
-
-        // And mock the sha256Hex function to return the expected hash value
-        sha256HexSpy.mockReturnValue(
-          mockInvoiceData.descriptionHash,
+        // Mock the invoice parsing to return our custom data with matching description hash
+        const expectedDescriptionHash = cryptoUtils.sha256Hex(
+          JSON.stringify(signedZapRequest),
         );
+        parseBolt11InvoiceSpy.mockReturnValueOnce({
+          ...mockInvoiceData,
+          descriptionHash: expectedDescriptionHash,
+        });
 
         // Create zap receipt with our real invoice
         const zapReceiptTemplate = createZapReceipt(
@@ -705,12 +699,13 @@ describe("NIP-57: Lightning Zaps", () => {
           lnurlServerKeypair.publicKey,
         );
 
-        // Should be valid since we mocked sha256Hex to return the expected hash
         expect(validation.valid).toBe(true);
 
-        // Now test with incorrect hash
-        const wrongHashHex = "00010203"; // different hash
-        sha256HexSpy.mockReturnValue(wrongHashHex);
+        // Now test with mismatched description hash in the invoice
+        parseBolt11InvoiceSpy.mockReturnValueOnce({
+          ...mockInvoiceData,
+          descriptionHash: "00010203",
+        });
 
         const validationWithWrongHash = validateZapReceipt(
           signedZapReceipt,
@@ -805,7 +800,7 @@ describe("NIP-57: Lightning Zaps", () => {
   describe("Integration: Full Zap Flow", () => {
     // Clear mocks before each test
     beforeEach(() => {
-      jest.clearAllMocks();
+      vi.clearAllMocks();
     });
 
     it("should complete the full zap flow with validation", async () => {
@@ -871,10 +866,15 @@ describe("NIP-57: Lightning Zaps", () => {
       const realInvoice =
         "lnbc10n1pnl9j2dpp5l26x7ehekgvlyys6v0ejx632efxu4takgrjf6djxx27p2mj2s0rshp5hrpx277yr8wz65tkjgk5pasf4206f3uqxwgjvpvumy5tn02u33tscqzzsxqyz5vqsp5xzj5n464jd8zzjfgxk7l6awyh9ljr2dxj840e5afyytsm74w7cvs9qxpqysgqu60yrltgcntw5phmdkdjqagfklrumflhf9facvhjhfljcethwejynzf0z2u6mrmfhxj8pg7a8r6ar9jf2wprmlv6gvyxhgetgnkjxwsqt233t8";
 
-      // 5. Generate a zap receipt
-      // Mock the hash calculation to match the real invoice
+      // 5. Generate a zap receipt using the real invoice parsed by light-bolt11-decoder
       const realInvoiceData = nip57Utils.parseBolt11Invoice(realInvoice);
-      parseBolt11InvoiceSpy.mockReturnValue(realInvoiceData);
+      const realDescriptionHash = cryptoUtils.sha256Hex(
+        JSON.stringify(signedZapRequest),
+      );
+      parseBolt11InvoiceSpy.mockReturnValueOnce({
+        ...realInvoiceData,
+        descriptionHash: realDescriptionHash,
+      });
 
       // Create a zap receipt with the real invoice
       const zapReceiptTemplate = createZapReceipt(
@@ -898,13 +898,8 @@ describe("NIP-57: Lightning Zaps", () => {
         lnurlServerKeypair.privateKey,
       );
 
-      // When validating, we need to mock sha256Hex to return the correct hash
-      const descriptionHash = realInvoiceData?.descriptionHash;
-      if (descriptionHash) {
-        sha256HexSpy.mockReturnValue(descriptionHash);
-      }
-
       // 6. Validate the zap receipt
+      sha256HexSpy.mockClear();
       const validation = validateZapReceipt(
         signedZapReceipt,
         lnurlServerKeypair.publicKey,

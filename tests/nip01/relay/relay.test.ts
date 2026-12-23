@@ -10,15 +10,15 @@ import {
   getEventHash,
   getPublicKey,
   signEvent,
-} from "../../../src";
+} from "../../../src/index.js";
 import {
   dispatchRelayMessage,
   installRelaySocket,
   NostrRelay,
   replaceRelayInboundValidator,
   waitForRelayValidation,
-} from "../../../src/testing";
-import { testUtils } from "../../types";
+} from "../../../src/testing/index.js";
+import { testUtils } from "../../types/index.js";
 import {
   RelayConnectCallback,
   RelayDisconnectCallback,
@@ -27,7 +27,7 @@ import {
   RelayOkCallback,
   RelayClosedCallback,
   RelayAuthCallback,
-} from "../../types";
+} from "../../types/index.js";
 
 // Union type for any relay callback to avoid repeating local unions in tests
 type AnyRelayCallback =
@@ -110,7 +110,7 @@ describe("Relay", () => {
   describe("Connection Management", () => {
     test("disconnect discards buffered delivery without an active socket", async () => {
       const relay = new Relay("wss://example.com");
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const subscriptionId = relay.subscribe([{}], onEvent);
       const event = await createSignedRelayEvent();
 
@@ -241,8 +241,8 @@ describe("Relay", () => {
     test("should register event handlers", () => {
       const relay = new Relay(ephemeralRelay.url);
 
-      const handleConnect = jest.fn();
-      const handleDisconnect = jest.fn();
+      const handleConnect = vi.fn();
+      const handleDisconnect = vi.fn();
 
       relay.on(RelayEvent.Connect, handleConnect);
       relay.on(RelayEvent.Disconnect, handleDisconnect);
@@ -256,7 +256,7 @@ describe("Relay", () => {
 
     test("should surface AUTH challenges as strings", () => {
       const relay = new Relay(ephemeralRelay.url);
-      const authHandler = jest.fn();
+      const authHandler = vi.fn();
 
       relay.on(RelayEvent.Auth, authHandler);
       dispatchRelayMessage(relay, ["AUTH", "challenge-123"]);
@@ -266,8 +266,8 @@ describe("Relay", () => {
 
     test("should reject non-string AUTH challenges", () => {
       const relay = new Relay(ephemeralRelay.url);
-      const authHandler = jest.fn();
-      const errorHandler = jest.fn();
+      const authHandler = vi.fn();
+      const errorHandler = vi.fn();
 
       relay.on(RelayEvent.Auth, authHandler);
       relay.on(RelayEvent.Error, errorHandler);
@@ -309,7 +309,7 @@ describe("Relay", () => {
 
       const callbacks = new Map<RelayEvent, AnyRelayCallback>();
       const originalOn = relay.on;
-      relay.on = jest.fn((event: RelayEvent, callback: AnyRelayCallback) => {
+      relay.on = vi.fn((event: RelayEvent, callback: AnyRelayCallback) => {
         callbacks.set(event, callback);
         return originalOn.call(relay, event, callback);
       });
@@ -361,7 +361,7 @@ describe("Relay", () => {
 
       const callbacks = new Map<RelayEvent, AnyRelayCallback>();
       const originalOn = relay.on;
-      relay.on = jest.fn((event: RelayEvent, callback: AnyRelayCallback) => {
+      relay.on = vi.fn((event: RelayEvent, callback: AnyRelayCallback) => {
         callbacks.set(event, callback);
         return originalOn.call(relay, event, callback);
       });
@@ -405,7 +405,7 @@ describe("Relay", () => {
         onclose: null,
         onerror: null,
         onmessage: null,
-        send: jest.fn((payload: string) => {
+        send: vi.fn((payload: string) => {
           expect(payload).toBe(JSON.stringify(["AUTH", authEvent]));
           dispatchRelayMessage(authRelay, [
             "OK",
@@ -414,7 +414,7 @@ describe("Relay", () => {
             "accepted",
           ]);
         }),
-        close: jest.fn(),
+        close: vi.fn(),
       });
 
       const authEvent: NostrEvent = {
@@ -446,7 +446,7 @@ describe("Relay", () => {
     test("should ignore unrelated relay errors while waiting for OK", async () => {
       const callbacks = new Map<RelayEvent, AnyRelayCallback>();
       const originalOn = relay.on;
-      relay.on = jest.fn((event: RelayEvent, callback: AnyRelayCallback) => {
+      relay.on = vi.fn((event: RelayEvent, callback: AnyRelayCallback) => {
         callbacks.set(event, callback);
         return originalOn.call(relay, event, callback);
       });
@@ -490,7 +490,7 @@ describe("Relay", () => {
 
     test("should support waitForAck false for AUTH events", async () => {
       const authRelay = new Relay(ephemeralRelay.url);
-      const send = jest.fn();
+      const send = vi.fn();
       installRelaySocket(authRelay, {
         readyState: 1,
         onopen: null,
@@ -498,7 +498,7 @@ describe("Relay", () => {
         onerror: null,
         onmessage: null,
         send,
-        close: jest.fn(),
+        close: vi.fn(),
       });
 
       const authEvent: NostrEvent = {
@@ -538,12 +538,12 @@ describe("Relay", () => {
       };
 
       // Avoid relay-side validation errors interfering with timeout behavior
-      const mockSend = jest.fn();
+      const mockSend = vi.fn();
       const restoreSocket = installRelaySocket(relay, {
         // Use literal readyState values to avoid global WebSocket mutations
         readyState: 1, // OPEN
         send: mockSend,
-        close: jest.fn(),
+        close: vi.fn(),
       });
 
       try {
@@ -609,7 +609,7 @@ describe("Relay", () => {
       // Mock the WebSocket readyState to simulate a non-OPEN state
       const restoreSocket = installRelaySocket(
         relay,
-        { readyState: 2, send: jest.fn(), close: jest.fn() },
+        { readyState: 2, send: vi.fn(), close: vi.fn() },
         true,
       );
 
@@ -641,11 +641,11 @@ describe("Relay", () => {
 
       // Use an isolated relay instance to avoid shared-connection races
       const isolatedRelay = new Relay("ws://example.com");
-      const mockSend = jest.fn();
+      const mockSend = vi.fn();
       const restoreSocket = installRelaySocket(isolatedRelay, {
         readyState: 1, // OPEN
         send: mockSend,
-        close: jest.fn(),
+        close: vi.fn(),
       });
 
       try {
@@ -693,8 +693,8 @@ describe("Relay", () => {
       // For timeout error
       const restoreTimeoutSocket = installRelaySocket(relay, {
         readyState: 1, // OPEN
-        send: jest.fn(),
-        close: jest.fn(),
+        send: vi.fn(),
+        close: vi.fn(),
       });
       const timeoutPromise = relay.publish(event, { timeout: 20 });
       const timeoutResult = await timeoutPromise;
@@ -705,7 +705,7 @@ describe("Relay", () => {
       // For disconnected error
       const restoreClosedSocket = installRelaySocket(
         relay,
-        { readyState: 3, send: jest.fn(), close: jest.fn() },
+        { readyState: 3, send: vi.fn(), close: vi.fn() },
         true,
       );
       const disconnectedResult = await relay.publish(event);
@@ -1044,7 +1044,7 @@ describe("Relay", () => {
     });
 
     test("should deliver valid signed inbound EVENT messages", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const subscriptionId = relay.subscribe([{ kinds: [1] }], onEvent);
       const event = await createSignedRelayEvent();
 
@@ -1055,7 +1055,7 @@ describe("Relay", () => {
     });
 
     test("should discard validation results after the subscription is removed", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const subscriptionId = relay.subscribe([{ kinds: [30001] }], onEvent);
       const event = await createSignedRelayEvent({
         kind: 30001,
@@ -1067,7 +1067,7 @@ describe("Relay", () => {
       });
       const restoreValidator = replaceRelayInboundValidator(
         relay,
-        jest.fn(() => validation),
+        vi.fn(() => validation),
       );
 
       dispatchRelayMessage(relay, ["EVENT", subscriptionId, event]);
@@ -1084,7 +1084,7 @@ describe("Relay", () => {
     });
 
     test("should reject malformed inbound EVENT messages", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const errors: unknown[] = [];
       relay.on(RelayEvent.Error, (_url, error) => errors.push(error));
       const subscriptionId = relay.subscribe([{ kinds: [1] }], onEvent);
@@ -1104,7 +1104,7 @@ describe("Relay", () => {
     });
 
     test("should reject inbound EVENT messages with invalid ids", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const errors: unknown[] = [];
       relay.on(RelayEvent.Error, (_url, error) => errors.push(error));
       const subscriptionId = relay.subscribe([{ kinds: [1] }], onEvent);
@@ -1120,7 +1120,7 @@ describe("Relay", () => {
     });
 
     test("should reject inbound EVENT messages with invalid signatures", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const errors: unknown[] = [];
       relay.on(RelayEvent.Error, (_url, error) => errors.push(error));
       const subscriptionId = relay.subscribe([{ kinds: [1] }], onEvent);
@@ -1136,7 +1136,7 @@ describe("Relay", () => {
     });
 
     test("should reject inbound EVENT messages with future timestamps", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const errors: unknown[] = [];
       relay.on(RelayEvent.Error, (_url, error) => errors.push(error));
       const subscriptionId = relay.subscribe([{ kinds: [1] }], onEvent);
@@ -1156,7 +1156,7 @@ describe("Relay", () => {
           maxFutureTimestampDrift: 3 * 60 * 60,
         },
       });
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const subscriptionId = relay.subscribe([{ kinds: [1] }], onEvent);
       const event = await createSignedRelayEvent({
         created_at: Math.floor(Date.now() / 1000) + 7200,
@@ -1174,7 +1174,7 @@ describe("Relay", () => {
           maxPastTimestampDrift: 60,
         },
       });
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const errors: unknown[] = [];
       relay.on(RelayEvent.Error, (_url, error) => errors.push(error));
       const subscriptionId = relay.subscribe([{ kinds: [1] }], onEvent);
@@ -1189,7 +1189,7 @@ describe("Relay", () => {
     });
 
     test("should reject inbound EVENT messages with out-of-range kinds", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const errors: unknown[] = [];
       relay.on(RelayEvent.Error, (_url, error) => errors.push(error));
       const subscriptionId = relay.subscribe([{}], onEvent);
@@ -1230,7 +1230,7 @@ describe("Relay", () => {
     ])(
       "should reject inbound EVENT messages with $description",
       async ({ tags, expectedMessage }) => {
-        const onEvent = jest.fn();
+        const onEvent = vi.fn();
         const errors: unknown[] = [];
         relay.on(RelayEvent.Error, (_url, error) => errors.push(error));
         const subscriptionId = relay.subscribe([{}], onEvent);
@@ -1244,7 +1244,7 @@ describe("Relay", () => {
     );
 
     test("should reject NIP-46 encrypted inbound EVENT messages without p tags", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const errors: unknown[] = [];
       relay.on(RelayEvent.Error, (_url, error) => errors.push(error));
       const subscriptionId = relay.subscribe([{ kinds: [24133] }], onEvent);
@@ -1264,7 +1264,7 @@ describe("Relay", () => {
     });
 
     test("should reject NIP-46 encrypted inbound EVENT messages with invalid signatures", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const errors: unknown[] = [];
       relay.on(RelayEvent.Error, (_url, error) => errors.push(error));
       const subscriptionId = relay.subscribe([{ kinds: [24133] }], onEvent);
@@ -1286,7 +1286,7 @@ describe("Relay", () => {
     });
 
     test("should accept signed NIP-46 encrypted inbound EVENT messages with p tags", async () => {
-      const onEvent = jest.fn();
+      const onEvent = vi.fn();
       const subscriptionId = relay.subscribe([{ kinds: [24133] }], onEvent);
       const pubkey = getPublicKey(RELAY_TEST_PRIVATE_KEY);
       const encryptedEvent = await createSignedRelayEvent({

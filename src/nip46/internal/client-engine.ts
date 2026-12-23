@@ -1,37 +1,27 @@
-import { Nostr } from "../../nip01/nostr";
-import { NostrEvent, NostrFilter } from "../../types/nostr";
-import { generateKeypair } from "../../utils/crypto";
-import { NIP46DiagnosticLogger } from "../utils/diagnostics";
-import { parseConnectionString } from "../utils/connection";
-import { generateRequestId } from "../utils/request-response";
+import { RelayPool, type SubscriptionHandle } from "../../nip01/relayPool.js";
+import { NostrEvent, NostrFilter } from "../../types/nostr.js";
+import { generateKeypair } from "../../utils/crypto.js";
+import { NIP46DiagnosticLogger } from "../utils/diagnostics.js";
+import { parseConnectionString } from "../utils/connection.js";
+import { generateRequestId } from "../utils/request-response.js";
 import {
   NIP46ConnectionError,
   NIP46ConnectionInfo,
-  NIP46Error,
   NIP46KeyPair,
   NIP46Method,
   NIP46Request,
   NIP46Response,
   NIP46TimeoutError,
-} from "../types";
-import { NIP46RequestCorrelator } from "./request-correlator";
-import { NIP46_EVENT_KIND, NIP46Wire } from "./wire";
-
-type RelayStrategy = "add" | "replace";
+} from "../types.js";
+import { NIP46RequestCorrelator } from "./request-correlator.js";
+import { maybeUnref } from "../../utils/timers.js";
+import { NIP46_EVENT_KIND, NIP46Wire } from "./wire.js";
 
 export interface NIP46ClientEngineProfile {
   relays: string[];
+  pool?: RelayPool;
   timeout: number;
   logger: NIP46DiagnosticLogger;
-  relayStrategy: RelayStrategy;
-  parseBeforeInitialConnect: boolean;
-  regenerateKeysOnConnect: boolean;
-  filterResponsesBySigner: boolean;
-  rejectProtocolErrors: boolean;
-  requireConnectedForRequests: boolean;
-  inspectPublishResult: boolean;
-  connectDelayMs: number;
-  disconnectDelayMs: number;
   buildConnectParams(info: NIP46ConnectionInfo): string[];
   timeoutError(method: NIP46Method, requestId: string): NIP46TimeoutError;
   disconnectError(): Error;
@@ -46,19 +36,30 @@ export interface NIP46ClientConnectResult {
 
 /** Canonical client-side NIP-46 transport, correlation, and lifecycle owner. */
 export class NIP46ClientEngine {
-  private nostr: Nostr;
+  private readonly pool: RelayPool;
+  private readonly ownsPool: boolean;
   private readonly profile: NIP46ClientEngineProfile;
   private readonly correlator = new NIP46RequestCorrelator();
+  private relays: string[];
   private clientKeypair: NIP46KeyPair = { publicKey: "", privateKey: "" };
   private signerPubkey: string | null = null;
   private userPubkey: string | null = null;
-  private subId: string | null = null;
+  private subscription: SubscriptionHandle | null = null;
   private lifecycleQueue: Promise<void> = Promise.resolve();
   private isConnected = false;
 
   constructor(profile: NIP46ClientEngineProfile) {
     this.profile = profile;
-    this.nostr = new Nostr(profile.relays);
+    this.relays = [...profile.relays];
+    if (profile.pool) {
+      this.pool = profile.pool;
+      this.ownsPool = false;
+    } else {
+      this.pool = new RelayPool(this.relays, {
+        relayOptions: { autoReconnect: false },
+      });
+      this.ownsPool = true;
+    }
   }
 
   get clientKeys(): NIP46KeyPair {
@@ -84,18 +85,8 @@ export class NIP46ClientEngine {
   async connect(connectionString: string): Promise<NIP46ClientConnectResult> {
     return this.enqueueLifecycle(async () => {
       try {
-        let info: NIP46ConnectionInfo;
-
-        if (this.profile.parseBeforeInitialConnect) {
-          info = parseConnectionString(connectionString);
-          await this.prepareConnection(info);
-        } else {
-          await this.ensureClientKeys();
-          await this.nostr.connectToRelays();
-          info = parseConnectionString(connectionString);
-          await this.applyConnectionRelays(info);
-        }
-
+        const info = parseConnectionString(connectionString);
+        await this.prepareConnection(info);
         this.signerPubkey = info.pubkey;
         await this.setupSubscription();
 
@@ -113,11 +104,43 @@ export class NIP46ClientEngine {
     });
   }
 
+  private async prepareConnection(info: NIP46ConnectionInfo): Promise<void> {
+    this.signerPubkey = info.pubkey;
+    await this.ensureClientKeys();
+    this.applyConnectionRelays(info);
+
+    if (this.relays.length === 0) {
+      throw new NIP46ConnectionError(
+        "No relays configured or provided in connection string",
+      );
+    }
+
+    const connectResults = await this.pool.connect(this.relays);
+    const anyConnected = Array.from(connectResults.values()).some(Boolean);
+    if (!anyConnected) {
+      throw new NIP46ConnectionError("Failed to connect to any NIP-46 relay");
+    }
+  }
+
   async disconnect(): Promise<void> {
     return this.enqueueLifecycle(async () => {
       try {
         if (this.canSendDisconnect()) {
-          await this.request(NIP46Method.DISCONNECT, []);
+          let disconnectTimer: ReturnType<typeof setTimeout> | null = null;
+          try {
+            await Promise.race([
+              this.request(NIP46Method.DISCONNECT, []),
+              new Promise<void>((resolve) => {
+                disconnectTimer = setTimeout(
+                  resolve,
+                  Math.min(this.profile.timeout, 1500),
+                );
+                maybeUnref(disconnectTimer);
+              }),
+            ]);
+          } finally {
+            if (disconnectTimer) clearTimeout(disconnectTimer);
+          }
         }
       } catch (error) {
         this.profile.logger.warn("Failed to send disconnect request", {
@@ -125,7 +148,6 @@ export class NIP46ClientEngine {
         });
       } finally {
         await this.cleanup();
-        await this.delay(this.profile.disconnectDelayMs);
       }
     });
   }
@@ -148,6 +170,9 @@ export class NIP46ClientEngine {
       this.profile.timeout,
       () => this.profile.timeoutError(method, request.id),
     );
+    // Attach an immediate rejection observer so a timeout during async publish
+    // never surfaces as an unhandledRejection before responsePromise is returned.
+    responsePromise.catch(() => {});
 
     try {
       const event = await NIP46Wire.createRequestEvent(
@@ -155,69 +180,41 @@ export class NIP46ClientEngine {
         this.clientKeypair,
         this.signerPubkey!,
       );
-      const result = await this.nostr.publishEvent(event, {
+      const report = await this.pool.publish(this.relays, event, {
         timeout: this.profile.timeout,
       });
-      if (this.profile.inspectPublishResult && !result.success) {
-        throw new NIP46ConnectionError(
-          `Relay rejected event: ${this.firstRelayFailure(result.relayResults)}`,
-        );
+      if (!report.ok) {
+        const firstReason = this.firstPublishFailure(report);
+        throw new NIP46ConnectionError(`Relay rejected event: ${firstReason}`);
       }
     } catch (error) {
       this.correlator.reject(request.id, this.profile.wrapPublishError(error));
     }
 
-    const response = await responsePromise;
-    if (this.profile.rejectProtocolErrors && response.error) {
-      throw new NIP46Error(response.error);
-    }
-    return response;
-  }
-
-  private async prepareConnection(info: NIP46ConnectionInfo): Promise<void> {
-    this.signerPubkey = info.pubkey;
-    await this.ensureClientKeys();
-    await this.applyConnectionRelays(info);
-    await this.nostr.connectToRelays();
-    await this.delay(this.profile.connectDelayMs);
+    return responsePromise;
   }
 
   private async ensureClientKeys(): Promise<void> {
-    if (
-      this.profile.regenerateKeysOnConnect ||
-      !this.clientKeypair.privateKey
-    ) {
+    if (!this.clientKeypair.privateKey) {
       this.clientKeypair = await generateKeypair();
     }
   }
 
-  private async applyConnectionRelays(
-    info: NIP46ConnectionInfo,
-  ): Promise<void> {
-    if (!info.relays.length) return;
-
-    if (this.profile.relayStrategy === "add") {
-      for (const relay of info.relays) {
-        try {
-          this.nostr.addRelay(relay);
-        } catch (error) {
-          this.profile.logger.warn("Failed to add connection relay", {
-            relay,
-            error,
-          });
-        }
-      }
-      return;
-    }
-
-    await this.removeSubscription();
-    await this.nostr.unsubscribeAll();
-    await this.nostr.disconnectFromRelays();
-    const relays = Array.from(
+  private applyConnectionRelays(info: NIP46ConnectionInfo): void {
+    const merged = Array.from(
       new Set([...this.profile.relays, ...info.relays]),
     );
-    this.nostr = new Nostr(relays);
-    await this.nostr.connectToRelays();
+    this.relays = merged;
+    for (const relay of merged) {
+      try {
+        this.pool.addRelay(relay);
+      } catch (error) {
+        this.profile.logger.warn("Failed to add connection relay", {
+          relay,
+          error,
+        });
+      }
+    }
   }
 
   private async setupSubscription(): Promise<void> {
@@ -227,21 +224,25 @@ export class NIP46ClientEngine {
       kinds: [NIP46_EVENT_KIND],
       "#p": [this.clientKeypair.publicKey],
     };
-    if (this.profile.filterResponsesBySigner && this.signerPubkey) {
+    if (this.signerPubkey) {
       filter.authors = [this.signerPubkey];
     }
 
-    this.subId = this.nostr.subscribe([filter], (event) => {
-      this.handleResponse(event);
-    })[0];
+    this.subscription = await this.pool.subscribe(this.relays, [filter], {
+      onEvent: (event) => {
+        this.handleResponse(event);
+      },
+      onError: (relay, error) => {
+        this.profile.logger.warn("NIP-46 client subscription relay error", {
+          relay,
+          error,
+        });
+      },
+    });
   }
 
   private handleResponse(event: NostrEvent): void {
-    if (
-      this.profile.filterResponsesBySigner &&
-      this.signerPubkey &&
-      event.pubkey !== this.signerPubkey
-    ) {
+    if (this.signerPubkey && event.pubkey !== this.signerPubkey) {
       return;
     }
 
@@ -270,18 +271,15 @@ export class NIP46ClientEngine {
     if (!this.signerPubkey) {
       throw new NIP46ConnectionError("Signer public key not set");
     }
-    if (
-      this.profile.requireConnectedForRequests &&
-      !this.isConnected &&
-      method !== NIP46Method.CONNECT
-    ) {
+    if (!this.isConnected && method !== NIP46Method.CONNECT) {
       throw new NIP46ConnectionError("Client is not connected");
     }
   }
 
   private canSendDisconnect(): boolean {
-    if (!this.clientKeypair.privateKey || !this.signerPubkey) return false;
-    return !this.profile.requireConnectedForRequests || this.isConnected;
+    return Boolean(
+      this.isConnected && this.clientKeypair.privateKey && this.signerPubkey,
+    );
   }
 
   private async cleanup(): Promise<void> {
@@ -290,10 +288,12 @@ export class NIP46ClientEngine {
     this.profile.onCleanup?.();
     await this.removeSubscription();
 
-    try {
-      await this.nostr.disconnectFromRelays();
-    } catch (error) {
-      this.profile.logger.warn("Relay disconnection failed", { error });
+    if (this.ownsPool) {
+      try {
+        await this.pool.close();
+      } catch (error) {
+        this.profile.logger.warn("Relay disconnection failed", { error });
+      }
     }
 
     this.signerPubkey = null;
@@ -301,18 +301,16 @@ export class NIP46ClientEngine {
   }
 
   private async removeSubscription(): Promise<void> {
-    if (!this.subId) return;
+    if (!this.subscription) return;
     try {
-      await this.nostr.unsubscribe([this.subId]);
+      this.subscription.close();
     } catch (error) {
       this.profile.logger.warn("Unsubscription failed", { error });
     } finally {
-      this.subId = null;
+      this.subscription = null;
     }
   }
 
-  // Serialize session transitions only. Ordinary requests remain concurrent,
-  // and disconnect cleanup deliberately cancels them through the correlator.
   private enqueueLifecycle<T>(transition: () => Promise<T>): Promise<T> {
     const result = this.lifecycleQueue.then(transition, transition);
     this.lifecycleQueue = result.then(
@@ -322,20 +320,19 @@ export class NIP46ClientEngine {
     return result;
   }
 
-  private firstRelayFailure(
-    relayResults: Map<string, { success: boolean; reason?: string }>,
-  ): string {
-    for (const result of relayResults.values()) {
-      if (!result.success && result.reason) return result.reason;
+  private firstPublishFailure(report: {
+    rejected: Map<string, unknown>;
+    failed: Map<string, Error>;
+  }): string {
+    for (const reason of report.rejected.values()) {
+      if (typeof reason === "string") return reason;
+      if (reason && typeof reason === "object" && "rawMessage" in reason) {
+        return String((reason as { rawMessage: unknown }).rawMessage);
+      }
+    }
+    for (const err of report.failed.values()) {
+      return err.message;
     }
     return "unknown reason";
-  }
-
-  private async delay(ms: number): Promise<void> {
-    if (ms <= 0) return;
-    await new Promise<void>((resolve) => {
-      const timeout = setTimeout(resolve, ms);
-      if (typeof timeout === "object" && "unref" in timeout) timeout.unref();
-    });
   }
 }

@@ -1,25 +1,22 @@
 import {
-  SimpleNIP46Client,
-  SimpleNIP46Bunker,
   NostrRemoteSignerClient,
   NostrRemoteSignerBunker,
   generateKeypair,
   verifySignature,
-} from "../../src";
-import { LogLevel } from "../../src/nip46";
-import { invokeNip46BunkerConnect, NostrRelay } from "../../src/testing";
-import { NIP46ConnectionError, NIP46Method } from "../../src/nip46/types";
-import { validateSecureInitialization } from "../../src/nip46/utils/security";
+} from "../../src/index.js";
+import { invokeNip46BunkerConnect, NostrRelay } from "../../src/testing/index.js";
+import { NIP46ConnectionError, NIP46Method } from "../../src/nip46/types.js";
+import { validateSecureInitialization } from "../../src/nip46/utils/security.js";
 
-jest.setTimeout(60000); // 60 second timeout for NIP-46 operations to handle full test suite load
+vi.setConfig({ testTimeout: 60000 }); // 60 second timeout for NIP-46 operations to handle full test suite load
 
 describe("NIP-46 Core Functionality (Optimized)", () => {
   let relay: NostrRelay;
   let relayUrl: string;
   let userKeypair: { publicKey: string; privateKey: string };
   let signerKeypair: { publicKey: string; privateKey: string };
-  let bunker: SimpleNIP46Bunker;
-  let client: SimpleNIP46Client;
+  let bunker: NostrRemoteSignerBunker;
+  let client: NostrRemoteSignerClient;
   const activeClients: NostrRemoteSignerClient[] = [];
 
   beforeAll(async () => {
@@ -64,13 +61,11 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
 
   beforeEach(async () => {
     // Create bunker with minimal logging for performance
-    bunker = new SimpleNIP46Bunker(
-      [relayUrl],
-      userKeypair.publicKey,
-      signerKeypair.publicKey,
-      {
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relayUrl],
+      userPubkey: userKeypair.publicKey,
+      signerPubkey: signerKeypair.publicKey,
         debug: false,
-        logLevel: LogLevel.ERROR,
       },
     );
     bunker.setUserPrivateKey(userKeypair.privateKey);
@@ -86,10 +81,12 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
     await bunker.start();
 
     // Create client with minimal logging and slightly relaxed timeout for CI variance
-    client = new SimpleNIP46Client([relayUrl], {
+    client = new NostrRemoteSignerClient({
+      relays: [relayUrl],
       timeout: 2500,
       debug: false,
-      logLevel: LogLevel.ERROR,
+    
+    
     });
   });
 
@@ -108,12 +105,12 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
     test("Complete client lifecycle: connect, operations, disconnect", async () => {
       // Test connection
       const connectionString = bunker.getConnectionString();
-      const userPubkey = await client.connect(connectionString);
-      expect(userPubkey).toBe(userKeypair.publicKey);
+      const ack = await client.connect(connectionString);
+      expect(ack).toBe("ack");
 
       // Test basic operations
-      expect(await client.getPublicKey()).toBe(userKeypair.publicKey);
-      expect(await client.ping()).toBe(true);
+      expect(await client.getUserPublicKey()).toBe(userKeypair.publicKey);
+      expect(await client.ping()).toBe("pong");
 
       // Test event signing with multiple kinds
       const eventKinds = [0, 1, 4];
@@ -144,8 +141,8 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
       await client.disconnect();
 
       // Verify operations fail after disconnect
-      await expect(client.getPublicKey()).rejects.toThrow(NIP46ConnectionError);
-      await expect(client.ping()).resolves.toBe(false);
+      await expect(client.getUserPublicKey()).rejects.toThrow(NIP46ConnectionError);
+      await expect(client.ping()).rejects.toThrow(NIP46ConnectionError);
     });
 
     test("NIP-44 and NIP-04 encryption support", async () => {
@@ -201,7 +198,7 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
 
     test("Error handling and edge cases", async () => {
       // Test operations without connection
-      await expect(client.getPublicKey()).rejects.toThrow(NIP46ConnectionError);
+      await expect(client.getUserPublicKey()).rejects.toThrow(NIP46ConnectionError);
       await expect(
         client.signEvent({
           kind: 1,
@@ -233,8 +230,8 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
       ).rejects.toThrow();
 
       // Test multiple connect calls work
-      const userPubkey2 = await client.connect(connectionString);
-      expect(userPubkey2).toBe(userKeypair.publicKey);
+      const ack2 = await client.connect(connectionString);
+      expect(ack2).toBe("ack");
 
       // Test double disconnect doesn't throw
       await client.disconnect();
@@ -243,10 +240,11 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
 
     test("Complex event tags and bunker permissions", async () => {
       // Create a fresh client with longer timeout for this test
-      const testClient = new SimpleNIP46Client([relayUrl], {
+      const testClient = new NostrRemoteSignerClient({
+      relays: [relayUrl],
         timeout: 10000, // Increase timeout to handle test suite load
-        logLevel: LogLevel.ERROR,
-      });
+      
+    });
 
       try {
         const connectionString = bunker.getConnectionString();
@@ -281,7 +279,7 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
           testClient.ping(),
           testClient.ping(),
         ]);
-        expect(results).toEqual([true, true, true]);
+        expect(results).toEqual(["pong", "pong", "pong"]);
       } finally {
         await testClient.disconnect().catch(() => {});
       }
@@ -351,17 +349,18 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
       ).toThrow(NIP46ConnectionError);
 
       // Test timeout handling
-      const shortTimeoutClient = new SimpleNIP46Client([relayUrl], {
+      const shortTimeoutClient = new NostrRemoteSignerClient({
+      relays: [relayUrl],
         timeout: 50, // Very short timeout
         debug: false,
-        logLevel: LogLevel.ERROR,
-      });
+      
+    });
 
       await bunker.stop(); // Stop bunker to cause timeout
 
       await expect(
         shortTimeoutClient.connect(bunker.getConnectionString()),
-      ).rejects.toThrow(/Request timed out/i);
+      ).rejects.toThrow(/timed out/i);
       await shortTimeoutClient.disconnect().catch(() => {});
     });
 
@@ -514,7 +513,7 @@ describe("NIP-46 Core Functionality (Optimized)", () => {
       expect(unitClient).toBeDefined();
 
       // Test methods throw when not connected
-      await expect(unitClient.getPublicKey()).rejects.toThrow(
+      await expect(unitClient.getUserPublicKey()).rejects.toThrow(
         NIP46ConnectionError,
       );
       await expect(unitClient.ping()).rejects.toThrow(NIP46ConnectionError);

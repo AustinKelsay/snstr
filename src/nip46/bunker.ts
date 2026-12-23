@@ -1,9 +1,9 @@
-import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44";
-import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04";
-import { NostrEvent } from "../types/nostr";
-import { createSignedEvent } from "../nip01/event";
-import { getUnixTime } from "../utils/time";
-import { generateRequestId } from "./utils/request-response";
+import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44/index.js";
+import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04/index.js";
+import { NostrEvent } from "../types/nostr.js";
+import { createSignedEvent } from "../nip01/event.js";
+import { getUnixTime } from "../utils/time.js";
+import { generateRequestId } from "./utils/request-response.js";
 import {
   NIP46Method,
   NIP46Request,
@@ -16,9 +16,9 @@ import {
   NIP46UnsignedEventData,
   NIP46ErrorCode,
   NIP46ErrorUtils,
-} from "./types";
-import { buildConnectionString } from "./utils/connection";
-import { NIP46RateLimiter } from "./utils/rate-limiter";
+} from "./types.js";
+import { buildConnectionString } from "./utils/connection.js";
+import { NIP46RateLimiter } from "./utils/rate-limiter.js";
 import {
   validateBunkerInitialization,
   validateSecureInitialization,
@@ -28,11 +28,12 @@ import {
   validateBeforeDecryption,
   validateKeypairForCrypto,
   securePermissionCheck,
-} from "./utils/security";
-import { LogLevel } from "../utils/logger";
-import { NIP46DiagnosticLogger } from "./utils/diagnostics";
-import { NIP46BunkerEngine } from "./internal/bunker-engine";
-import { NIP46ReplayGuard } from "./internal/replay-guard";
+} from "./utils/security.js";
+import { LogLevel } from "../utils/logger.js";
+import { maybeUnref } from "../utils/timers.js";
+import { NIP46DiagnosticLogger } from "./utils/diagnostics.js";
+import { NIP46BunkerEngine } from "./internal/bunker-engine.js";
+import { NIP46ReplayGuard } from "./internal/replay-guard.js";
 
 export class NostrRemoteSignerBunker {
   private readonly engine: NIP46BunkerEngine;
@@ -51,7 +52,7 @@ export class NostrRemoteSignerBunker {
       ) => boolean | null)
     | null = null;
   private readonly replayGuard = new NIP46ReplayGuard();
-  private cleanupInterval: NodeJS.Timeout | null = null; // For cleanup interval management
+  private cleanupInterval: ReturnType<typeof setInterval> | null = null; // For cleanup interval management
 
   constructor(options: NIP46BunkerOptions) {
     this.options = options;
@@ -97,6 +98,7 @@ export class NostrRemoteSignerBunker {
 
     this.engine = new NIP46BunkerEngine({
       relays: options.relays || [],
+      pool: options.pool,
       logger: this.logger,
       signerKeys: () => this.signerKeypair,
       validateStart: () =>
@@ -168,7 +170,8 @@ export class NostrRemoteSignerBunker {
           await this.publishMetadata(this.options.metadata);
         }
         this.rateLimiter.start();
-        this.cleanupInterval = setInterval(() => this.cleanup(), 60000).unref();
+        this.cleanupInterval = setInterval(() => this.cleanup(), 60000);
+        maybeUnref(this.cleanupInterval);
       },
       beforeStop: () => {
         if (this.cleanupInterval) clearInterval(this.cleanupInterval);
@@ -237,6 +240,13 @@ export class NostrRemoteSignerBunker {
   setPrivateKeys(userPrivateKey: string, signerPrivateKey?: string): void {
     this.setUserPrivateKey(userPrivateKey);
     this.setSignerPrivateKey(signerPrivateKey || userPrivateKey);
+  }
+
+  /**
+   * Set the default permissions granted to newly connected clients
+   */
+  setDefaultPermissions(permissions: string[]): void {
+    this.options.defaultPermissions = [...permissions];
   }
 
   /**
@@ -327,7 +337,7 @@ export class NostrRemoteSignerBunker {
     this.pendingAuthChallenges.set(challenge.id, challenge);
 
     // Set timeout to clean up challenge
-    setTimeout(() => {
+    const challengeTimeout = setTimeout(() => {
       if (this.pendingAuthChallenges.has(challenge.id)) {
         this.pendingAuthChallenges.delete(challenge.id);
         this.logger.warn("Auth challenge expired", {
@@ -335,7 +345,8 @@ export class NostrRemoteSignerBunker {
           clientPubkey,
         });
       }
-    }, this.options.authTimeout || 300000).unref(); // 5 minutes default
+    }, this.options.authTimeout || 300000); // 5 minutes default
+    maybeUnref(challengeTimeout);
 
     this.logger.debug("Auth challenge created", {
       challengeId: challenge.id,
@@ -667,10 +678,10 @@ export class NostrRemoteSignerBunker {
             data,
             "NIP-04",
           );
-          result = await encryptNIP04(
-            data,
+          result = encryptNIP04(
             this.userKeypair.privateKey,
             thirdPartyPubkey,
+            data,
           );
           break;
 
@@ -681,10 +692,10 @@ export class NostrRemoteSignerBunker {
             data,
             "NIP-04",
           );
-          result = await decryptNIP04(
-            data,
+          result = decryptNIP04(
             this.userKeypair.privateKey,
             thirdPartyPubkey,
+            data,
           );
           break;
 

@@ -5,7 +5,7 @@
  * https://github.com/nostr-protocol/nips/blob/master/50.md
  */
 
-import { Filter } from "../types/nostr";
+import { Filter } from "../types/nostr.js";
 
 /**
  * Create a NIP-50 search filter.

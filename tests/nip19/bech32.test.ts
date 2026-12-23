@@ -11,7 +11,7 @@ import {
   decodeNoteId,
   decode,
   Bech32String,
-} from "../../src/nip19";
+} from "../../src/nip19/index.js";
 
 // Test data fixtures
 const TEST_FIXTURES = {

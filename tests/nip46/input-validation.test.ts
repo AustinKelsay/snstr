@@ -1,14 +1,14 @@
 import {
-  SimpleNIP46Client,
-  SimpleNIP46Bunker,
+  NostrRemoteSignerClient,
+  NostrRemoteSignerBunker,
   generateKeypair,
-} from "../../src";
-import { NostrRelay } from "../../src/testing";
-import { NIP46SecurityError } from "../../src/nip46/types";
-import { parseConnectionString } from "../../src/nip46/utils/connection";
-import { isValidAuthUrl } from "../../src/nip46/utils/auth";
+} from "../../src/index.js";
+import { NostrRelay } from "../../src/testing/index.js";
+import { NIP46SecurityError } from "../../src/nip46/types.js";
+import { parseConnectionString } from "../../src/nip46/utils/connection.js";
+import { isValidAuthUrl } from "../../src/nip46/utils/auth.js";
 
-jest.setTimeout(60000); // 60 second timeout for NIP-46 operations to handle full test suite load
+vi.setConfig({ testTimeout: 60000 }); // 60 second timeout for NIP-46 operations to handle full test suite load
 
 // Helper function to race a promise with a timeout that cleans up properly
 function raceWithTimeout<T>(
@@ -31,8 +31,8 @@ function raceWithTimeout<T>(
 
 describe("NIP-46 Input Validation Security", () => {
   let relay: NostrRelay;
-  let client: SimpleNIP46Client;
-  let bunker: SimpleNIP46Bunker;
+  let client: NostrRemoteSignerClient;
+  let bunker: NostrRemoteSignerBunker;
   let userKeypair: { publicKey: string; privateKey: string };
   let clientConnected = false;
 
@@ -58,11 +58,9 @@ describe("NIP-46 Input Validation Security", () => {
   });
 
   beforeEach(async () => {
-    bunker = new SimpleNIP46Bunker(
-      [relay.url],
-      userKeypair.publicKey,
-      undefined,
-      { debug: false },
+    bunker = new NostrRemoteSignerBunker({
+      relays: [relay.url],
+      userPubkey: userKeypair.publicKey, debug: false },
     );
     bunker.setUserPrivateKey(userKeypair.privateKey);
     bunker.setSignerPrivateKey(userKeypair.privateKey);
@@ -77,7 +75,10 @@ describe("NIP-46 Input Validation Security", () => {
     // The bunker.start() Promise resolves when the relay connection is established
     // and the subscription is active, so no additional waiting is needed
 
-    client = new SimpleNIP46Client([relay.url], { timeout: 10000 }); // Increased timeout for full test suite
+    client = new NostrRemoteSignerClient({
+      relays: [relay.url], timeout: 10000 
+    
+    }); // Increased timeout for full test suite
     clientConnected = false;
   });
 
@@ -316,7 +317,7 @@ describe("NIP-46 Input Validation Security", () => {
 
       // Should be able to parse and connect
       await connectClient(connectionString);
-      const userPubkey = await client.getPublicKey();
+      const userPubkey = await client.getUserPublicKey();
       expect(typeof userPubkey).toBe("string");
       expect(userPubkey.length).toBe(64);
 
@@ -340,7 +341,9 @@ describe("NIP-46 Input Validation Security", () => {
 
     test("Connection string with invalid relay", async () => {
       // Create a client that only uses the relay specified in the connection string
-      const isolatedClient = new SimpleNIP46Client([], { timeout: 2000 });
+      const isolatedClient = new NostrRemoteSignerClient({
+      relays: [], timeout: 2000 
+    });
 
       try {
         // Use a different signer pubkey that doesn't match our bunker to ensure failure
@@ -439,15 +442,15 @@ describe("NIP-46 Input Validation Security", () => {
         expect(event.kind).toBe(kind);
       }
 
-      // Test negative kind values can be signed (validation happens at relay level)
-      const negativeKindEvent = await client.signEvent({
-        kind: -1,
-        content: "Hello negative kind",
-        created_at: Math.floor(Date.now() / 1000),
-        tags: [],
-      });
-      expect(negativeKindEvent).toBeDefined();
-      expect(negativeKindEvent.kind).toBe(-1);
+      // Negative / out-of-range kinds are rejected by canonical bunker validation
+      await expect(
+        client.signEvent({
+          kind: -1,
+          content: "Hello negative kind",
+          created_at: Math.floor(Date.now() / 1000),
+          tags: [],
+        }),
+      ).rejects.toThrow(/between 0 and 65535/i);
     });
 
     test("handles various content sizes", async () => {

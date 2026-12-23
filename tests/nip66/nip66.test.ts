@@ -1,3 +1,4 @@
+import { type Mocked } from "vitest";
 import {
   createRelayDiscoveryEvent,
   parseRelayDiscoveryEvent,
@@ -9,17 +10,17 @@ import {
   EventKind,
   RelayDiscoveryEventOptions,
   RelayMonitorAnnouncementOptions,
-} from "../../src/nip66";
-import { NostrEvent } from "../../src/types/nostr";
-import type { DiagnosticLogger } from "../../src/utils/logger";
+} from "../../src/nip66/index.js";
+import { NostrEvent } from "../../src/types/nostr.js";
+import type { DiagnosticLogger } from "../../src/utils/logger.js";
 
-function createLogger(): jest.Mocked<DiagnosticLogger> {
+function createLogger(): Mocked<DiagnosticLogger> {
   return {
-    error: jest.fn(),
-    warn: jest.fn(),
-    info: jest.fn(),
-    debug: jest.fn(),
-    trace: jest.fn(),
+    error: vi.fn(),
+    warn: vi.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    trace: vi.fn(),
   };
 }
 
@@ -742,7 +743,7 @@ describe("NIP-66", () => {
   });
 
   describe("Enhanced parsing validation with bounds checking", () => {
-    let logger: jest.Mocked<DiagnosticLogger>;
+    let logger: Mocked<DiagnosticLogger>;
 
     beforeEach(() => {
       logger = createLogger();

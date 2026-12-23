@@ -4,7 +4,7 @@ import {
   parseNIP47Response,
   parseNWCURL,
   validateNIP47Response,
-} from "../../src/nip47/protocol";
+} from "../../src/nip47/protocol.js";
 
 describe("NIP-47 protocol codecs", () => {
   test("round-trips encoded relay URLs without losing repeats", () => {

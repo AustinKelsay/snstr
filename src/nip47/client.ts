@@ -1,9 +1,25 @@
-import { Nostr } from "../nip01/nostr";
-import { NostrEvent } from "../types/nostr";
-import { getPublicKey } from "../utils/crypto";
-import { createEvent, createSignedEvent, getEventHash } from "../nip01/event";
-import { encrypt as encryptNIP04, decrypt as decryptNIP04 } from "../nip04";
-import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44";
+import { RelayPool, type SubscriptionHandle } from "../nip01/relayPool.js";
+import type { Relay } from "../nip01/relay.js";
+import {
+  attachSubscribeHooks,
+  getRelayDisconnectGeneration,
+  onRelayUnsubscribe,
+} from "../nip01/relay-hooks.js";
+import { NostrEvent, RelayEvent, RelayStatus } from "../types/nostr.js";
+import { getPublicKey } from "../utils/crypto.js";
+import {
+  createEvent,
+  createSignedEvent,
+  getEventHash,
+} from "../nip01/event.js";
+import {
+  encrypt as encryptNIP04,
+  decrypt as decryptNIP04,
+} from "../nip04/index.js";
+import {
+  encrypt as encryptNIP44,
+  decrypt as decryptNIP44,
+} from "../nip44/index.js";
 import {
   NIP47Method,
   NIP47Request,
@@ -29,11 +45,12 @@ import {
   SignMessageResponseResult,
   NIP47EncryptionScheme,
   GetInfoResponseResult,
-} from "./types";
-import { SecurityValidationError } from "../utils/security-validator";
-import { Logger, LogLevel } from "../utils/logger";
-import type { DiagnosticLogger } from "../utils/logger";
-import { generateNWCURL, parseNIP47Response, parseNWCURL } from "./protocol";
+} from "./types.js";
+import { SecurityValidationError } from "../utils/security-validator.js";
+import { Logger, LogLevel } from "../utils/logger.js";
+import type { DiagnosticLogger } from "../utils/logger.js";
+import { createCombinedAbortSignal, maybeUnref } from "../utils/timers.js";
+import { generateNWCURL, parseNIP47Response, parseNWCURL } from "./protocol.js";
 
 export { generateNWCURL, parseNWCURL };
 
@@ -147,7 +164,8 @@ export class NostrWalletConnectClient {
   private clientPrivkey: string;
   private clientPubkey: string;
   private relays: string[];
-  private client: Nostr;
+  private pool: RelayPool;
+  private ownsPool: boolean;
   private logger: DiagnosticLogger;
   private supportedMethods: string[] = [];
   private supportedNotifications: string[] = [];
@@ -167,9 +185,23 @@ export class NostrWalletConnectClient {
   private initialized = false;
   private initializationPromise: Promise<void> | null = null;
   private lifecycleGeneration = 0;
+  private lifecycleAbortController = new AbortController();
   private waitForCapabilityDiscovery = (): Promise<void> =>
     new Promise((resolve) => setTimeout(resolve, 3000));
-  private subIds: string[] = [];
+  private subscription: SubscriptionHandle | null = null;
+  private relayRecoverySubs = new Map<string, SubscriptionHandle>();
+  private inFlightRecovery = new Map<string, Promise<boolean>>();
+  private pendingInitialSubRelays = new Set<string>();
+  private replayedBeforeConnect = new Set<string>();
+  private relayConnectSeq = new Map<string, number>();
+  private lastAttemptedConnectSeq = new Map<string, number>();
+  private confirmedRelays = new Map<string, Relay>();
+  private relayStateWaiters = new Map<string, Set<() => void>>();
+  private relayTrackerDetachers = new Map<
+    string,
+    { relay: Relay; generation: number; detach: () => void }
+  >();
+  private seenEventIds = new Set<string>();
 
   constructor(options: NIP47ConnectionOptions) {
     if (!options.pubkey) {
@@ -188,7 +220,18 @@ export class NostrWalletConnectClient {
     this.clientPrivkey = options.secret;
     this.clientPubkey = getPublicKey(this.clientPrivkey);
     this.relays = options.relays;
-    this.client = new Nostr(this.relays);
+    if (options.pool) {
+      this.pool = options.pool;
+      this.ownsPool = false;
+      for (const relay of this.relays) {
+        this.pool.addRelay(relay);
+      }
+    } else {
+      this.pool = new RelayPool(this.relays, {
+        relayOptions: { autoReconnect: false },
+      });
+      this.ownsPool = true;
+    }
     this.logger =
       options.logger ??
       new Logger({ level: LogLevel.WARN, prefix: "nip47-client" });
@@ -217,16 +260,177 @@ export class NostrWalletConnectClient {
 
   /** Perform one initialization attempt. */
   private async initialize(generation: number): Promise<void> {
-    let attemptSubIds: string[] = [];
+    let attemptSub: SubscriptionHandle | null = null;
     try {
-      // Connect to relays
-      await this.client.connectToRelays();
+      this.lifecycleAbortController = new AbortController();
+      this.seenEventIds.clear();
+      this.confirmedRelays.clear();
+
+      // Snapshot existing relay instances and disconnect generations so a
+      // transport drop during pool.connect() can be distinguished from an
+      // explicit pool.close() / disconnect() or relay replacement.
+      const preConnectRelays = new Map<
+        string,
+        { relay: Relay; disconnectGen: number | undefined }
+      >();
+      for (const rawUrl of this.relays) {
+        try {
+          const canonical = this.pool.normalizeRelayUrl(rawUrl);
+          const existing =
+            this.pool.getRelay(canonical) ??
+            (typeof this.pool.addRelay === "function"
+              ? this.pool.addRelay(canonical)
+              : undefined);
+          if (existing) {
+            preConnectRelays.set(canonical, {
+              relay: existing,
+              disconnectGen: getRelayDisconnectGeneration(existing),
+            });
+          }
+        } catch {
+          // Ignore invalid relay URLs
+        }
+      }
+
+      // Connect to relays once and classify currently reachable vs. offline relays
+      const connectResults = await this.pool.connect(this.relays, {
+        signal: this.lifecycleAbortController.signal,
+      });
       this.assertInitializationCurrent(generation);
+
+      const readyRelays: string[] = [];
+      const previouslyConnectedRelays: string[] = [];
+      const offlineRelays: string[] = [];
+      for (const rawUrl of this.relays) {
+        let canonical = rawUrl;
+        try {
+          canonical = this.pool.normalizeRelayUrl(rawUrl);
+        } catch {
+          continue;
+        }
+        const relay = this.pool.getRelay(canonical);
+        if (relay?.status === RelayStatus.CONNECTED) {
+          if (!readyRelays.includes(canonical)) {
+            readyRelays.push(canonical);
+          }
+        } else {
+          const pre = preConnectRelays.get(canonical);
+          const naturalDropOnSameRelay =
+            relay !== undefined &&
+            relay.status !== RelayStatus.CLOSED &&
+            connectResults.get(canonical) === true &&
+            pre !== undefined &&
+            pre.relay === relay &&
+            getRelayDisconnectGeneration(relay) === pre.disconnectGen;
+          if (
+            naturalDropOnSameRelay &&
+            !previouslyConnectedRelays.includes(canonical)
+          ) {
+            previouslyConnectedRelays.push(canonical);
+          }
+          if (!offlineRelays.includes(canonical)) {
+            offlineRelays.push(canonical);
+          }
+        }
+      }
+
+      if (
+        connectResults.size > 0 &&
+        readyRelays.length === 0 &&
+        previouslyConnectedRelays.length === 0
+      ) {
+        throw new Error("Failed to connect to any NIP-47 relay");
+      }
       this.logger.info("Client connected to configured relays");
 
-      // Set up subscription to receive responses
-      attemptSubIds = this.setupSubscription();
-      this.subIds = attemptSubIds;
+      // Subscribe immediately to ready relays (or retry relays that connected
+      // in the initial handshake pass if none remained open), and passively
+      // listen for offline relays to recover. Install lifecycle trackers BEFORE
+      // setup so reconnects during setup are observed and reconciled once the
+      // initial handle is assigned (avoiding duplicates and missed reconnects).
+      const initialSubRelays =
+        readyRelays.length > 0
+          ? readyRelays
+          : previouslyConnectedRelays.length > 0
+            ? previouslyConnectedRelays
+            : this.relays;
+      const initialSubSet = new Set(initialSubRelays);
+      const deferredOfflineRelays = offlineRelays.filter(
+        (u) => !initialSubSet.has(u),
+      );
+      const initialConnectSeq = new Map<string, number>();
+      for (const rawUrl of [...initialSubRelays, ...deferredOfflineRelays]) {
+        let canonical = rawUrl;
+        try {
+          canonical = this.pool.normalizeRelayUrl(rawUrl);
+        } catch {
+          continue;
+        }
+        this.ensureRelayLifecycleTracked(canonical, generation);
+        this.pendingInitialSubRelays.add(canonical);
+        initialConnectSeq.set(
+          canonical,
+          this.relayConnectSeq.get(canonical) ?? 0,
+        );
+      }
+      try {
+        attemptSub = await this.setupSubscription(generation, initialSubRelays);
+      } finally {
+        if (generation === this.lifecycleGeneration) {
+          this.pendingInitialSubRelays.clear();
+        }
+      }
+      this.assertInitializationCurrent(generation);
+      this.subscription = attemptSub;
+      for (const rawUrl of initialSubRelays) {
+        let readyUrl = rawUrl;
+        try {
+          readyUrl = this.pool.normalizeRelayUrl(rawUrl);
+        } catch {
+          continue;
+        }
+        this.ensureRelayLifecycleTracked(readyUrl, generation);
+        const currentSeq = this.relayConnectSeq.get(readyUrl) ?? 0;
+        if (this.hasLiveSubOnRelay(readyUrl)) {
+          this.lastAttemptedConnectSeq.set(readyUrl, currentSeq);
+        } else {
+          const startSeq = initialConnectSeq.get(readyUrl) ?? 0;
+          const lastSeq = Math.max(
+            this.lastAttemptedConnectSeq.get(readyUrl) ?? -1,
+            startSeq,
+          );
+          this.lastAttemptedConnectSeq.set(readyUrl, lastSeq);
+          const relay = this.pool.getRelay(readyUrl);
+          if (
+            relay?.status === RelayStatus.CONNECTED &&
+            currentSeq > lastSeq &&
+            !this.inFlightRecovery.has(readyUrl)
+          ) {
+            void this.ensureConfirmedRecoverySubscription(
+              readyUrl,
+              generation,
+              this.lifecycleAbortController.signal,
+              true,
+            );
+          }
+        }
+      }
+      for (const offlineUrl of deferredOfflineRelays) {
+        this.ensureRelayLifecycleTracked(offlineUrl, generation);
+        const relay = this.pool.getRelay(offlineUrl);
+        if (
+          relay?.status === RelayStatus.CONNECTED &&
+          !this.hasLiveSubOnRelay(offlineUrl) &&
+          !this.inFlightRecovery.has(offlineUrl)
+        ) {
+          void this.ensureConfirmedRecoverySubscription(
+            offlineUrl,
+            generation,
+            this.lifecycleAbortController.signal,
+            true,
+          );
+        }
+      }
       this.logger.info("Client subscribed to service events");
 
       // Wait for capabilities to be discovered via events
@@ -255,19 +459,465 @@ export class NostrWalletConnectClient {
         }
       }
 
+      if (!this.hasLiveSubscription()) {
+        throw new Error(
+          "NIP-47 response subscription was closed before initialization completed",
+        );
+      }
+
       this.initialized = true;
     } catch (error) {
-      if (attemptSubIds.length > 0) {
-        this.client.unsubscribe(attemptSubIds);
+      if (attemptSub) {
+        attemptSub.close();
       }
-      if (this.subIds === attemptSubIds) {
-        this.subIds = [];
+      if (this.subscription === attemptSub) {
+        this.subscription = null;
       }
       if (generation === this.lifecycleGeneration) {
+        this.lifecycleGeneration += 1;
+        this.lifecycleAbortController.abort();
+        this.clearLateSubscriptions();
         this.initialized = false;
       }
       throw new Error(`Failed to initialize wallet connection: ${error}`);
     }
+  }
+
+  private getSubscriptionFilters(): Array<{
+    kinds: number[];
+    authors: string[];
+    "#p"?: string[];
+  }> {
+    return [
+      {
+        kinds: [
+          NIP47EventKind.RESPONSE,
+          NIP47EventKind.NOTIFICATION,
+          NIP47EventKind.NOTIFICATION_NIP44,
+        ],
+        authors: [this.pubkey],
+        "#p": [this.clientPubkey],
+      },
+      {
+        kinds: [NIP47EventKind.INFO],
+        authors: [this.pubkey],
+      },
+    ];
+  }
+
+  private clearLateSubscriptions(): void {
+    for (const entry of this.relayTrackerDetachers.values()) {
+      entry.detach();
+    }
+    this.relayTrackerDetachers.clear();
+    for (const sub of this.relayRecoverySubs.values()) {
+      sub.close();
+    }
+    this.relayRecoverySubs.clear();
+    this.inFlightRecovery.clear();
+    this.pendingInitialSubRelays.clear();
+    this.replayedBeforeConnect.clear();
+    this.relayConnectSeq.clear();
+    this.lastAttemptedConnectSeq.clear();
+    this.confirmedRelays.clear();
+    for (const waiters of this.relayStateWaiters.values()) {
+      for (const wake of waiters) {
+        wake();
+      }
+    }
+    this.relayStateWaiters.clear();
+  }
+
+  private notifyRelayState(relayUrl: string): void {
+    const waiters = this.relayStateWaiters.get(relayUrl);
+    if (!waiters) return;
+    for (const wake of waiters) {
+      wake();
+    }
+    waiters.clear();
+  }
+
+  private ensureRelayLifecycleTracked(
+    relayUrl: string,
+    generation: number,
+  ): void {
+    if (
+      generation !== this.lifecycleGeneration ||
+      this.lifecycleAbortController.signal.aborted
+    ) {
+      return;
+    }
+    const relay = this.pool.getRelay(relayUrl);
+    if (!relay || typeof relay.on !== "function") return;
+    const existing = this.relayTrackerDetachers.get(relay.url);
+    let replacedRelay = false;
+    if (existing) {
+      if (existing.relay === relay && existing.generation === generation) {
+        return;
+      }
+      replacedRelay = existing.relay !== relay;
+      existing.detach();
+      this.relayTrackerDetachers.delete(relay.url);
+    }
+    if (replacedRelay) {
+      this.replayedBeforeConnect.delete(relay.url);
+      if (relay.status === RelayStatus.CONNECTED) {
+        this.relayConnectSeq.set(
+          relay.url,
+          (this.relayConnectSeq.get(relay.url) ?? 0) + 1,
+        );
+      }
+    }
+    const onConnect = () => {
+      if (generation !== this.lifecycleGeneration) return;
+      const nextSeq = (this.relayConnectSeq.get(relay.url) ?? 0) + 1;
+      this.relayConnectSeq.set(relay.url, nextSeq);
+      const replayed = this.replayedBeforeConnect.delete(relay.url);
+      if (replayed || this.hasLiveSubOnRelay(relay.url)) {
+        // Relay.onopen() already replayed our subscription on this connection
+        // before emitting Connect (even if handle registration is still pending
+        // or the relay rejected the replayed REQ synchronously), so mark this
+        // connection as attempted.
+        this.lastAttemptedConnectSeq.set(relay.url, nextSeq);
+        return;
+      }
+      if (
+        this.pendingInitialSubRelays.has(relay.url) ||
+        this.inFlightRecovery.has(relay.url)
+      ) {
+        // Initial setup / in-flight recovery will reconcile relayConnectSeq vs
+        // lastAttemptedConnectSeq once the handle is assigned or recovery unwinds.
+        return;
+      }
+      void this.ensureConfirmedRecoverySubscription(
+        relay.url,
+        generation,
+        this.lifecycleAbortController.signal,
+        true,
+      );
+    };
+    const onDisconnect = () => {
+      if (generation !== this.lifecycleGeneration) return;
+      this.replayedBeforeConnect.delete(relay.url);
+      if (this.confirmedRelays.get(relay.url) === relay) {
+        this.confirmedRelays.delete(relay.url);
+      }
+      this.notifyRelayState(relay.url);
+    };
+    relay.on(RelayEvent.Connect, onConnect);
+    relay.on(RelayEvent.Disconnect, onDisconnect);
+    this.relayTrackerDetachers.set(relay.url, {
+      relay,
+      generation,
+      detach: () => {
+        relay.off(RelayEvent.Connect, onConnect);
+        relay.off(RelayEvent.Disconnect, onDisconnect);
+      },
+    });
+  }
+
+  private hasLiveSubOnRelay(canonicalUrl: string): boolean {
+    if (this.subscription?.relays.includes(canonicalUrl)) {
+      return true;
+    }
+    const recoverySub = this.relayRecoverySubs.get(canonicalUrl);
+    return recoverySub ? recoverySub.relays.includes(canonicalUrl) : false;
+  }
+
+  private isRelayConfirmedAndLive(canonicalUrl: string): boolean {
+    const relay = this.pool.getRelay(canonicalUrl);
+    return Boolean(
+      relay &&
+        relay.status === RelayStatus.CONNECTED &&
+        this.confirmedRelays.get(canonicalUrl) === relay &&
+        this.hasLiveSubOnRelay(canonicalUrl),
+    );
+  }
+
+  private getConfirmedConnectedRelays(): string[] {
+    const subs = [
+      ...(this.subscription ? [this.subscription] : []),
+      ...this.relayRecoverySubs.values(),
+    ];
+    const result: string[] = [];
+    for (const sub of subs) {
+      for (const url of sub.relays) {
+        if (this.isRelayConfirmedAndLive(url) && !result.includes(url)) {
+          result.push(url);
+        }
+      }
+    }
+    return result;
+  }
+
+  private getSubscribedConnectedRelays(): string[] {
+    const subs = [
+      ...(this.subscription ? [this.subscription] : []),
+      ...this.relayRecoverySubs.values(),
+    ];
+    const result: string[] = [];
+    for (const sub of subs) {
+      for (const url of sub.relays) {
+        if (
+          this.pool.getRelay(url)?.status === RelayStatus.CONNECTED &&
+          !result.includes(url)
+        ) {
+          result.push(url);
+        }
+      }
+    }
+    return result;
+  }
+
+  private hasLiveSubscription(): boolean {
+    return this.getSubscribedConnectedRelays().length > 0;
+  }
+
+  private async waitForRelayConfirmation(
+    canonical: string,
+    generation: number,
+    timeoutMs: number,
+  ): Promise<boolean> {
+    const lifecycleSignal = this.lifecycleAbortController.signal;
+    const deadline = Date.now() + timeoutMs;
+
+    while (true) {
+      if (generation !== this.lifecycleGeneration || lifecycleSignal.aborted) {
+        return false;
+      }
+      if (this.isRelayConfirmedAndLive(canonical)) {
+        return true;
+      }
+      const relay = this.pool.getRelay(canonical);
+      if (
+        !relay ||
+        relay.status !== RelayStatus.CONNECTED ||
+        !this.hasLiveSubOnRelay(canonical)
+      ) {
+        return false;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        return false;
+      }
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          lifecycleSignal.removeEventListener("abort", finish);
+          this.relayStateWaiters.get(canonical)?.delete(finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, remaining);
+        maybeUnref(timer);
+        lifecycleSignal.addEventListener("abort", finish, { once: true });
+        let waiters = this.relayStateWaiters.get(canonical);
+        if (!waiters) {
+          waiters = new Set();
+          this.relayStateWaiters.set(canonical, waiters);
+        }
+        waiters.add(finish);
+      });
+    }
+  }
+
+  private async ensureConfirmedRecoverySubscription(
+    relayUrl: string,
+    generation: number,
+    requestSignal: AbortSignal,
+    passiveOnly = false,
+  ): Promise<boolean> {
+    if (generation !== this.lifecycleGeneration || requestSignal.aborted) {
+      return false;
+    }
+    let canonical: string;
+    try {
+      canonical = this.pool.normalizeRelayUrl(relayUrl);
+    } catch {
+      return false;
+    }
+    if (this.isRelayConfirmedAndLive(canonical)) {
+      return true;
+    }
+
+    let sharedRecovery = this.inFlightRecovery.get(canonical);
+    if (!sharedRecovery) {
+      const lifecycleSignal = this.lifecycleAbortController.signal;
+      sharedRecovery = (async (): Promise<boolean> => {
+        if (
+          generation !== this.lifecycleGeneration ||
+          lifecycleSignal.aborted
+        ) {
+          return false;
+        }
+        const relay = this.pool.getRelay(canonical);
+        if (relay) {
+          this.ensureRelayLifecycleTracked(canonical, generation);
+        }
+        if (!relay || relay.status !== RelayStatus.CONNECTED) {
+          if (passiveOnly) {
+            return false;
+          }
+          const connectResults = await this.pool.connect([canonical], {
+            signal: lifecycleSignal,
+          });
+          if (
+            generation !== this.lifecycleGeneration ||
+            lifecycleSignal.aborted
+          ) {
+            return false;
+          }
+          if (!connectResults.get(canonical)) {
+            return false;
+          }
+        }
+
+        const connectedRelay = this.pool.getRelay(canonical);
+        if (
+          !connectedRelay ||
+          connectedRelay.status !== RelayStatus.CONNECTED
+        ) {
+          return false;
+        }
+
+        this.ensureRelayLifecycleTracked(canonical, generation);
+        const attemptConnectSeq = this.relayConnectSeq.get(canonical) ?? 0;
+        this.lastAttemptedConnectSeq.set(canonical, attemptConnectSeq);
+
+        const confirmTimeoutMs = Math.max(
+          500,
+          this.pool.getConnectionTimeout(),
+        );
+
+        // If Relay.onopen already restored our existing subscription (or another
+        // path already subscribed it), wait for its EOSE instead of stacking
+        // a duplicate subscription on the same relay connection.
+        if (this.hasLiveSubOnRelay(canonical)) {
+          return await this.waitForRelayConfirmation(
+            canonical,
+            generation,
+            confirmTimeoutMs,
+          );
+        }
+
+        // Clear any stale confirmation BEFORE retiring the old handle and creating
+        // its replacement so old handle cleanup can never race with fresh EOSE.
+        this.confirmedRelays.delete(canonical);
+        const existingRecovery = this.relayRecoverySubs.get(canonical);
+        if (existingRecovery) {
+          this.relayRecoverySubs.delete(canonical);
+          existingRecovery.close();
+        }
+
+        let sub: SubscriptionHandle | null = null;
+        try {
+          sub = await this.setupSubscription(
+            generation,
+            [canonical],
+            lifecycleSignal,
+          );
+          if (
+            generation !== this.lifecycleGeneration ||
+            lifecycleSignal.aborted
+          ) {
+            sub.close();
+            return false;
+          }
+          if (!sub.relays.includes(canonical)) {
+            sub.close();
+            return false;
+          }
+          const superseded = this.relayRecoverySubs.get(canonical);
+          this.relayRecoverySubs.set(canonical, sub);
+          if (superseded && superseded !== sub) {
+            superseded.close();
+          }
+          const activeSub = sub;
+          activeSub.closed.finally(() => {
+            if (this.relayRecoverySubs.get(canonical) === activeSub) {
+              this.relayRecoverySubs.delete(canonical);
+              if (!this.hasLiveSubOnRelay(canonical)) {
+                this.confirmedRelays.delete(canonical);
+              }
+              this.notifyRelayState(canonical);
+            }
+          });
+
+          const confirmed = await this.waitForRelayConfirmation(
+            canonical,
+            generation,
+            confirmTimeoutMs,
+          );
+          if (!confirmed) {
+            const keepLiveSub =
+              generation === this.lifecycleGeneration &&
+              !lifecycleSignal.aborted &&
+              this.pool.getRelay(canonical) === connectedRelay &&
+              connectedRelay.status === RelayStatus.CONNECTED &&
+              activeSub.relays.includes(canonical);
+            if (!keepLiveSub) {
+              activeSub.close();
+            }
+            return false;
+          }
+          return true;
+        } catch {
+          sub?.close();
+          return false;
+        }
+      })().finally(() => {
+        if (this.inFlightRecovery.get(canonical) === sharedRecovery) {
+          this.inFlightRecovery.delete(canonical);
+        }
+        // If a newer connection opened while this recovery was running/unwinding
+        // and no live subscription exists on it yet, subscribe immediately.
+        if (
+          generation === this.lifecycleGeneration &&
+          !this.hasLiveSubOnRelay(canonical)
+        ) {
+          const currentRelay = this.pool.getRelay(canonical);
+          if (currentRelay) {
+            this.ensureRelayLifecycleTracked(canonical, generation);
+          }
+          const currentSeq = this.relayConnectSeq.get(canonical) ?? 0;
+          const lastSeq = this.lastAttemptedConnectSeq.get(canonical) ?? -1;
+          if (
+            currentRelay?.status === RelayStatus.CONNECTED &&
+            currentSeq > lastSeq
+          ) {
+            void this.ensureConfirmedRecoverySubscription(
+              canonical,
+              generation,
+              this.lifecycleAbortController.signal,
+              true,
+            );
+          }
+        }
+      });
+      this.inFlightRecovery.set(canonical, sharedRecovery);
+    }
+
+    if (requestSignal.aborted) {
+      return false;
+    }
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const finish = (value: boolean) => {
+        if (settled) return;
+        settled = true;
+        requestSignal.removeEventListener("abort", onAbort);
+        resolve(value);
+      };
+      const onAbort = () => finish(false);
+      requestSignal.addEventListener("abort", onAbort, { once: true });
+      sharedRecovery.then(
+        (ok) => finish(ok && !requestSignal.aborted),
+        () => finish(false),
+      );
+    });
   }
 
   /** Reject work from an initialization attempt invalidated by disconnect. */
@@ -312,114 +962,179 @@ export class NostrWalletConnectClient {
   }
 
   /**
-   * Get access to the underlying Nostr client for logging configuration
+   * Get access to the underlying RelayPool
    */
-  public getNostrClient(): Nostr {
-    return this.client;
+  public getRelayPool(): RelayPool {
+    return this.pool;
   }
 
   /**
    * Disconnect from the wallet service
    */
-  public disconnect(): Promise<void> {
+  public async disconnect(): Promise<void> {
     this.lifecycleGeneration += 1;
+    this.lifecycleAbortController.abort();
+    this.initialized = false;
     this.initializationPromise = null;
-    return new Promise<void>((resolve) => {
-      try {
-        // Clean up any pending subscriptions
-        if (this.subIds.length > 0) {
-          this.client.unsubscribe(this.subIds);
-          this.subIds = [];
-        }
+    try {
+      // Clean up any pending subscriptions and late-recovery listeners
+      if (this.subscription) {
+        this.subscription.close();
+        this.subscription = null;
+      }
+      this.clearLateSubscriptions();
 
-        // Reject any pending requests
-        if (this.pendingRequests.size > 0) {
-          this.pendingRequests.forEach((pendingRequest) => {
-            pendingRequest.resolve({
-              result_type: NIP47Method.GET_INFO, // Use a placeholder method
-              result: null,
-              error: {
-                code: NIP47ErrorCode.CONNECTION_ERROR,
-                message: "Client disconnected before receiving response",
-                category: NIP47ErrorCategory.NETWORK,
-              },
-            });
+      // Reject any pending requests
+      if (this.pendingRequests.size > 0) {
+        this.pendingRequests.forEach((pendingRequest) => {
+          pendingRequest.resolve({
+            result_type: NIP47Method.GET_INFO, // Use a placeholder method
+            result: null,
+            error: {
+              code: NIP47ErrorCode.CONNECTION_ERROR,
+              message: "Client disconnected before receiving response",
+              category: NIP47ErrorCategory.NETWORK,
+            },
           });
+        });
 
-          this.pendingRequests.clear();
-        }
+        this.pendingRequests.clear();
+      }
 
-        // Clear notification handlers
-        this.notificationHandlers.clear();
-        this.supportedMethods = [];
-        this.supportedNotifications = [];
-        this.supportedEncryption = [];
+      // Clear notification handlers
+      this.notificationHandlers.clear();
+      this.seenEventIds.clear();
+      this.supportedMethods = [];
+      this.supportedNotifications = [];
+      this.supportedEncryption = [];
 
-        // Disconnect from relay (don't wait for it)
+      // Disconnect owned pool and await shutdown cleanly
+      if (this.ownsPool) {
         try {
-          this.client.disconnectFromRelays();
+          await this.pool.close();
         } catch (error) {
           this.logger.error(
             "Error disconnecting from relays:",
             error instanceof Error ? error : String(error),
           );
         }
-
-        this.initialized = false;
-
-        // Short delay to allow relay disconnection to complete
-        setTimeout(() => {
-          resolve();
-        }, 100).unref();
-      } catch (error) {
-        this.logger.error(
-          "Error during client disconnect:",
-          error instanceof Error ? error : String(error),
-        );
-        resolve();
       }
-    });
+    } catch (error) {
+      this.logger.error(
+        "Error during client disconnect:",
+        error instanceof Error ? error : String(error),
+      );
+    }
   }
 
   /**
    * Set up subscription to receive responses from the wallet service
    */
-  private setupSubscription(): string[] {
-    // Subscribe to events from the wallet service directed to us
-    const responseFilter = {
-      kinds: [
-        NIP47EventKind.RESPONSE,
-        NIP47EventKind.NOTIFICATION,
-        NIP47EventKind.NOTIFICATION_NIP44,
-      ],
-      authors: [this.pubkey],
-      "#p": [this.clientPubkey],
-    };
-
-    // Filter for INFO events from the service
-    const infoFilter = {
-      kinds: [NIP47EventKind.INFO],
-      authors: [this.pubkey],
-    };
-
+  private async setupSubscription(
+    generation: number,
+    relays: string[] = this.relays,
+    signal: AbortSignal = this.lifecycleAbortController.signal,
+  ): Promise<SubscriptionHandle> {
     this.logger.debug("Setting up client subscriptions");
 
-    const subIds = this.client.subscribe(
-      [responseFilter, infoFilter],
-      (event: NostrEvent, _relay: string) => {
-        this.logger.debug(`Received event of kind ${event.kind}`);
-
-        this.handleEvent(event);
+    const subscribeOptions = attachSubscribeHooks(
+      {
+        dedupe: false,
+        signal,
+        onEvent: (event: NostrEvent, _relay: string) => {
+          if (generation !== this.lifecycleGeneration) return;
+          this.logger.debug(`Received event of kind ${event.kind}`);
+          this.handleEvent(event);
+        },
+        onRelayEose: (relayUrl: string) => {
+          if (generation !== this.lifecycleGeneration) return;
+          const relay = this.pool.getRelay(relayUrl);
+          if (!relay) return;
+          this.ensureRelayLifecycleTracked(relayUrl, generation);
+          this.confirmedRelays.set(relayUrl, relay);
+          this.notifyRelayState(relayUrl);
+        },
+        onRelayClosed: (relayUrl: string) => {
+          if (generation !== this.lifecycleGeneration) return;
+          const relay = this.pool.getRelay(relayUrl);
+          if (!this.hasLiveSubOnRelay(relayUrl)) {
+            if (!relay || this.confirmedRelays.get(relayUrl) === relay) {
+              this.confirmedRelays.delete(relayUrl);
+            }
+          }
+          this.notifyRelayState(relayUrl);
+        },
+      },
+      {
+        skipLateConnect: true,
+        onRelayDispatched: (relayUrl: string) => {
+          if (generation !== this.lifecycleGeneration) return;
+          this.ensureRelayLifecycleTracked(relayUrl, generation);
+          const seq = this.relayConnectSeq.get(relayUrl) ?? 0;
+          const prev = this.lastAttemptedConnectSeq.get(relayUrl) ?? -1;
+          if (seq > prev) {
+            this.lastAttemptedConnectSeq.set(relayUrl, seq);
+          }
+        },
+        onRelayReplayed: (relayUrl: string) => {
+          if (generation !== this.lifecycleGeneration) return;
+          this.ensureRelayLifecycleTracked(relayUrl, generation);
+          const currentRelay = this.pool.getRelay(relayUrl);
+          if (
+            currentRelay &&
+            this.relayTrackerDetachers.get(relayUrl)?.relay === currentRelay
+          ) {
+            this.replayedBeforeConnect.add(relayUrl);
+          }
+        },
       },
     );
-    this.logger.debug(`Established ${subIds.length} client subscription(s)`);
-    return subIds;
+
+    const sub = await this.pool.subscribe(
+      relays,
+      this.getSubscriptionFilters(),
+      subscribeOptions,
+    );
+    if (
+      generation !== this.lifecycleGeneration ||
+      this.lifecycleAbortController.signal.aborted
+    ) {
+      sub.close();
+      return sub;
+    }
+    for (const rawUrl of relays) {
+      try {
+        this.ensureRelayLifecycleTracked(
+          this.pool.normalizeRelayUrl(rawUrl),
+          generation,
+        );
+      } catch {
+        // Ignore invalid relay URLs
+      }
+    }
+    for (const url of sub.relays) {
+      this.ensureRelayLifecycleTracked(url, generation);
+    }
+    this.logger.debug(
+      `Established client subscription across ${sub.relays.length} relay(s)`,
+    );
+    return sub;
   }
 
   /**
    * Handle incoming events from the wallet service
    */
   private async handleEvent(event: NostrEvent): Promise<void> {
+    if (this.seenEventIds.has(event.id)) {
+      return;
+    }
+    if (this.seenEventIds.size >= 5000) {
+      const oldest = this.seenEventIds.values().next().value;
+      if (oldest !== undefined) {
+        this.seenEventIds.delete(oldest);
+      }
+    }
+    this.seenEventIds.add(event.id);
     this.logger.debug(`Handling event of kind ${event.kind}`);
 
     if (event.kind === NIP47EventKind.RESPONSE) {
@@ -663,6 +1378,9 @@ export class NostrWalletConnectClient {
     expiration?: number,
     allowDuringInitialization = false,
   ): Promise<NIP47Response> {
+    const requestGeneration = this.lifecycleGeneration;
+    const lifecycleSignal = this.lifecycleAbortController.signal;
+
     if (!this.initialized && !allowDuringInitialization) {
       throw new NIP47ClientError(
         "Client not initialized",
@@ -723,6 +1441,16 @@ export class NostrWalletConnectClient {
       );
     }
 
+    if (
+      requestGeneration !== this.lifecycleGeneration ||
+      lifecycleSignal.aborted
+    ) {
+      throw new NIP47ClientError(
+        "Client disconnected before receiving response",
+        NIP47ErrorCode.CONNECTION_ERROR,
+      );
+    }
+
     event.content = encryptedContent;
 
     // Generate event ID
@@ -738,21 +1466,54 @@ export class NostrWalletConnectClient {
       );
     }
 
-    // Create a promise to wait for the response
+    if (
+      requestGeneration !== this.lifecycleGeneration ||
+      lifecycleSignal.aborted
+    ) {
+      throw new NIP47ClientError(
+        "Client disconnected before receiving response",
+        NIP47ErrorCode.CONNECTION_ERROR,
+      );
+    }
+
+    // Create a promise to wait for the response and cancel any in-flight
+    // recovery/publish work as soon as the request settles, times out, or disconnects.
+    let requestTimeout: ReturnType<typeof setTimeout> | null = null;
+    const requestAbortController = new AbortController();
+    const requestCombined = createCombinedAbortSignal([
+      requestAbortController.signal,
+      lifecycleSignal,
+    ]);
+    const requestSignal = requestCombined.signal;
+    let requestSettled = false;
+
+    const finishRequestControl = () => {
+      if (requestSettled) return;
+      requestSettled = true;
+      if (requestTimeout) {
+        clearTimeout(requestTimeout);
+        requestTimeout = null;
+      }
+      requestAbortController.abort();
+      requestCombined.cleanup();
+    };
+
     const responsePromise = new Promise<NIP47Response>((resolve, reject) => {
       // Set timeout for request
       const timeoutMs = 30000; // 30 seconds
-      const timeout = setTimeout(() => {
+      requestTimeout = setTimeout(() => {
         this.pendingRequests.delete(eventId);
+        finishRequestControl();
         reject(
           new NIP47ClientError("Request timed out", NIP47ErrorCode.TIMEOUT),
         );
       }, timeoutMs);
+      maybeUnref(requestTimeout);
 
       // Store the resolve function and encryption scheme for later
       this.pendingRequests.set(eventId, {
         resolve: (response: NIP47Response) => {
-          clearTimeout(timeout);
+          finishRequestControl();
 
           // Check for errors in the response
           if (response.error) {
@@ -766,11 +1527,173 @@ export class NostrWalletConnectClient {
       });
     });
 
+    // Attach an immediate rejection observer so a disconnect or timeout during
+    // async publish never surfaces as an unhandledRejection before returning.
+    responsePromise.catch(() => {});
+
+    const isRequestStillActive = () =>
+      !requestSettled &&
+      !requestSignal.aborted &&
+      requestGeneration === this.lifecycleGeneration &&
+      this.pendingRequests.has(eventId);
+
     try {
-      // Sign and publish the event
       const signedEvent = await createSignedEvent(event, this.clientPrivkey);
-      await this.client.publishEvent(signedEvent);
+      if (!isRequestStillActive()) {
+        return await responsePromise;
+      }
+
+      const confirmedPrimary = this.getConfirmedConnectedRelays();
+      const primaryTargets =
+        allowDuringInitialization && confirmedPrimary.length === 0
+          ? this.getSubscribedConnectedRelays()
+          : confirmedPrimary;
+      const primarySet = new Set(primaryTargets);
+      const fallbackCandidates: string[] = [];
+      if (!allowDuringInitialization) {
+        for (const rawUrl of this.relays) {
+          let canonical = rawUrl;
+          try {
+            canonical = this.pool.normalizeRelayUrl(rawUrl);
+          } catch {
+            continue;
+          }
+          if (
+            !primarySet.has(canonical) &&
+            !fallbackCandidates.includes(canonical)
+          ) {
+            fallbackCandidates.push(canonical);
+          }
+        }
+      } else {
+        // During init-only get_info, include already-connected subscribed relays
+        // that are still awaiting EOSE (never re-dialing offline/hanging relays).
+        for (const url of this.getSubscribedConnectedRelays()) {
+          if (!primarySet.has(url) && !fallbackCandidates.includes(url)) {
+            fallbackCandidates.push(url);
+          }
+        }
+      }
+
+      // Guard each publish target against losing its live connection/subscription
+      // before send so pool.publish() cannot reconnect an unsubscribed relay.
+      const publishToConfirmedTarget = async (
+        targetUrl: string,
+        requireConfirmed: boolean,
+      ) => {
+        if (!isRequestStillActive()) return null;
+        if (
+          requireConfirmed
+            ? !this.isRelayConfirmedAndLive(targetUrl)
+            : !this.hasLiveSubOnRelay(targetUrl)
+        ) {
+          return null;
+        }
+        const relay = this.pool.getRelay(targetUrl);
+        if (!relay || relay.status !== RelayStatus.CONNECTED) {
+          return null;
+        }
+        const targetAbort = new AbortController();
+        const targetCombined = createCombinedAbortSignal([
+          requestSignal,
+          targetAbort.signal,
+        ]);
+        const onDrop = () => targetAbort.abort();
+        const onClosed = () => {
+          if (!this.hasLiveSubOnRelay(targetUrl)) {
+            targetAbort.abort();
+          }
+        };
+        const canListen = typeof relay.on === "function";
+        const detachUnsubscribe = onRelayUnsubscribe(relay, onClosed);
+        if (canListen) {
+          relay.on(RelayEvent.Disconnect, onDrop);
+          relay.on(RelayEvent.Closed, onClosed);
+        }
+        try {
+          return await this.pool.publish([targetUrl], signedEvent, {
+            signal: targetCombined.signal,
+          });
+        } finally {
+          detachUnsubscribe();
+          if (canListen) {
+            relay.off(RelayEvent.Disconnect, onDrop);
+            relay.off(RelayEvent.Closed, onClosed);
+          }
+          targetCombined.cleanup();
+        }
+      };
+
+      // Recover and deliver to non-primary configured relays concurrently so a
+      // read-only or ack-only primary relay cannot block delivery to a recovered
+      // wallet relay, while cancelling immediately on response, timeout, or disconnect.
+      const fallbackTasks = fallbackCandidates.map((candidate) =>
+        (async () => {
+          const recovered = await this.ensureConfirmedRecoverySubscription(
+            candidate,
+            requestGeneration,
+            requestSignal,
+            allowDuringInitialization,
+          );
+          if (!recovered || !isRequestStillActive()) {
+            return null;
+          }
+          return publishToConfirmedTarget(candidate, true);
+        })().catch(() => null),
+      );
+
+      const primaryReports =
+        primaryTargets.length > 0 && isRequestStillActive()
+          ? await Promise.all(
+              primaryTargets.map((targetUrl) =>
+                publishToConfirmedTarget(
+                  targetUrl,
+                  !allowDuringInitialization || confirmedPrimary.length > 0,
+                ),
+              ),
+            )
+          : [];
+
+      if (primaryReports.some((r) => r?.ok)) {
+        // Keep concurrent fallback delivery running in the background until
+        // the response arrives, times out, or disconnects.
+        return await responsePromise;
+      }
+
+      const fallbackReports =
+        fallbackTasks.length > 0 ? await Promise.all(fallbackTasks) : [];
+
+      if (!isRequestStillActive()) {
+        return await responsePromise;
+      }
+
+      const allReports = [...primaryReports, ...fallbackReports].filter(
+        (r): r is NonNullable<typeof r> => r !== null,
+      );
+      if (allReports.some((r) => r.ok)) {
+        return await responsePromise;
+      }
+
+      const firstFailed = allReports
+        .flatMap((r) => Array.from(r.failed.values()))
+        .find(Boolean)?.message;
+      const firstRejected = allReports
+        .flatMap((r) => Array.from(r.rejected.values()))
+        .find(Boolean);
+      const failureDetail =
+        firstFailed ??
+        (firstRejected
+          ? typeof firstRejected === "string"
+            ? firstRejected
+            : firstRejected.rawMessage
+          : "No subscribed relay accepted the request");
+
+      throw new NIP47ClientError(
+        `Failed to publish request: ${failureDetail}`,
+        NIP47ErrorCode.PUBLISH_FAILED,
+      );
     } catch (error: unknown) {
+      finishRequestControl();
       this.pendingRequests.delete(eventId);
       if (error instanceof NIP47ClientError) {
         throw error;
@@ -782,9 +1705,6 @@ export class NostrWalletConnectClient {
         { originalError: error },
       );
     }
-
-    // Wait for response
-    return responsePromise;
   }
 
   /**

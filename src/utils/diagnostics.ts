@@ -4,7 +4,7 @@ import {
   type DiagnosticLogArgument,
   type DiagnosticLogger,
   type LoggerOptions,
-} from "./logger";
+} from "./logger.js";
 
 type DiagnosticMethod = keyof DiagnosticLogger;
 const SAFE_ERROR_NAME = /^(?:Error|[A-Z][A-Za-z0-9]{0,58}Error)$/;
