@@ -2,13 +2,14 @@
   "schema": 1,
   "project": "snstr",
   "environment": "hermetic-local-relay-lab-v1",
-  "commit": "b739445ba9d7368dd684fdf6d237cef9c922a7f0",
-  "evaluatedAt": "2026-12-23T21:31:52.877Z",
+  "commit": "3c774b9a5df7a36fa56d659b6b865a411302aacc",
+  "evaluatedAt": "2026-12-23T22:52:54.419Z",
   "seed": "snstr-eval-v1",
   "digests": {
-    "suiteDigest": "57333926e16aaf29c39a8e16daa6cc69661b4d3aa9ab5176cb1b60a2691f9226",
-    "graderDigest": "3bb19a471034a6d0686feae1ccc474811dcdfa346a53c2d0ca0ff0136be173a1",
-    "envDigest": "dc07f3590d1a08e510bb1f202ea32405603a42f161d90f5c2741fa938fc83021"
+    "suiteDigest": "6b7573bd75a6abebc8d553c8001b8380548c6de6ba26f2edd05fd3d5c8d12e60",
+    "graderDigest": "ee8e2164f64109a60e099e218a8945488eff0af9298df460d3e189388a844f1a",
+    "envDigest": "92ecba63d4c3c2d978b6b80ac8bfff032003aaeaa5888f1caea62bfb07efe929",
+    "consumerRevision": "15adef2b9e9399c5ae92a8753f8c7a8495e08911"
   },
   "fingerprint": {
     "platform": "darwin/arm64",
@@ -20,8 +21,7 @@
     "images": {
       "strfry": "ghcr.io/hoytech/strfry@sha256:413f3a2fd63034ddda351c9d15b2ab12518d118be1f0799ab8503048b7511c8d",
       "nostrRs": "scsibug/nostr-rs-relay@sha256:48d54c2d2781577cf3ed2951112f0953dc2c5e7c9d2ea20c64e8c0fa37d16e4d"
-    },
-    "chaosRelayGo": "go1.27"
+    }
   },
   "status": "pass",
   "gates": {
@@ -57,47 +57,47 @@
   "metrics": [
     [
       "node_clean_exit_ms",
-      819
+      814
     ],
     [
       "bun_clean_exit_ms",
-      828
+      884
     ],
     [
       "ardia_esm_roundtrip_ms",
-      578
+      877
     ],
     [
       "sign_event_ops_sec",
-      795
+      616
     ],
     [
       "verify_sig_ops_sec",
-      1547
+      1167
     ],
     [
       "nip44_100b_ops_sec",
-      405
+      320
     ],
     [
       "nip44_4kb_ops_sec",
-      398
+      369
     ],
     [
       "nip44_64kb_ops_sec",
-      301
+      284
     ],
     [
       "nip19_roundtrip_ops_sec",
-      70024
+      70335
     ],
     [
       "strfry_burst_50_ms",
-      8
+      9
     ],
     [
       "fanin_3relay_dedupe_ms",
-      47
+      48
     ],
     [
       "sub_500_cycles_heap_delta_mb",
@@ -113,7 +113,7 @@
     ],
     [
       "grader_calibration",
-      "15/15"
+      "16/16"
     ]
   ]
 }

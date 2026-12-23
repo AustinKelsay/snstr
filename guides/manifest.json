@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "project": "snstr",
-  "commit": "b739445ba9d7368dd684fdf6d237cef9c922a7f0",
-  "builtAt": "2026-12-23T21:31:55Z",
+  "commit": "3c774b9a5df7a36fa56d659b6b865a411302aacc",
+  "builtAt": "2026-12-23T22:53:27Z",
   "qaPassed": true,
   "formats": [
     "html",
@@ -12,5 +12,5 @@
   ],
   "guideCount": 4,
   "entry": "guides/index.html",
-  "summary": "Offline-capable interactive developer guide, live browser ESM crypto playground (NIP-01, NIP-19/21, NIP-44/17), 4 inline SVG protocol diagrams, filterable 23-NIP verification matrix, verified v1.0.0 recipes, GUIDE.md, and llms.txt."
+  "summary": "Offline-capable interactive developer guide, live offline browser crypto playground (file:// and http://; NIP-01, NIP-19/21, NIP-44/17), 4 inline SVG protocol diagrams, filterable 23-NIP verification matrix, verified v1.0.0 recipes, GUIDE.md, and llms.txt."
 }

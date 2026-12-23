@@ -2,7 +2,7 @@
 
 > Interactive HTML guide with live browser playground: [`guides/index.html`](./index.html)
 > Compact LLM / agent reference: [`guides/llms.txt`](./llms.txt)
-> Latest eval scorecard: [`evals/scorecard.json`](../evals/scorecard.json) (24/24 hard gates passing at commit `28ed8834`)
+> Latest eval scorecard: [`evals/scorecard.json`](../evals/scorecard.json) (24/24 hard gates passing at commit `3c774b9a`)
 
 SNSTR 1.0.0 is a pure ESM (`"type": "module"`, `"sideEffects": false`) TypeScript toolkit for the Nostr protocol covering **23 NIPs** across **34 subpath exports**. Every universal runtime module contains **zero Node built-ins** and runs identically in Node 22+, Bun, Deno, modern browsers, React Native, and Edge runtimes.
 
@@ -264,14 +264,14 @@ void [plaintext, notes, zapClient, remoteSigner];
 
 | Subpath | Purpose | Primary Exports |
 | --- | --- | --- |
-| `snstr` | Full canonical universal public surface (all core classes and 23 NIP modules) | `createClient`, `NostrClient`, `RelayPool`, `Relay`, `LocalKeySigner`, `generateKeypair` |
+| `snstr` | Full canonical universal public surface (all core classes, WebSocket override helpers, and 23 NIP modules) | `createClient`, `NostrClient`, `RelayPool`, `Relay`, `LocalKeySigner`, `generateKeypair`, `useWebSocketImplementation`, `resetWebSocketImplementation`, `isValidAuthUrl` |
 | `snstr/crypto` | BIP-340 Schnorr keygen, signing, verification, and SHA-256 helpers | `generateKeypair`, `getPublicKey`, `signEvent`, `verifySignature`, `verifySignatureSync`, `sha256Hex` |
 | `snstr/event` | NIP-01 event constructors, hashing, signing, and strict event validation | `createEvent`, `createSignedEvent`, `createTextNote`, `createMetadataEvent`, `createAddressableEvent`, `getEventHash`, `validateEvent` |
 | `snstr/validation` | Centralized NIP-01 event, signature, and relay ingress validation | `validateSignedNostrEvent`, `sanitizeUnsignedNostrEvent`, `NostrValidationError` |
 | `snstr/types` | Core Nostr TypeScript types, enums, filters, and RelayInterface | `RelayEvent`, `RelayStatus`, `NostrKind`, `NIP20Prefix`, `NostrEvent`, `Filter`, `RelayInterface` |
 | `snstr/protocol` | Wire message tuple definitions (EVENT, REQ, CLOSE, OK, EOSE, CLOSED, NOTICE, AUTH) | `NostrClientMessage`, `NostrRelayMessage`, `RelayConnectionOptions` |
 | `snstr/signer` | Composable Signer interface and implementations for local, NIP-07, and NIP-46 signing | `LocalKeySigner`, `Nip07Signer`, `Nip46Signer`, `getSignerCapabilities`, `Signer` |
-| `snstr/relay` | Single-relay WebSocket client implementing RelayInterface with reconnect and AbortSignal | `Relay`, `useWebSocketImplementation`, `resetWebSocketImplementation` |
+| `snstr/relay` | Single-relay WebSocket client implementing RelayInterface with reconnect and AbortSignal | `Relay` |
 | `snstr/pool` | Multi-relay RelayPool with PublishReport, fetchMany/fetchOne, stream, and deduplication | `RelayPool`, `RemoveRelayResult`, `PublishReport`, `SubscriptionHandle`, `FetchOptions` |
 | `snstr/client` | Canonical signer-first NostrClient and createClient factory with AsyncDisposable cleanup | `NostrClient`, `createClient`, `NostrClientOptions` |
 | `snstr/nip02` | NIP-02 follow lists (kind 3) with structured warning diagnostics | `createContactListEvent`, `parseContactsFromEvent`, `parseContactsFromEventWithWarnings` |
@@ -288,7 +288,7 @@ void [plaintext, notes, zapClient, remoteSigner];
 | `snstr/nip29` | NIP-29 relay-based groups, admin/member events, filters, and state reducers | `createGroupJoinRequest`, `parseGroupMetadataEvent`, `reduceGroupMembers`, `buildGroupContentFilters` |
 | `snstr/nip42` | NIP-42 relay AUTH challenge signing (kind 22242), validation, and reason parsing | `AUTH_EVENT_KIND`, `createAuthEventTemplate`, `createSignedAuthEvent`, `validateAuthEvent`, `parseAuthRequiredReason` |
 | `snstr/nip44` | NIP-44 v2 versioned authenticated encryption (ChaCha20 + HMAC-SHA256 + HKDF + padding) | `encrypt`, `decrypt`, `generateNonce`, `getSharedSecret`, `constantTimeEqual`, `secureWipe` |
-| `snstr/nip46` | NIP-46 Nostr Connect remote signer bunker and client (universal browser/Node/Bun) | `NostrRemoteSignerClient`, `NostrRemoteSignerBunker`, `NIP46Method`, `isValidAuthUrl` |
+| `snstr/nip46` | NIP-46 Nostr Connect remote signer bunker and client (universal browser/Node/Bun) | `NostrRemoteSignerClient`, `NostrRemoteSignerBunker`, `NIP46Method`, `parseConnectionString`, `buildConnectionString` |
 | `snstr/nip47` | NIP-47 Nostr Wallet Connect client, wallet service, URI helpers, and notifications | `NostrWalletConnectClient`, `NostrWalletService`, `parseNWCURL`, `generateNWCURL`, `NIP47Method`, `NIP47EncryptionScheme` |
 | `snstr/nip50` | NIP-50 full-text search filter construction | `createSearchFilter` |
 | `snstr/nip56` | NIP-56 content reporting events (kind 1984) and target parsers | `REPORT_KIND`, `REPORT_TYPES`, `createReportEvent`, `parseReportEvent` |
@@ -303,7 +303,7 @@ void [plaintext, notes, zapClient, remoteSigner];
 
 ```bash
 npm run build           # Compile dist/ ESM + declarations
-npm run guides:build    # Bundle guides/assets/snstr.bundle.mjs + render index.html, GUIDE.md, llms.txt
+npm run guides:build    # Bundle offline browser playground + guides/assets/snstr.bundle.mjs + render index.html, GUIDE.md, llms.txt
 npm run guides:qa       # Verify exports, 0.x scrub, and run Ardia desktop/mobile + live playground checks
 npm run eval:validate   # Offline adversarial grader calibration & scorecard schema validation
 npm run eval:run        # Live Hermetic Local Relay Lab (strfry, nostr-rs-relay, chaos-relay, nak, Ardia)

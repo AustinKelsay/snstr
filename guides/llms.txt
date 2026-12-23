@@ -44,6 +44,12 @@ for await (const event of client.stream([{ kinds: [1], limit: 5 }], { closeOnEos
 ## Browser NIP-07, NIP-44 v2, NIP-17, NIP-19/21, NIP-46, NIP-47 Snippets
 
 ```ts
+// Shared keypairs & connection URI for the snippets below
+import { generateKeypair } from "snstr/crypto";
+const { privateKey: alicePriv, publicKey: alicePub } = await generateKeypair();
+const { privateKey: bobPriv, publicKey: bobPub } = await generateKeypair();
+const bunkerUri = "bunker://<remote-signer-pubkey>?relay=wss://relay.example.com";
+
 // NIP-07 browser extension signer
 import { createClient } from "snstr/client";
 import { Nip07Signer } from "snstr/signer";
@@ -77,18 +83,19 @@ const remoteClient = createClient({ relays: ["wss://relay.example.com"], signer:
 import { NostrRelay } from "snstr/testing";
 const testRelay = new NostrRelay(0, { requireAuth: false });
 await testRelay.start();
+void [browserClient, plain, rumor, decoded, userPubkey, remoteClient, encodeEvent, decode, filterEntity];
 ```
 
 ## All 34 Subpath Exports (package.json)
 
-- `snstr`: Full canonical universal public surface (all core classes and 23 NIP modules) (createClient, NostrClient, RelayPool, Relay, LocalKeySigner, generateKeypair)
+- `snstr`: Full canonical universal public surface (all core classes, WebSocket override helpers, and 23 NIP modules) (createClient, NostrClient, RelayPool, Relay, LocalKeySigner, generateKeypair, useWebSocketImplementation, resetWebSocketImplementation, isValidAuthUrl)
 - `snstr/crypto`: BIP-340 Schnorr keygen, signing, verification, and SHA-256 helpers (generateKeypair, getPublicKey, signEvent, verifySignature, verifySignatureSync, sha256Hex)
 - `snstr/event`: NIP-01 event constructors, hashing, signing, and strict event validation (createEvent, createSignedEvent, createTextNote, createMetadataEvent, createAddressableEvent, getEventHash, validateEvent)
 - `snstr/validation`: Centralized NIP-01 event, signature, and relay ingress validation (validateSignedNostrEvent, sanitizeUnsignedNostrEvent, NostrValidationError)
 - `snstr/types`: Core Nostr TypeScript types, enums, filters, and RelayInterface (RelayEvent, RelayStatus, NostrKind, NIP20Prefix, NostrEvent, Filter, RelayInterface)
 - `snstr/protocol`: Wire message tuple definitions (EVENT, REQ, CLOSE, OK, EOSE, CLOSED, NOTICE, AUTH) (NostrClientMessage, NostrRelayMessage, RelayConnectionOptions)
 - `snstr/signer`: Composable Signer interface and implementations for local, NIP-07, and NIP-46 signing (LocalKeySigner, Nip07Signer, Nip46Signer, getSignerCapabilities, Signer)
-- `snstr/relay`: Single-relay WebSocket client implementing RelayInterface with reconnect and AbortSignal (Relay, useWebSocketImplementation, resetWebSocketImplementation)
+- `snstr/relay`: Single-relay WebSocket client implementing RelayInterface with reconnect and AbortSignal (Relay)
 - `snstr/pool`: Multi-relay RelayPool with PublishReport, fetchMany/fetchOne, stream, and deduplication (RelayPool, RemoveRelayResult, PublishReport, SubscriptionHandle, FetchOptions)
 - `snstr/client`: Canonical signer-first NostrClient and createClient factory with AsyncDisposable cleanup (NostrClient, createClient, NostrClientOptions)
 - `snstr/nip02`: NIP-02 follow lists (kind 3) with structured warning diagnostics (createContactListEvent, parseContactsFromEvent, parseContactsFromEventWithWarnings)
@@ -105,7 +112,7 @@ await testRelay.start();
 - `snstr/nip29`: NIP-29 relay-based groups, admin/member events, filters, and state reducers (createGroupJoinRequest, parseGroupMetadataEvent, reduceGroupMembers, buildGroupContentFilters)
 - `snstr/nip42`: NIP-42 relay AUTH challenge signing (kind 22242), validation, and reason parsing (AUTH_EVENT_KIND, createAuthEventTemplate, createSignedAuthEvent, validateAuthEvent, parseAuthRequiredReason)
 - `snstr/nip44`: NIP-44 v2 versioned authenticated encryption (ChaCha20 + HMAC-SHA256 + HKDF + padding) (encrypt, decrypt, generateNonce, getSharedSecret, constantTimeEqual, secureWipe)
-- `snstr/nip46`: NIP-46 Nostr Connect remote signer bunker and client (universal browser/Node/Bun) (NostrRemoteSignerClient, NostrRemoteSignerBunker, NIP46Method, isValidAuthUrl)
+- `snstr/nip46`: NIP-46 Nostr Connect remote signer bunker and client (universal browser/Node/Bun) (NostrRemoteSignerClient, NostrRemoteSignerBunker, NIP46Method, parseConnectionString, buildConnectionString)
 - `snstr/nip47`: NIP-47 Nostr Wallet Connect client, wallet service, URI helpers, and notifications (NostrWalletConnectClient, NostrWalletService, parseNWCURL, generateNWCURL, NIP47Method, NIP47EncryptionScheme)
 - `snstr/nip50`: NIP-50 full-text search filter construction (createSearchFilter)
 - `snstr/nip56`: NIP-56 content reporting events (kind 1984) and target parsers (REPORT_KIND, REPORT_TYPES, createReportEvent, parseReportEvent)
