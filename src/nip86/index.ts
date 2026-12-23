@@ -1,11 +1,10 @@
+import { base64 } from "@scure/base";
+import { utf8ToBytes } from "@noble/hashes/utils.js";
 import type { EventTemplate } from "../types/nostr.js";
 import { sha256Hex } from "../utils/crypto.js";
 import type { Signer } from "../signer/index.js";
 import { normalizeRelayUrl } from "../utils/relayUrl.js";
-import {
-  sanitizeString,
-  validateNumber,
-} from "../utils/security-validator.js";
+import { sanitizeString, validateNumber } from "../utils/security-validator.js";
 
 export const RELAY_MANAGEMENT_CONTENT_TYPE = "application/nostr+json+rpc";
 export const HTTP_AUTH_KIND = 27235;
@@ -54,17 +53,17 @@ export class RelayManagementError extends Error {
 }
 
 function isAbortLikeError(error: unknown): boolean {
-  return (typeof DOMException !== "undefined" && error instanceof DOMException)
+  return typeof DOMException !== "undefined" && error instanceof DOMException
     ? error.name === "AbortError"
     : error instanceof Error && error.name === "AbortError";
 }
 
 /**
- * Global fetch implementation used by all `RelayManagementClient` instances in
- * the current runtime. Set this once at process/app startup in non-standard
- * environments, or save/restore the previous value if tests temporarily swap it.
+ * Optional global fetch override used by `RelayManagementClient` instances in
+ * the current runtime. Undefined resolves `globalThis.fetch` dynamically with
+ * its global receiver intact for WebIDL compatibility.
  */
-let fetchImplementation = globalThis.fetch;
+let customFetchImplementation: typeof fetch | undefined;
 
 /**
  * Replaces the shared fetch implementation for all `RelayManagementClient`
@@ -72,17 +71,14 @@ let fetchImplementation = globalThis.fetch;
  * should typically configure it once at startup rather than per-request.
  */
 export function useRelayManagementFetchImplementation(fetchImpl: typeof fetch) {
-  fetchImplementation = fetchImpl;
+  customFetchImplementation = fetchImpl;
 }
 
 function sanitizeManagementParam(
   value: unknown,
   seen: WeakSet<object>,
 ): unknown {
-  if (
-    value === null ||
-    typeof value === "boolean"
-  ) {
+  if (value === null || typeof value === "boolean") {
     return value;
   }
 
@@ -133,15 +129,7 @@ function sanitizeManagementParams(params: unknown[]): unknown[] {
 }
 
 function encodeBase64(value: string): string {
-  if (typeof globalThis?.btoa === "function") {
-    return globalThis.btoa(value);
-  }
-
-  if (typeof Buffer !== "undefined") {
-    return Buffer.from(value, "utf8").toString("base64");
-  }
-
-  throw new Error("No base64 implementation available");
+  return base64.encode(utf8ToBytes(value));
 }
 
 export function toRelayManagementHttpUrl(relayUrl: string): string {
@@ -242,17 +230,16 @@ export class RelayManagementClient {
     this.signer = signer;
   }
 
-  async call<T = unknown>(
-    method: string,
-    params: unknown[] = [],
-  ): Promise<T> {
-    const activeFetch = this.customFetch ?? fetchImplementation;
-    if (!activeFetch) {
+  async call<T = unknown>(method: string, params: unknown[] = []): Promise<T> {
+    const activeFetch = this.customFetch ?? customFetchImplementation;
+    if (!activeFetch && typeof globalThis.fetch !== "function") {
       throw new Error("Fetch implementation is not available");
     }
 
     if (!Array.isArray(params)) {
-      throw new RelayManagementError("Relay management params must be an array");
+      throw new RelayManagementError(
+        "Relay management params must be an array",
+      );
     }
 
     let sanitizedParams: unknown[];
@@ -298,12 +285,15 @@ export class RelayManagementClient {
     try {
       let response: Response;
       try {
-        response = await activeFetch(this.relayUrl, {
+        const requestInit: RequestInit = {
           method: "POST",
           headers,
           body,
           signal: controller.signal,
-        });
+        };
+        response = activeFetch
+          ? await activeFetch(this.relayUrl, requestInit)
+          : await globalThis.fetch(this.relayUrl, requestInit);
       } catch (error) {
         if (isAbortLikeError(error)) {
           const detail =

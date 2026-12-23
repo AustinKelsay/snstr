@@ -5,7 +5,6 @@ import {
   createSignedEvent,
   createZapRequest,
   generateKeypair,
-  getPublicKey,
   NostrZapClient,
   type Filter,
   type NostrEvent,
@@ -70,7 +69,10 @@ describe("NIP-57 NostrZapClient (v1.0 canonical facade)", () => {
       { kinds: [9735], "#e": [eventId], limit: 5 },
     ]);
 
-    await zapClient.fetchZapReceipts({ events: [eventId], authors: [recipient] });
+    await zapClient.fetchZapReceipts({
+      events: [eventId],
+      authors: [recipient],
+    });
     expect(transport.fetchedFilters[2]).toEqual([
       { kinds: [9735], "#e": [eventId], authors: [recipient], limit: 20 },
     ]);
@@ -163,56 +165,22 @@ describe("NIP-57 NostrZapClient (v1.0 canonical facade)", () => {
 
     const pubkey = "d".repeat(64);
     expect(
-      await zapClient.canReceiveZaps(pubkey, "https://wallet.example/.well-known/lnurlp/a"),
+      await zapClient.canReceiveZaps(
+        pubkey,
+        "https://wallet.example/.well-known/lnurlp/a",
+      ),
     ).toBe(true);
     // Second call hits cache
     expect(
-      await zapClient.canReceiveZaps(pubkey, "https://wallet.example/.well-known/lnurlp/a"),
+      await zapClient.canReceiveZaps(
+        pubkey,
+        "https://wallet.example/.well-known/lnurlp/a",
+      ),
     ).toBe(true);
     expect(fetchMetaSpy).toHaveBeenCalledTimes(1);
 
     // Without lnurl returns false
     expect(await zapClient.canReceiveZaps("e".repeat(64))).toBe(false);
-  });
-
-  test("generates zap invoice using per-instance fetch injection", async () => {
-    const sender = await generateKeypair();
-    const recipient = await generateKeypair();
-    const transport = new ScriptedZapClient();
-    transport.pubkey = sender.publicKey;
-
-    vi.spyOn(nip57Utils, "fetchLnurlPayMetadata").mockResolvedValue({
-      callback: "https://wallet.example/zap",
-      maxSendable: 100_000_000,
-      minSendable: 1_000,
-      metadata: '[["text/plain","zap"]]',
-      tag: "payRequest",
-      allowsNostr: true,
-      nostrPubkey: getPublicKey(sender.privateKey),
-    });
-
-    const customFetch = vi.fn(async () => ({
-      json: async () => ({ pr: "lnbc210n1testinvoice", payment_hash: "hash1" }),
-    })) as unknown as typeof globalThis.fetch;
-
-    const zapClient = new NostrZapClient({
-      client: transport,
-      defaultRelays: ["wss://relay.example.com"],
-      fetch: customFetch,
-    });
-
-    const result = await zapClient.sendZap(
-      {
-        recipientPubkey: recipient.publicKey,
-        lnurl: "https://wallet.example/.well-known/lnurlp/bob",
-        amount: 21_000,
-        comment: "nice",
-      },
-      sender.privateKey,
-    );
-
-    expect(result).toEqual({ success: true, invoice: "lnbc210n1testinvoice" });
-    expect(customFetch).toHaveBeenCalledTimes(1);
   });
 
   test("parses and calculates zap splits", () => {
@@ -239,14 +207,17 @@ describe("NIP-57 NostrZapClient (v1.0 canonical facade)", () => {
     expect(splits[1].amount).toBe(750);
   });
 
-  test("propagates per-instance fetch to LNURL metadata discovery and invoice callback", async () => {
+  test("propagates per-instance fetch to LNURL discovery and sends single-encoded valid zap request", async () => {
     const sender = await generateKeypair();
+    const otherClientKey = await generateKeypair();
     const recipient = await generateKeypair();
     const lnurlServer = await generateKeypair();
     const transport = new ScriptedZapClient();
-    transport.pubkey = sender.publicKey;
+    // Deliberately differ from sender.privateKey to verify signing key alignment
+    transport.pubkey = otherClientKey.publicKey;
 
     const requestedUrls: string[] = [];
+    let callbackZapEvent: NostrEvent | null = null;
     const customFetch = vi.fn(async (input: string | URL | Request) => {
       const url = typeof input === "string" ? input : input.toString();
       requestedUrls.push(url);
@@ -263,6 +234,10 @@ describe("NIP-57 NostrZapClient (v1.0 canonical facade)", () => {
           }),
         };
       }
+      const parsedUrl = new URL(url);
+      const rawNostr = parsedUrl.searchParams.get("nostr");
+      expect(rawNostr).toBeTruthy();
+      callbackZapEvent = JSON.parse(rawNostr!) as NostrEvent;
       return {
         json: async () => ({
           pr: "lnbc210n1injectedinvoice",
@@ -283,21 +258,26 @@ describe("NIP-57 NostrZapClient (v1.0 canonical facade)", () => {
     );
     expect(supported).toBe(true);
 
-    const invoiceResult = await zapClient.getZapInvoice(
+    const sendResult = await zapClient.sendZap(
       {
         recipientPubkey: recipient.publicKey,
         lnurl: "https://wallet.example/.well-known/lnurlp/alice",
         amount: 21_000,
+        comment: "nice",
       },
       sender.privateKey,
     );
-    expect(invoiceResult.error).toBeUndefined();
-    expect(invoiceResult.invoice).toBe("lnbc210n1injectedinvoice");
-    expect(requestedUrls.some((u) => u.includes("/.well-known/lnurlp/alice"))).toBe(
-      true,
-    );
-    expect(requestedUrls.some((u) => u.startsWith("https://wallet.example/zap?"))).toBe(
-      true,
-    );
+    expect(sendResult).toEqual({
+      success: true,
+      invoice: "lnbc210n1injectedinvoice",
+    });
+    expect(callbackZapEvent).not.toBeNull();
+    expect(callbackZapEvent!.pubkey).toBe(sender.publicKey);
+    expect(
+      requestedUrls.some((u) => u.includes("/.well-known/lnurlp/alice")),
+    ).toBe(true);
+    expect(
+      requestedUrls.some((u) => u.startsWith("https://wallet.example/zap?")),
+    ).toBe(true);
   });
 });

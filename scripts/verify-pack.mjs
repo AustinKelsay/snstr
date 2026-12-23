@@ -158,11 +158,15 @@ if (missingOnDisk.length > 0) {
 const universalExportEntries = Object.entries(pkg.exports)
   .filter(([subpath]) => subpath !== "./testing")
   .map(([, target]) =>
-    typeof target === "string" ? toPackPath(target) : toPackPath(target?.import),
+    typeof target === "string"
+      ? toPackPath(target)
+      : toPackPath(target?.import),
   )
   .filter((p) => p && p.endsWith(".js"));
 
-const universalModuleCount = verifyUniversalRuntimeGraph(universalExportEntries);
+const universalModuleCount = verifyUniversalRuntimeGraph(
+  universalExportEntries,
+);
 verifyDeclarationPurity(path.join(repoRoot, "dist"));
 
 const cacheDir = path.join(repoRoot, ".npm-cache");
@@ -221,7 +225,9 @@ try {
   // (simulates browser / Cloudflare Workers / Deno Edge environment)
   const universalSubpaths = Object.keys(pkg.exports)
     .filter((subpath) => subpath !== "./testing")
-    .map((subpath) => (subpath === "." ? "snstr" : `snstr/${subpath.slice(2)}`));
+    .map((subpath) =>
+      subpath === "." ? "snstr" : `snstr/${subpath.slice(2)}`,
+    );
 
   execFileSync(
     process.execPath,
@@ -287,11 +293,12 @@ try {
       'import { NostrRemoteSignerClient } from "snstr/nip46";',
       'import { NostrWalletConnectClient } from "snstr/nip47";',
       'import { NostrZapClient } from "snstr/nip57";',
+      'import { NostrRelay } from "snstr/testing";',
       "",
       'const r: RelayInterface = new Relay("wss://relay.example.com");',
       "const p = new RelayPool();",
       "const c = createClient({ pool: p });",
-      "void [r, c, LocalKeySigner, encrypt44, encodePublicKey, NostrRemoteSignerClient, NostrWalletConnectClient, NostrZapClient];",
+      "void [r, c, LocalKeySigner, encrypt44, encodePublicKey, NostrRemoteSignerClient, NostrWalletConnectClient, NostrZapClient, NostrRelay];",
       "export type Check = [NostrEvent, PublishReport];",
     ].join("\n"),
   );
@@ -301,7 +308,7 @@ try {
     options: {
       strict: true,
       noEmit: true,
-      skipLibCheck: true,
+      skipLibCheck: false,
       target: ts.ScriptTarget.ES2022,
       module: ts.ModuleKind.NodeNext,
       moduleResolution: ts.ModuleResolutionKind.NodeNext,

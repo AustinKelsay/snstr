@@ -44,8 +44,8 @@ const relayInfoCache: Record<
 > = {};
 const CACHE_TTL = 1000 * 60 * 60; // 1 hour cache TTL
 
-// Default fetch implementation
-let fetchImplementation = globalThis.fetch;
+// Optional custom fetch implementation override (undefined uses globalThis.fetch)
+let customFetchImplementation: typeof fetch | undefined;
 
 /**
  * Configure the fetch implementation to use
@@ -54,7 +54,7 @@ let fetchImplementation = globalThis.fetch;
  * @param fetchImpl - The fetch implementation to use
  */
 export function useFetchImplementation(fetchImpl: typeof fetch) {
-  fetchImplementation = fetchImpl;
+  customFetchImplementation = fetchImpl;
 }
 
 /**
@@ -85,7 +85,7 @@ export async function fetchRelayInformation(
   const {
     useCache = true,
     timeoutMs = 5000,
-    fetch: fetchFn = fetchImplementation,
+    fetch: fetchFn = customFetchImplementation,
     logger = defaultLogger,
   } = options;
 
@@ -115,16 +115,21 @@ export async function fetchRelayInformation(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-    // Fetch the relay information document using the proper Accept header
-    const response = await fetchFn(httpUrl, {
-      headers: {
-        Accept: "application/nostr+json",
-      },
-      signal: controller.signal,
-    });
-
-    // Clear the timeout
-    clearTimeout(timeoutId);
+    let response: Response;
+    try {
+      // Fetch the relay information document using the proper Accept header
+      const requestInit: RequestInit = {
+        headers: {
+          Accept: "application/nostr+json",
+        },
+        signal: controller.signal,
+      };
+      response = fetchFn
+        ? await fetchFn(httpUrl, requestInit)
+        : await globalThis.fetch(httpUrl, requestInit);
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
     // If the response is successful, parse as JSON
     if (response.ok) {

@@ -8,7 +8,12 @@
  */
 import { NostrEvent } from "../types/nostr.js";
 import type { UnsignedEvent } from "../nip01/event.js";
-import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "../nip44/index.js";
+import { calculateEventHash } from "../nip01/serialization.js";
+import { sanitizeNostrEvent } from "../nip01/validation.js";
+import {
+  encrypt as encryptNIP44,
+  decrypt as decryptNIP44,
+} from "../nip44/index.js";
 import {
   generateKeypair,
   getPublicKey,
@@ -27,6 +32,8 @@ function randomTimestampInPast(): number {
   return Math.floor((Date.now() - offset) / 1000);
 }
 
+/** Constant for reaction message kind (NIP-17) */
+export const REACTION_KIND = 7;
 /** Constant for text message kind */
 export const DM_KIND = 14;
 /** Constant for file message kind */
@@ -35,6 +42,11 @@ export const FILE_KIND = 15;
 export const SEAL_KIND = 13;
 /** Kind for gift wrap events */
 export const GIFT_WRAP_KIND = 1059;
+
+/** Unsigned NIP-59 rumor with computed event ID */
+export interface DirectMessageRumor extends UnsignedEvent {
+  id: string;
+}
 
 /**
  * Create a gift wrapped direct message event for a single receiver.
@@ -49,12 +61,16 @@ export async function createDirectMessage(
 ): Promise<NostrEvent> {
   const senderPub = getPublicKey(senderPrivateKey);
 
-  const rumor: UnsignedEvent = {
+  const rumorBase: UnsignedEvent = {
     pubkey: senderPub,
     created_at: randomTimestampInPast(),
     kind: DM_KIND,
     tags: [["p", receiverPublicKey]],
     content: message,
+  };
+  const rumor: DirectMessageRumor = {
+    ...rumorBase,
+    id: calculateEventHash(rumorBase),
   };
 
   const sealedContent = encryptNIP44(
@@ -102,7 +118,7 @@ export async function createDirectMessage(
 export function decryptDirectMessage(
   giftWrap: NostrEvent,
   receiverPrivateKey: string,
-): UnsignedEvent {
+): UnsignedEvent & { id?: string } {
   if (giftWrap.kind !== GIFT_WRAP_KIND) {
     throw new Error("Invalid gift wrap kind");
   }
@@ -112,9 +128,16 @@ export function decryptDirectMessage(
     receiverPrivateKey,
     giftWrap.pubkey,
   );
-  const seal: NostrEvent = JSON.parse(sealJson);
+  const parsedSeal: unknown = JSON.parse(sealJson);
+  const seal = sanitizeNostrEvent(parsedSeal);
   if (seal.kind !== SEAL_KIND) {
     throw new Error("Invalid seal kind");
+  }
+  if (seal.tags.length > 0) {
+    throw new Error("Invalid seal tags");
+  }
+  if (calculateEventHash(seal) !== seal.id) {
+    throw new Error("Invalid seal event id");
   }
   const validSeal = verifySignatureSync(seal.id, seal.sig, seal.pubkey);
   if (!validSeal) {
@@ -122,11 +145,18 @@ export function decryptDirectMessage(
   }
 
   const rumorJson = decryptNIP44(seal.content, receiverPrivateKey, seal.pubkey);
-  const rumor: UnsignedEvent = JSON.parse(rumorJson);
+  const rumor: UnsignedEvent & { id?: string } = JSON.parse(rumorJson);
   if (rumor.pubkey !== seal.pubkey) {
     throw new Error("Sender mismatch between seal and rumor");
   }
-  if (rumor.kind !== DM_KIND && rumor.kind !== FILE_KIND) {
+  if (rumor.id !== undefined && calculateEventHash(rumor) !== rumor.id) {
+    throw new Error("Invalid rumor event id");
+  }
+  if (
+    rumor.kind !== DM_KIND &&
+    rumor.kind !== FILE_KIND &&
+    rumor.kind !== REACTION_KIND
+  ) {
     throw new Error("Invalid rumor kind");
   }
 

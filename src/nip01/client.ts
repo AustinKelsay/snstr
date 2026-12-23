@@ -1,11 +1,11 @@
 import {
   RelayPool,
+  RemoveRelayResult,
   type FetchOptions,
   type PoolPublishOptions,
   type PoolStreamOptions,
   type PoolSubscribeOptions,
   type PublishReport,
-  type RemoveRelayResult,
   type SubscriptionHandle,
 } from "./relayPool.js";
 import type { Relay } from "./relay.js";
@@ -37,6 +37,7 @@ import {
 } from "../utils/security-validator.js";
 import { isValidPublicKeyPoint } from "../utils/key-validation.js";
 import { getUnixTime } from "../utils/time.js";
+import { createCombinedAbortSignal } from "../utils/timers.js";
 
 export interface RateLimitConfig {
   /** Maximum number of operations allowed in `windowMs` */
@@ -119,11 +120,11 @@ export type ClientEventCallbackMap = {
 type BoundRelayListener = {
   relay: Relay;
   detach: () => void;
+  persistent: boolean;
+  tempRefs: number;
 };
 
-function isSignedEvent(
-  input: NostrEvent | EventTemplate,
-): input is NostrEvent {
+function isSignedEvent(input: NostrEvent | EventTemplate): input is NostrEvent {
   return (
     typeof (input as NostrEvent).id === "string" &&
     typeof (input as NostrEvent).sig === "string" &&
@@ -158,6 +159,9 @@ export class NostrClient {
     Set<(...args: never[]) => void>
   >();
   private readonly boundRelayListeners = new Map<string, BoundRelayListener>();
+  private readonly clientRelays = new Set<string>();
+  private readonly activeSubscriptions = new Set<SubscriptionHandle>();
+  private closeController = new AbortController();
 
   constructor(options: NostrClientOptions = {}) {
     if (options.signer && options.privateKey) {
@@ -181,8 +185,11 @@ export class NostrClient {
     if (options.pool) {
       this.pool = options.pool;
       this.ownsPool = false;
-      for (const existingRelay of this.pool.getRelays()) {
-        this.attachRelayForwarders(existingRelay);
+      if (options.relays === undefined) {
+        for (const existingRelay of this.pool.getRelays()) {
+          this.clientRelays.add(existingRelay.url);
+          this.attachRelayForwarders(existingRelay);
+        }
       }
     } else {
       this.pool = new RelayPool([], {
@@ -214,32 +221,52 @@ export class NostrClient {
 
   public addRelay(url: string, options?: RelayConnectionOptions): Relay {
     const relay = this.pool.addRelay(url, options);
+    this.clientRelays.add(relay.url);
     this.attachRelayForwarders(relay);
     return relay;
   }
 
   public removeRelay(url: string): RemoveRelayResult {
-    const relay = this.pool.getRelay(url);
-    if (relay) {
-      const bound = this.boundRelayListeners.get(relay.url);
-      if (bound) {
+    let canonical: string;
+    try {
+      canonical = this.pool.normalizeRelayUrl(url);
+    } catch {
+      return RemoveRelayResult.InvalidUrl;
+    }
+    const wasOwnedByClient = this.clientRelays.delete(canonical);
+    const bound = this.boundRelayListeners.get(canonical);
+    if (bound) {
+      bound.persistent = false;
+      if (bound.tempRefs === 0) {
         bound.detach();
-        this.boundRelayListeners.delete(relay.url);
+        this.boundRelayListeners.delete(canonical);
       }
     }
-    return this.pool.removeRelay(url);
+    if (this.ownsPool) {
+      return this.pool.removeRelay(canonical);
+    }
+    return wasOwnedByClient
+      ? RemoveRelayResult.Removed
+      : RemoveRelayResult.NotFound;
   }
 
   public getRelay(url: string): Relay | undefined {
-    return this.pool.getRelay(url);
+    const relay = this.pool.getRelay(url);
+    if (!relay) return undefined;
+    return this.clientRelays.has(relay.url) ? relay : undefined;
   }
 
   public getRelays(): Relay[] {
-    return this.pool.getRelays();
+    const result: Relay[] = [];
+    for (const url of this.clientRelays) {
+      const relay = this.pool.getRelay(url);
+      if (relay) result.push(relay);
+    }
+    return result;
   }
 
   public getRelayUrls(): string[] {
-    return this.pool.getRelayUrls();
+    return Array.from(this.clientRelays);
   }
 
   public async connect(options?: {
@@ -247,14 +274,28 @@ export class NostrClient {
     signal?: AbortSignal;
   }): Promise<Map<string, boolean>> {
     const targetRelays = options?.relays ?? this.getRelayUrls();
-    for (const url of targetRelays) {
-      const relay = this.pool.addRelay(url);
-      this.attachRelayForwarders(relay);
+    const combined = createCombinedAbortSignal([
+      options?.signal,
+      this.closeController.signal,
+    ]);
+    const detachTemp = this.prepareForwardersFor(targetRelays);
+    try {
+      return await this.pool.connect(targetRelays, { signal: combined.signal });
+    } finally {
+      combined.cleanup();
+      detachTemp();
     }
-    return this.pool.connect(targetRelays, { signal: options?.signal });
   }
 
   public async close(): Promise<void> {
+    this.closeController.abort();
+    this.closeController = new AbortController();
+
+    for (const handle of [...this.activeSubscriptions]) {
+      handle.close();
+    }
+    this.activeSubscriptions.clear();
+
     for (const bound of this.boundRelayListeners.values()) {
       bound.detach();
     }
@@ -290,13 +331,24 @@ export class NostrClient {
     options: ClientPublishOptions = {},
   ): Promise<PublishReport> {
     this.enforceRateLimit("publish");
+    return this.publishInternal(eventOrTemplate, options);
+  }
 
+  private async publishInternal(
+    eventOrTemplate: NostrEvent | EventTemplate,
+    options: ClientPublishOptions = {},
+  ): Promise<PublishReport> {
     const signedEvent = isSignedEvent(eventOrTemplate)
       ? eventOrTemplate
       : await this.sign(eventOrTemplate);
 
     const relays = options.relays ?? this.getRelayUrls();
-    return this.pool.publish(relays, signedEvent, options);
+    const detachTemp = this.prepareForwardersFor(relays);
+    try {
+      return await this.pool.publish(relays, signedEvent, options);
+    } finally {
+      detachTemp();
+    }
   }
 
   /**
@@ -348,10 +400,9 @@ export class NostrClient {
     content: string,
     options: ClientPublishOptions & { tags?: string[][] } = {},
   ): Promise<PublishReport> {
-    if (!this.signer?.nip04) {
-      throw new Error(
-        "Configured signer does not support NIP-04 encryption",
-      );
+    const signer = this.signer;
+    if (!signer?.nip04) {
+      throw new Error("Configured signer does not support NIP-04 encryption");
     }
     if (!isValidPublicKeyPoint(recipientPubkey)) {
       throw new SecurityValidationError(
@@ -362,19 +413,19 @@ export class NostrClient {
     }
     const validatedContent = validateEventContent(content);
     const extraTags = options.tags ? validateTags(options.tags) : [];
-    const encrypted = await this.signer.nip04.encrypt(
+    // Enforce publish rate limit before prompting signer/encryption
+    this.enforceRateLimit("publish");
+    const encrypted = await signer.nip04.encrypt(
       recipientPubkey,
       validatedContent,
     );
-    return this.publish(
-      {
-        kind: NostrKind.DirectMessage,
-        content: encrypted,
-        tags: [["p", recipientPubkey], ...extraTags],
-        created_at: getUnixTime(),
-      },
-      options,
-    );
+    const signedEvent = await signer.signEvent({
+      kind: NostrKind.DirectMessage,
+      content: encrypted,
+      tags: [["p", recipientPubkey], ...extraTags],
+      created_at: getUnixTime(),
+    });
+    return this.publishInternal(signedEvent, options);
   }
 
   /**
@@ -385,10 +436,15 @@ export class NostrClient {
     challenge: string,
     options: PublishOptions = {},
   ): Promise<PublishResponse> {
-    const relay = this.addRelay(relayUrl);
-    const template = createAuthEventTemplate(challenge, relay.url);
-    const signedAuth = await this.sign(template);
-    return relay.authenticate(signedAuth, options);
+    const detachTemp = this.prepareForwardersFor([relayUrl]);
+    try {
+      const relay = this.pool.addRelay(relayUrl);
+      const template = createAuthEventTemplate(challenge, relay.url);
+      const signedAuth = await this.sign(template);
+      return await relay.authenticate(signedAuth, options);
+    } finally {
+      detachTemp();
+    }
   }
 
   public async subscribe(
@@ -397,7 +453,36 @@ export class NostrClient {
   ): Promise<SubscriptionHandle> {
     this.enforceRateLimit("subscribe");
     const relays = options.relays ?? this.getRelayUrls();
-    return this.pool.subscribe(relays, filters, options);
+    const closeSignal = this.closeController.signal;
+    const combined = createCombinedAbortSignal([options.signal, closeSignal]);
+    const detachTemp = this.prepareForwardersFor(relays);
+
+    let handle: SubscriptionHandle;
+    try {
+      handle = await this.pool.subscribe(relays, filters, {
+        ...options,
+        signal: combined.signal,
+      });
+    } catch (error) {
+      combined.cleanup();
+      detachTemp();
+      throw error;
+    }
+
+    if (closeSignal.aborted) {
+      handle.close();
+      combined.cleanup();
+      detachTemp();
+      return handle;
+    }
+
+    this.activeSubscriptions.add(handle);
+    handle.closed.finally(() => {
+      this.activeSubscriptions.delete(handle);
+      combined.cleanup();
+      detachTemp();
+    });
+    return handle;
   }
 
   public stream(
@@ -406,7 +491,33 @@ export class NostrClient {
   ): AsyncIterable<NostrEvent> {
     this.enforceRateLimit("subscribe");
     const relays = options.relays ?? this.getRelayUrls();
-    return this.pool.stream(relays, filters, options);
+    const closeSignal = this.closeController.signal;
+    const outerSignal = options.signal;
+    const pool = this.pool;
+    const prepareForwardersFor = this.prepareForwardersFor.bind(this);
+
+    return {
+      async *[Symbol.asyncIterator](): AsyncGenerator<NostrEvent, void, void> {
+        if (closeSignal.aborted || outerSignal?.aborted) {
+          return;
+        }
+        const combined = createCombinedAbortSignal([outerSignal, closeSignal]);
+        const detachTemp = prepareForwardersFor(relays);
+        combined.signal.addEventListener("abort", detachTemp, { once: true });
+        try {
+          for await (const event of pool.stream(relays, filters, {
+            ...options,
+            signal: combined.signal,
+          })) {
+            yield event;
+          }
+        } finally {
+          combined.signal.removeEventListener("abort", detachTemp);
+          combined.cleanup();
+          detachTemp();
+        }
+      },
+    };
   }
 
   public async fetchMany(
@@ -415,7 +526,20 @@ export class NostrClient {
   ): Promise<NostrEvent[]> {
     this.enforceRateLimit("fetch");
     const relays = options.relays ?? this.getRelayUrls();
-    return this.pool.fetchMany(relays, filters, options);
+    const combined = createCombinedAbortSignal([
+      options.signal,
+      this.closeController.signal,
+    ]);
+    const detachTemp = this.prepareForwardersFor(relays);
+    try {
+      return await this.pool.fetchMany(relays, filters, {
+        ...options,
+        signal: combined.signal,
+      });
+    } finally {
+      combined.cleanup();
+      detachTemp();
+    }
   }
 
   public async fetchOne(
@@ -424,7 +548,20 @@ export class NostrClient {
   ): Promise<NostrEvent | null> {
     this.enforceRateLimit("fetch");
     const relays = options.relays ?? this.getRelayUrls();
-    return this.pool.fetchOne(relays, filters, options);
+    const combined = createCombinedAbortSignal([
+      options.signal,
+      this.closeController.signal,
+    ]);
+    const detachTemp = this.prepareForwardersFor(relays);
+    try {
+      return await this.pool.fetchOne(relays, filters, {
+        ...options,
+        signal: combined.signal,
+      });
+    } finally {
+      combined.cleanup();
+      detachTemp();
+    }
   }
 
   public on<E extends RelayEvent>(
@@ -461,20 +598,72 @@ export class NostrClient {
     }
   }
 
-  private attachRelayForwarders(relay: Relay): void {
-    if (this.boundRelayListeners.has(relay.url)) return;
+  /**
+   * Ensure client-owned relays have up-to-date persistent forwarders, and
+   * reference-count a single shared temporary binding per override relay so
+   * concurrent operations never duplicate events and `close()` detaches all.
+   */
+  private prepareForwardersFor(relays: string[]): () => void {
+    const acquired: Array<{ url: string; entry: BoundRelayListener }> = [];
+    const seen = new Set<string>();
+    for (const url of relays) {
+      try {
+        const relay = this.pool.addRelay(url);
+        if (seen.has(relay.url)) continue;
+        seen.add(relay.url);
 
+        if (this.clientRelays.has(relay.url)) {
+          this.attachRelayForwarders(relay);
+          continue;
+        }
+
+        let entry = this.boundRelayListeners.get(relay.url);
+        if (entry && entry.relay !== relay) {
+          entry.detach();
+          this.boundRelayListeners.delete(relay.url);
+          entry = undefined;
+        }
+        if (!entry) {
+          entry = {
+            relay,
+            detach: this.bindRelayEvents(relay),
+            persistent: false,
+            tempRefs: 0,
+          };
+          this.boundRelayListeners.set(relay.url, entry);
+        }
+        entry.tempRefs += 1;
+        acquired.push({ url: relay.url, entry });
+      } catch {
+        // Invalid URLs will be reported by RelayPool
+      }
+    }
+
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      for (const { url, entry } of acquired) {
+        entry.tempRefs = Math.max(0, entry.tempRefs - 1);
+        const current = this.boundRelayListeners.get(url);
+        if (current === entry && !entry.persistent && entry.tempRefs === 0) {
+          entry.detach();
+          this.boundRelayListeners.delete(url);
+        }
+      }
+      acquired.length = 0;
+    };
+  }
+
+  private bindRelayEvents(relay: Relay): () => void {
     const onConnect = (url: string) => this.emit(RelayEvent.Connect, url);
     const onDisconnect = (url: string) => this.emit(RelayEvent.Disconnect, url);
     const onError = (url: string, err: unknown) =>
       this.emit(RelayEvent.Error, url, err);
     const onNotice = (url: string, notice: string) =>
       this.emit(RelayEvent.Notice, url, notice);
-    const onOk = (
-      eventId: string,
-      success: boolean,
-      details: ParsedOkReason,
-    ) => this.emit(RelayEvent.OK, relay.url, eventId, success, details);
+    const onOk = (eventId: string, success: boolean, details: ParsedOkReason) =>
+      this.emit(RelayEvent.OK, relay.url, eventId, success, details);
     const onClosed = (subId: string, msg: string) =>
       this.emit(RelayEvent.Closed, relay.url, subId, msg);
     const onAuth = (challenge: string) =>
@@ -488,17 +677,33 @@ export class NostrClient {
     relay.on(RelayEvent.Closed, onClosed);
     relay.on(RelayEvent.Auth, onAuth);
 
+    return () => {
+      relay.off(RelayEvent.Connect, onConnect);
+      relay.off(RelayEvent.Disconnect, onDisconnect);
+      relay.off(RelayEvent.Error, onError);
+      relay.off(RelayEvent.Notice, onNotice);
+      relay.off(RelayEvent.OK, onOk);
+      relay.off(RelayEvent.Closed, onClosed);
+      relay.off(RelayEvent.Auth, onAuth);
+    };
+  }
+
+  private attachRelayForwarders(relay: Relay): void {
+    const existing = this.boundRelayListeners.get(relay.url);
+    if (existing) {
+      if (existing.relay === relay) {
+        existing.persistent = true;
+        return;
+      }
+      existing.detach();
+      this.boundRelayListeners.delete(relay.url);
+    }
+
     this.boundRelayListeners.set(relay.url, {
       relay,
-      detach: () => {
-        relay.off(RelayEvent.Connect, onConnect);
-        relay.off(RelayEvent.Disconnect, onDisconnect);
-        relay.off(RelayEvent.Error, onError);
-        relay.off(RelayEvent.Notice, onNotice);
-        relay.off(RelayEvent.OK, onOk);
-        relay.off(RelayEvent.Closed, onClosed);
-        relay.off(RelayEvent.Auth, onAuth);
-      },
+      detach: this.bindRelayEvents(relay),
+      persistent: true,
+      tempRefs: 0,
     });
   }
 

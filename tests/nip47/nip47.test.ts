@@ -30,6 +30,7 @@ import {
 import type { DiagnosticLogger } from "../../src/utils/logger.js";
 import { NIP47ClientError } from "../../src/nip47/client.js";
 import { createEvent, createSignedEvent } from "../../src/nip01/event.js";
+import { RelayStatus } from "../../src/types/nostr.js";
 import {
   decrypt as decryptNIP04,
   encrypt as encryptNIP04,
@@ -176,12 +177,22 @@ describe("NIP-47 client initialization fallback", () => {
     const connectToRelays = vi
       .spyOn(transport, "connect")
       .mockResolvedValue(new Map(targetRelays.map((u) => [u, true])));
+    vi.spyOn(transport, "getRelay").mockImplementation(
+      (url) =>
+        ({
+          url,
+          status: RelayStatus.CONNECTED,
+        }) as ReturnType<typeof transport.getRelay>,
+    );
     vi.spyOn(transport, "subscribe").mockImplementation(
       async (relays, _filters, options) => {
         const id = `sub-${subscriptions.length + 1}`;
         const ids = [id];
         subscriptions.push(ids);
         callbacks.push(options.onEvent);
+        for (const relayUrl of relays) {
+          options.onRelayEose?.(relayUrl);
+        }
         return {
           id,
           relays,

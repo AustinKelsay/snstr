@@ -1,10 +1,11 @@
 import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
-import type { WebSocket } from "ws";
+import type { EphemeralRelaySocket } from "./transport.js";
 
 const WS_CONNECTING = 0;
 const WS_OPEN = 1;
 const WS_CLOSED = 3;
 import { validateEvent } from "../../nip01/event.js";
+import { validateSignedNostrEvent } from "../../nip01/validation.js";
 import type { NostrEvent, NostrFilter } from "../../types/nostr.js";
 import type {
   NostrEoseMessage,
@@ -52,14 +53,14 @@ export interface RelaySessionHost {
   cachedEvents(): readonly NostrEvent[];
   subscriptions(): Map<string, RelaySubscription>;
   store(event: NostrEvent): void;
-  broadcast(message: string, sender: WebSocket): void;
+  broadcast(message: string, sender: EphemeralRelaySocket): void;
   clientDisconnected(): void;
 }
 
 /** Create a client session and attach its socket event handlers. */
 export function createClientSession(
   host: RelaySessionHost,
-  socket: WebSocket,
+  socket: EphemeralRelaySocket,
   logger: DiagnosticLogger,
 ): RelaySession {
   const session = new ClientSession(host, socket, logger);
@@ -80,7 +81,9 @@ export function createClientSession(
         : new Error(String(error ?? "Unknown error")),
     ),
   );
-  socket.on("close", (code: number) => session.cleanup(code));
+  socket.on("close", (code: unknown) =>
+    session.cleanup(typeof code === "number" ? code : 1006),
+  );
 
   return session;
 }
@@ -89,7 +92,7 @@ export function createClientSession(
 class ClientSession implements RelaySession {
   private _sid: string;
   private readonly _host: RelaySessionHost;
-  private readonly _socket: WebSocket;
+  private readonly _socket: EphemeralRelaySocket;
   private readonly _subs: Set<string>;
   private readonly _logger: DiagnosticLogger;
   private readonly _closed: Promise<void>;
@@ -98,7 +101,7 @@ class ClientSession implements RelaySession {
 
   constructor(
     host: RelaySessionHost,
-    socket: WebSocket,
+    socket: EphemeralRelaySocket,
     logger: DiagnosticLogger,
   ) {
     this._host = host;
@@ -155,7 +158,7 @@ class ClientSession implements RelaySession {
 
   forceClose(): void {
     try {
-      this.socket.terminate();
+      this.socket.terminate?.();
     } catch {
       // Cleanup below is authoritative even when the transport cannot terminate.
     }
@@ -355,8 +358,19 @@ class ClientSession implements RelaySession {
       this.log.debug("event:", event);
 
       // Standard event processing - wrap validateEvent in try-catch
+      // NIP-59 gift wraps (kind 1059) intentionally randomize created_at up to 48 hours in the past.
       try {
-        if (!(await validateEvent(event))) {
+        let isValid: boolean;
+        if (event.kind === 1059) {
+          await validateSignedNostrEvent(event, {
+            maxFutureTimestampDrift: 60 * 60,
+            maxPastTimestampDrift: 3 * 24 * 60 * 60,
+          });
+          isValid = true;
+        } else {
+          isValid = await validateEvent(event);
+        }
+        if (!isValid) {
           this.log.debug("event failed validation (returned false):", event);
           this.send([
             "OK",

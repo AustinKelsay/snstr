@@ -36,12 +36,14 @@ describe("Signer utilities", () => {
 
     const ciphertext04 = await signer.nip04.encrypt(bob.publicKey, "secret");
     const bobSigner = new LocalKeySigner(bob.privateKey);
-    await expect(bobSigner.nip04.decrypt(alice.publicKey, ciphertext04)).resolves
-      .toBe("secret");
+    await expect(
+      bobSigner.nip04.decrypt(alice.publicKey, ciphertext04),
+    ).resolves.toBe("secret");
 
     const ciphertext44 = await signer.nip44.encrypt(bob.publicKey, "secret-44");
-    await expect(bobSigner.nip44.decrypt(alice.publicKey, ciphertext44)).resolves
-      .toBe("secret-44");
+    await expect(
+      bobSigner.nip44.decrypt(alice.publicKey, ciphertext44),
+    ).resolves.toBe("secret-44");
   });
 
   test("LocalKeySigner rejects malformed private keys", () => {
@@ -89,7 +91,7 @@ describe("Signer utilities", () => {
 
   test("Nip46Signer reflects remote signer capabilities", async () => {
     const signer = new Nip46Signer({
-      getPublicKey: vi.fn().mockResolvedValue("remote-pubkey"),
+      getUserPublicKey: vi.fn().mockResolvedValue("remote-pubkey"),
       signEvent: vi.fn().mockImplementation(async (event) => ({
         ...event,
         id: "remote-id",

@@ -60,6 +60,7 @@ function installMockRelays(
   relays: ReadonlyMap<string, MockRelay>,
 ): void {
   for (const [url, relay] of relays) {
+    client.addRelay(url);
     installPoolTestRelay(client.pool, url, relay);
   }
 }
