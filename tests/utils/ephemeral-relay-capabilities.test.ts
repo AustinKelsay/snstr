@@ -335,4 +335,57 @@ describe("NostrRelay NIP-01 tie-breaker, NIP-11, NIP-42, and fault hooks", () =>
       await relay.close();
     }
   });
+
+  test("same-ID REQ replacement immediately retires prior subscription and cancels pending delayed EOSE", async () => {
+    const relay = new NostrRelay(0, { delayEoseMs: 180 });
+    await relay.start();
+
+    const ws = new WebSocket(relay.url);
+    await new Promise<void>((resolve, reject) => {
+      ws.addEventListener("open", () => resolve(), { once: true });
+      ws.addEventListener("error", (err) => reject(err), { once: true });
+    });
+
+    const frames: Array<{ elapsed: number; msg: unknown[] }> = [];
+    const started = Date.now();
+    ws.addEventListener("message", (evt) => {
+      frames.push({
+        elapsed: Date.now() - started,
+        msg: JSON.parse(String(evt.data)),
+      });
+    });
+
+    try {
+      // 1. Replacement refused via closeSubscriptionsWith retires old sub and suppresses its pending EOSE
+      ws.send(JSON.stringify(["REQ", "feed", { kinds: [1] }]));
+      await new Promise((r) => setTimeout(r, 50));
+      relay.setFaults({
+        delayEoseMs: 180,
+        closeSubscriptionsWith: "restricted: replacement refused",
+      });
+      ws.send(JSON.stringify(["REQ", "feed", { kinds: [2] }]));
+      await new Promise((r) => setTimeout(r, 220));
+
+      expect(relay.subs.size).toBe(0);
+      expect(frames.map((f) => f.msg)).toEqual([
+        ["CLOSED", "feed", "restricted: replacement refused"],
+      ]);
+
+      // 2. Accepted replacement with longer delay cancels prior timer and emits only one EOSE
+      frames.length = 0;
+      relay.setFaults({ delayEoseMs: 120, closeSubscriptionsWith: undefined });
+      ws.send(JSON.stringify(["REQ", "feed", { kinds: [0] }]));
+      await new Promise((r) => setTimeout(r, 40));
+      relay.setFaults({ delayEoseMs: 260, closeSubscriptionsWith: undefined });
+      const replacedAt = Date.now() - started;
+      ws.send(JSON.stringify(["REQ", "feed", { kinds: [1] }]));
+      await new Promise((r) => setTimeout(r, 340));
+
+      expect(frames.map((f) => f.msg)).toEqual([["EOSE", "feed"]]);
+      expect(frames[0].elapsed).toBeGreaterThanOrEqual(replacedAt + 220);
+    } finally {
+      ws.close();
+      await relay.close();
+    }
+  });
 });

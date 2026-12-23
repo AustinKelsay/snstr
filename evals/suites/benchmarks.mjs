@@ -228,13 +228,36 @@ export async function runBenchmarks(lab) {
     );
   }
 
-  const allUrls = [strfry.url, nostrRs.url, chaos.url];
+  const relayEntries = [
+    ["strfry", strfry.url],
+    ["nostrRs", nostrRs.url],
+    ["chaos", chaos.url],
+  ];
+  const allUrls = relayEntries.map(([, u]) => u);
+  const normUrl = (u) => {
+    try {
+      return new URL(u).href;
+    } catch {
+      return u;
+    }
+  };
   const pool = new RelayPool(allUrls, {
     relayOptions: { autoReconnect: false, connectionTimeout: 3000 },
   });
 
   let burstAccepted = 0;
   let burstMs = 0;
+  let fanInPublishOkCount = 0;
+  const fanInPublishAcceptedByRelay = {
+    strfry: 0,
+    nostrRs: 0,
+    chaos: 0,
+  };
+  const fanInPerRelayFetched = {
+    strfry: 0,
+    nostrRs: 0,
+    chaos: 0,
+  };
   let fanInReceived = 0;
   let fanInDuplicates = 0;
   let fanInMs = 0;
@@ -249,12 +272,40 @@ export async function runBenchmarks(lab) {
     burstMs = performance.now() - burstStart;
     burstAccepted = burstReports.filter((r) => r.ok).length;
 
-    // Publish 20 shared events to ALL 3 relays
-    await Promise.all(
+    // Publish 20 shared events to ALL 3 relays and inspect every PublishReport
+    const fanInReports = await Promise.all(
       fanInEvents.map((ev) =>
         pool.publish(allUrls, ev, { timeout: 5000, minSuccess: 3 }),
       ),
     );
+    fanInPublishOkCount = fanInReports.filter((r) => r.ok).length;
+    const normTargets = new Map(
+      relayEntries.map(([name, url]) => [normUrl(url), name]),
+    );
+    for (const report of fanInReports) {
+      const acceptedSet = new Set((report.accepted ?? []).map(normUrl));
+      for (const [normTarget, name] of normTargets.entries()) {
+        if (acceptedSet.has(normTarget)) {
+          fanInPublishAcceptedByRelay[name] += 1;
+        }
+      }
+    }
+
+    // Verify each of the 3 relays individually stored all 20 expected events
+    const expectedIds = new Set(fanInEvents.map((e) => e.id));
+    for (const [name, url] of relayEntries) {
+      const singleRelayEvents = await pool.fetchMany(
+        [url],
+        [{ kinds: [1], authors: [fanInKeys.publicKey], limit: 50 }],
+        { timeout: 5000 },
+      );
+      const uniqueStored = new Set(
+        singleRelayEvents
+          .map((e) => e.id)
+          .filter((id) => expectedIds.has(id)),
+      );
+      fanInPerRelayFetched[name] = uniqueStored.size;
+    }
 
     const seenIds = new Set();
     const fanInStart = performance.now();
@@ -265,6 +316,7 @@ export async function runBenchmarks(lab) {
     );
     fanInMs = performance.now() - fanInStart;
     for (const ev of fetched) {
+      if (!expectedIds.has(ev.id)) continue;
       if (seenIds.has(ev.id)) {
         fanInDuplicates += 1;
       } else {
@@ -296,6 +348,9 @@ export async function runBenchmarks(lab) {
       burstAccepted,
       strfry_burst_50_ms: burstMs,
       fanInExpected: 20,
+      fanInPublishOkCount,
+      fanInPublishAcceptedByRelay,
+      fanInPerRelayFetched,
       fanInReceived,
       fanInDuplicates,
       fanin_3relay_dedupe_ms: fanInMs,

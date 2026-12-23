@@ -22,9 +22,11 @@ import { fileURLToPath } from "node:url";
 import { startLab } from "./env/lab.mjs";
 import { GRADERS } from "./lib/graders.mjs";
 import {
+  checkDistFreshness,
   computeProvenanceDigests,
   EVALS_DIR,
   getGitCommit,
+  getWorkingTreeDigest,
   isGitDirty,
   loadManifest,
   REPO_ROOT,
@@ -105,11 +107,22 @@ async function main() {
   const digests = computeProvenanceDigests();
   const commit = getGitCommit();
   const dirty = isGitDirty();
+  const workingTreeDigest = dirty ? getWorkingTreeDigest() : "clean";
   const runId = opts.resume || makeRunId();
   const resultsRoot = path.join(EVALS_DIR, "results");
   const runDir = path.join(resultsRoot, runId);
   const checkpointsDir = path.join(runDir, "checkpoints");
-  fs.mkdirSync(checkpointsDir, { recursive: true });
+
+  if (opts.suites) {
+    const validIds = new Set(manifest.suites.map((s) => s.id));
+    const unknown = opts.suites.filter((id) => !validIds.has(id));
+    if (unknown.length > 0) {
+      console.error(
+        `[eval:run] Unknown suite ID(s): ${unknown.join(", ")}. Valid suites: ${manifest.suites.map((s) => s.id).join(", ")}`,
+      );
+      process.exit(1);
+    }
+  }
 
   const selectedSuites = opts.suites
     ? manifest.suites.filter((s) => opts.suites.includes(s.id))
@@ -119,6 +132,29 @@ async function main() {
     console.error("[eval:run] No matching suites selected.");
     process.exit(1);
   }
+
+  const isPartialRun = selectedSuites.length !== manifest.suites.length;
+  if (opts.writeScorecard || opts.writeBaseline) {
+    if (isPartialRun) {
+      console.error(
+        `[eval:run] REFUSED: --write-scorecard and --write-baseline require a full run of all ${manifest.suites.length} suites (selected ${selectedSuites.length}: ${selectedSuites.map((s) => s.id).join(", ")}). Partial runs are recorded only under evals/results/<run-id>/.`,
+      );
+      process.exit(1);
+    }
+    if (dirty) {
+      console.error(
+        "[eval:run] REFUSED: --write-scorecard and --write-baseline require a clean git working tree. Commit or stash changes before recording canonical receipts.",
+      );
+      process.exit(1);
+    }
+    const distFreshness = checkDistFreshness();
+    if (!distFreshness.ok) {
+      console.error(`[eval:run] REFUSED: ${distFreshness.reason}`);
+      process.exit(1);
+    }
+  }
+
+  fs.mkdirSync(checkpointsDir, { recursive: true });
 
   console.log(
     `[eval:run] runId=${runId} commit=${commit.slice(0, 8)}${dirty ? " (dirty)" : ""} suites=${selectedSuites.map((s) => s.id).join(",")}`,
@@ -134,17 +170,42 @@ async function main() {
       const checkpointPath = path.join(checkpointsDir, `${suiteDef.id}.json`);
       if (opts.resume && fs.existsSync(checkpointPath)) {
         const saved = JSON.parse(fs.readFileSync(checkpointPath, "utf8"));
+        const mismatchReasons = [];
+        if (saved.commit !== commit) mismatchReasons.push("commit");
+        if (saved.dirty !== dirty) mismatchReasons.push("dirty-state");
         if (
-          saved.suiteDigest === digests.suiteDigest &&
-          saved.graderDigest === digests.graderDigest &&
-          saved.commit === commit
+          dirty &&
+          (typeof saved.workingTreeDigest !== "string" ||
+            saved.workingTreeDigest !== workingTreeDigest)
         ) {
+          mismatchReasons.push("workingTreeDigest");
+        }
+        if (saved.suiteDigest !== digests.suiteDigest) {
+          mismatchReasons.push("suiteDigest");
+        }
+        if (saved.graderDigest !== digests.graderDigest) {
+          mismatchReasons.push("graderDigest");
+        }
+        if (saved.envDigest !== digests.envDigest) {
+          mismatchReasons.push("envDigest");
+        }
+        if (saved.seed !== opts.seed) mismatchReasons.push("seed");
+        if (
+          (saved.consumerRevision ?? null) !== (digests.consumerRevision ?? null)
+        ) {
+          mismatchReasons.push("consumerRevision");
+        }
+
+        if (mismatchReasons.length === 0) {
           console.log(
             `[eval:run] [RESUME] ${suiteDef.id}: ${saved.graded.ok ? "PASS" : "FAIL"} (${saved.graded.passedCount}/${saved.graded.gates.length} gates)`,
           );
           suiteResults[suiteDef.id] = saved;
           continue;
         }
+        console.log(
+          `[eval:run] [RESUME-MISS] ${suiteDef.id}: checkpoint invalidated (${mismatchReasons.join(", ")}); re-running`,
+        );
       }
 
       const runner = SUITE_RUNNERS[suiteDef.id];
@@ -170,8 +231,13 @@ async function main() {
         suiteId: suiteDef.id,
         title: suiteDef.title,
         commit,
+        dirty,
+        workingTreeDigest,
+        seed: opts.seed,
         suiteDigest: digests.suiteDigest,
         graderDigest: digests.graderDigest,
+        envDigest: digests.envDigest,
+        consumerRevision: digests.consumerRevision ?? null,
         durationMs,
         runtimeError,
         observation,
@@ -265,6 +331,18 @@ async function main() {
     JSON.stringify({ runId, runJsonPath }, null, 2),
   );
 
+  if (opts.writeScorecard || opts.writeBaseline) {
+    if (isGitDirty()) {
+      console.error(
+        "[eval:run] REFUSED: working tree became dirty during run; refusing to write canonical scorecard/baseline.",
+      );
+      process.exit(1);
+    }
+  }
+
+  const suiteWord = selectedSuites.length === 1 ? "suite" : "suites";
+  const examplesMetric = allMetrics.find(([k]) => k === "examples_executed")?.[1];
+
   if (opts.writeScorecard) {
     const scorecard = {
       schema: 1,
@@ -274,8 +352,8 @@ async function main() {
       status,
       summary:
         status === "pass"
-          ? `All ${totalPassed} deterministic hard gates passed across 5 suites (strfry, nostr-rs-relay, Go chaos-relay, nak oracle, Node+Bun handle-leak checks, headless Ardia browser ESM, nostr-agent-interface contract, and 27 runnable examples).`
-          : `${totalFailed} of ${totalPassed + totalFailed} hard gates failed across ${selectedSuites.length} suites.`,
+          ? `All ${totalPassed} deterministic hard gates passed across ${selectedSuites.length} ${suiteWord} (strfry, nostr-rs-relay, Go chaos-relay, nak oracle, Node+Bun handle-leak checks, headless Ardia browser ESM, nostr-agent-interface contract, and ${examplesMetric ?? "all"} runnable examples).`
+          : `${totalFailed} of ${totalPassed + totalFailed} hard gates failed across ${selectedSuites.length} ${suiteWord}.`,
       environment: manifest.environment,
       gates: {
         passed: totalPassed,

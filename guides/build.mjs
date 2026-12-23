@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Builds all SNSTR 1.0 guide outputs from the single source of truth under `guides/src/`:
- *  1. `guides/assets/snstr.bundle.mjs` (browser ESM bundled from `dist/index.js` via `bun build`)
- *  2. `guides/index.html` (offline interactive web guide + live playground + inline SVG diagrams)
+ *  1. `guides/assets/snstr.bundle.mjs` (standalone browser ESM) + inlined browser IIFE for `file://` & `http://`
+ *  2. `guides/index.html` (100% self-contained offline interactive web guide + live playground + inline SVG diagrams)
  *  3. `guides/GUIDE.md` (human-readable Markdown developer guide)
  *  4. `guides/llms.txt` (compact canonical v1.0.0 LLM reference)
  */
@@ -56,7 +56,7 @@ function main() {
     process.exit(1);
   }
 
-  // 1. Bundle pure browser ESM from dist/index.js via bun build
+  // 1a. Bundle standalone pure browser ESM from dist/index.js via bun build
   fs.mkdirSync(ASSETS_DIR, { recursive: true });
   const entryPath = path.join(GUIDES_DIR, "src", "playground-entry.mjs");
   const bundleOut = path.join(ASSETS_DIR, "snstr.bundle.mjs");
@@ -74,8 +74,38 @@ function main() {
     { cwd: REPO_ROOT, stdio: ["ignore", "pipe", "pipe"] },
   );
 
+  // 1b. Bundle classic browser IIFE for inline offline execution on both file:// and http://
+  const iifeEntryPath = path.join(GUIDES_DIR, "src", "playground-iife-entry.mjs");
+  const inlineBundleJs = execFileSync(
+    "bun",
+    [
+      "build",
+      iifeEntryPath,
+      "--target=browser",
+      "--format=iife",
+      "--minify",
+    ],
+    {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  ).trim();
+  if (!inlineBundleJs || /["']node:[a-z0-9/_-]+["']/.test(inlineBundleJs)) {
+    console.error("[guides:build] Invalid or Node-dependent inline IIFE bundle.");
+    process.exit(1);
+  }
+
   // 2. Render index.html, GUIDE.md, and llms.txt
-  const html = renderHtml({ pkg, scorecard, evalManifest, vectors, stylesCss });
+  const html = renderHtml({
+    pkg,
+    scorecard,
+    evalManifest,
+    vectors,
+    stylesCss,
+    inlineBundleJs,
+  });
   const guideMd = renderGuideMarkdown({ pkg, scorecard });
   const llmsTxt = renderLlmsTxt({ pkg, scorecard });
 

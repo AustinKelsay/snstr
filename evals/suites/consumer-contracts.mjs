@@ -3,12 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { getDefaultConsumerRepoPath } from "../lib/provenance.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
-const DEFAULT_NAI_SOURCE =
-  process.env.SNSTR_NAI_REPO ||
-  "/Users/plebdev/Desktop/Projects/nostr/nostr-agent-interface";
+const DEFAULT_NAI_SOURCE = getDefaultConsumerRepoPath();
 
 function gitStatusPorcelain(dir) {
   return execFileSync("git", ["status", "--porcelain"], {

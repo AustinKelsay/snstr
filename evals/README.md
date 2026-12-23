@@ -30,7 +30,7 @@ Every live run boots an isolated stack from empty state with ephemeral tmpfs sto
 
 1. **`strfry`** (`ghcr.io/hoytech/strfry`, digest-pinned, tmpfs LMDB)
 2. **`nostr-rs-relay`** (`scsibug/nostr-rs-relay`, digest-pinned, tmpfs SQLite)
-3. **`chaos-relay`** (`evals/env/chaos-relay/`, Go 1.27 binary compiled locally) — real TCP HTTP + WebSocket Nostr relay with BIP-340 Schnorr verification, NIP-01/09/11/20/42/70/86, NIP-98 HTTP auth, and HTTP `/control` API for deterministic fault injection
+3. **`chaos-relay`** (`evals/env/chaos-relay/`, Go binary compiled locally) — real TCP HTTP + WebSocket Nostr relay with BIP-340 Schnorr verification, NIP-01/09/11/20/42/70/86, NIP-98 HTTP auth, and HTTP `/control` API for deterministic fault injection
 4. **`nak`** CLI independent reference oracle for event verification, NIP-04/44 crypto interop, NIP-11 relay info, and NIP-19/21 cross-checks
 
 Teardown stops only the Docker Compose project and child process spawned by the run.
@@ -45,5 +45,5 @@ Teardown stops only the Docker Compose project and child process spawned by the 
 
 ## Requirements for Live Runs
 
-- Node.js >= 22, Bun, Go 1.27, Docker Desktop/Engine, `nak` (`go install github.com/fiatjaf/nak@latest`), and Ardia (`CHROME_BIN=/Users/plebdev/.local/bin/ardia-automation` on macOS).
+- Node.js >= 22, Bun, Go, Docker Desktop/Engine, `nak` (`go install github.com/fiatjaf/nak@v0.23.0`), and Ardia (`CHROME_BIN=$HOME/.local/bin/ardia-automation` on macOS).
 - CI only runs `npm run eval:validate` (offline, zero Docker/network cost).

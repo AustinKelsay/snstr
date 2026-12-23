@@ -5,7 +5,7 @@
  * Boots:
  *  - strfry (pinned Docker image, ephemeral tmpfs DB, loopback ephemeral port)
  *  - nostr-rs-relay (pinned Docker image, ephemeral tmpfs DB, loopback ephemeral port)
- *  - chaos-relay (Go 1.27 local binary with NIP-01/09/11/20/42/70/86 + /control API)
+ *  - chaos-relay (local Go binary with NIP-01/09/11/20/42/70/86 + /control API)
  * And verifies the independent `nak` CLI oracle is available.
  *
  * Tears down ONLY the Docker Compose project and child process spawned by this instance.
@@ -24,6 +24,8 @@ export const REPO_ROOT = path.resolve(__dirname, "..", "..");
 export const COMPOSE_FILE = path.join(ENV_DIR, "docker-compose.yml");
 export const CHAOS_DIR = path.join(ENV_DIR, "chaos-relay");
 export const CHAOS_BIN = path.join(CHAOS_DIR, "chaos-relay");
+
+export const PINNED_NAK_MODULE = "github.com/fiatjaf/nak@v0.23.0";
 
 export const PINNED_IMAGES = {
   strfry:
@@ -66,7 +68,7 @@ export function resolveNakBinary({ autoInstall = true } = {}) {
   }
 
   if (autoInstall) {
-    execFileSync("go", ["install", "github.com/fiatjaf/nak@latest"], {
+    execFileSync("go", ["install", PINNED_NAK_MODULE], {
       stdio: "inherit",
     });
     const gopath = runSync("go", ["env", "GOPATH"]);
@@ -78,7 +80,7 @@ export function resolveNakBinary({ autoInstall = true } = {}) {
   }
 
   throw new Error(
-    "nak binary not found. Install via `go install github.com/fiatjaf/nak@latest`.",
+    `nak binary not found. Install via \`go install ${PINNED_NAK_MODULE}\`.`,
   );
 }
 
@@ -140,12 +142,13 @@ async function waitForRelayReady(httpUrl, { timeoutMs = 20000, label = "relay" }
   throw new Error(`Timed out waiting for ${label} at ${httpUrl}: ${lastError}`);
 }
 
-async function spawnChaosRelay() {
+async function spawnChaosRelay({ onSpawn } = {}) {
   const bin = ensureChaosRelayBinary();
   const child = spawn(bin, ["-host", "127.0.0.1", "-port", "0"], {
     cwd: CHAOS_DIR,
     stdio: ["ignore", "pipe", "pipe"],
   });
+  onSpawn?.(child);
 
   let stderrBuf = "";
   child.stderr.on("data", (chunk) => {
@@ -273,13 +276,14 @@ export async function startLab({ autoInstallNak = true } = {}) {
   process.on("SIGTERM", onSignal);
 
   try {
-    // 1. Start Docker relays (isolated compose project, ephemeral tmpfs DBs, loopback ephemeral ports)
+    // 1. Start Docker relays (isolated compose project, ephemeral tmpfs DBs, loopback ephemeral ports).
+    // Mark composeStarted BEFORE invoking `up` so partial failures always tear down created containers/networks.
+    composeStarted = true;
     execFileSync(
       "docker",
       ["compose", "-f", COMPOSE_FILE, "-p", projectName, "up", "-d"],
       { cwd: ENV_DIR, stdio: "pipe" },
     );
-    composeStarted = true;
 
     const strfryPort = parseComposePort(
       runSync("docker", [
@@ -306,9 +310,12 @@ export async function startLab({ autoInstallNak = true } = {}) {
       ]),
     );
 
-    // 2. Start local Go chaos-relay
-    const chaos = await spawnChaosRelay();
-    chaosChild = chaos.child;
+    // 2. Start local Go chaos-relay; register handle immediately on spawn so bad-banner/timeout always kills it.
+    const chaos = await spawnChaosRelay({
+      onSpawn: (child) => {
+        chaosChild = child;
+      },
+    });
 
     const relays = {
       strfry: {
@@ -405,7 +412,6 @@ export async function startLab({ autoInstallNak = true } = {}) {
           ...collectToolVersions(),
           nak: nak.version,
           images: PINNED_IMAGES,
-          chaosRelayGo: "go1.27",
         };
       },
       stop,

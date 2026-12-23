@@ -20,7 +20,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
-import { NIP_MATRIX } from "./src/data.mjs";
+import { NIP_MATRIX, SUBPATH_DOCS } from "./src/data.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -112,6 +112,62 @@ function checkAssetsAndOffline() {
   );
   if (/["']node:[a-z0-9/_-]+["']/.test(bundle)) {
     errors.push("guides/assets/snstr.bundle.mjs contains a node: builtin specifier");
+  }
+  if (/["']node:[a-z0-9/_-]+["']/.test(html)) {
+    errors.push("guides/index.html embedded bundle contains a node: builtin specifier");
+  }
+  if (html.includes('import("./assets/snstr.bundle.mjs")')) {
+    errors.push("guides/index.html still uses dynamic ESM import that fails over file://");
+  }
+
+  return errors;
+}
+
+function checkScorecardParity() {
+  const errors = [];
+  const scorecardPath = path.join(REPO_ROOT, "evals", "scorecard.json");
+  if (!fs.existsSync(scorecardPath)) return errors;
+
+  const scorecard = JSON.parse(fs.readFileSync(scorecardPath, "utf8"));
+  const expectedCommitShort = String(scorecard.commit ?? "").slice(0, 8);
+  if (!expectedCommitShort) {
+    errors.push("evals/scorecard.json is missing a commit field");
+    return errors;
+  }
+
+  const html = fs.readFileSync(path.join(GUIDES_DIR, "index.html"), "utf8");
+  const guideMd = fs.readFileSync(path.join(GUIDES_DIR, "GUIDE.md"), "utf8");
+
+  const htmlHeroCommit = html.match(/commit\s+([0-9a-f]{7,40})/)?.[1] ?? null;
+  const htmlFooterCommit =
+    html.match(/Built from commit <code>([0-9a-f]{7,40})<\/code>/)?.[1] ?? null;
+  const mdCommit = guideMd.match(/commit\s+`([0-9a-f]{7,40})`/)?.[1] ?? null;
+
+  if (htmlHeroCommit !== expectedCommitShort) {
+    errors.push(
+      `guides/index.html hero commit (${htmlHeroCommit}) does not match evals/scorecard.json commit (${expectedCommitShort})`,
+    );
+  }
+  if (htmlFooterCommit !== expectedCommitShort) {
+    errors.push(
+      `guides/index.html footer commit (${htmlFooterCommit}) does not match evals/scorecard.json commit (${expectedCommitShort})`,
+    );
+  }
+  if (mdCommit !== expectedCommitShort) {
+    errors.push(
+      `guides/GUIDE.md commit (${mdCommit}) does not match evals/scorecard.json commit (${expectedCommitShort})`,
+    );
+  }
+
+  const metricsMap = new Map(scorecard.metrics ?? []);
+  const nip19Ops = metricsMap.get("nip19_roundtrip_ops_sec");
+  if (typeof nip19Ops === "number" && Number.isFinite(nip19Ops)) {
+    const expectedOpsText = `${Number(nip19Ops).toLocaleString("en-US")} ops/s`;
+    if (!html.includes(expectedOpsText)) {
+      errors.push(
+        `guides/index.html metrics stale: expected "${expectedOpsText}" from evals/scorecard.json`,
+      );
+    }
   }
 
   return errors;
@@ -298,7 +354,50 @@ async function checkDocsSnippetsAndDocRot(pkg) {
     }
   }
 
-  // 2. Scan README.md and all src/*/README.md for stale 0.x API usage inside fenced TS blocks
+  // 2. Validate SUBPATH_DOCS[*].keyExports and NIP_MATRIX[*].symbols against real dist/ runtime + .d.ts exports
+  let checkedMetadataExports = 0;
+  for (const [key, info] of Object.entries(SUBPATH_DOCS)) {
+    if (key === "./nip07-ambient") continue;
+    const exported = await getExportedNamesForSubpath(info.importPath);
+    if (!exported) {
+      errors.push(`SUBPATH_DOCS["${key}"] references unknown subpath "${info.importPath}"`);
+      continue;
+    }
+    for (const symName of info.keyExports ?? []) {
+      checkedMetadataExports += 1;
+      if (!exported.has(symName)) {
+        errors.push(
+          `SUBPATH_DOCS["${key}"] (${info.importPath}) lists non-existent export "${symName}"`,
+        );
+      }
+    }
+  }
+
+  for (const item of NIP_MATRIX) {
+    const subpaths = item.subpath
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const unionExports = new Set();
+    for (const spec of subpaths) {
+      const exported = await getExportedNamesForSubpath(spec);
+      if (!exported) {
+        errors.push(`NIP_MATRIX[${item.nip}] references unknown subpath "${spec}"`);
+        continue;
+      }
+      for (const name of exported) unionExports.add(name);
+    }
+    for (const symName of item.symbols ?? []) {
+      checkedMetadataExports += 1;
+      if (!unionExports.has(symName)) {
+        errors.push(
+          `NIP_MATRIX[${item.nip}] lists symbol "${symName}" not exported by ${item.subpath}`,
+        );
+      }
+    }
+  }
+
+  // 3. Scan README.md and all src/*/README.md for stale 0.x API usage inside fenced TS blocks
   const docFiles = [
     path.join(REPO_ROOT, "README.md"),
     ...walkFiles(path.join(REPO_ROOT, "src")).filter(
@@ -319,7 +418,13 @@ async function checkDocsSnippetsAndDocRot(pkg) {
     }
   }
 
-  return { errors, checkedBlocks, checkedImports, checkedReadmes: docFiles.length };
+  return {
+    errors,
+    checkedBlocks,
+    checkedImports,
+    checkedMetadataExports,
+    checkedReadmes: docFiles.length,
+  };
 }
 
 class CdpSession {
@@ -535,14 +640,14 @@ async function runArdiaBrowserQa({ screenshotsDir }) {
       }
     });
 
-    async function loadAtViewport(width, height, mobile) {
+    async function loadAtViewport(width, height, mobile, targetUrl = guideUrl) {
       await cdp.send("Emulation.setDeviceMetricsOverride", {
         width,
         height,
         deviceScaleFactor: mobile ? 2 : 1,
         mobile,
       });
-      await cdp.send("Page.navigate", { url: guideUrl });
+      await cdp.send("Page.navigate", { url: targetUrl });
 
       // Wait for playground ready + fonts ready
       const deadline = Date.now() + 12000;
@@ -552,12 +657,12 @@ async function runArdiaBrowserQa({ screenshotsDir }) {
         if (ready) break;
         const loadErr = await cdp.eval(`window.__SNSTR_PLAYGROUND_ERROR__ || ""`);
         if (loadErr) {
-          throw new Error(`Playground failed to load: ${loadErr}`);
+          throw new Error(`Playground failed to load (${targetUrl}): ${loadErr}`);
         }
         await sleep(80);
       }
       if (!ready) {
-        throw new Error(`Timed out waiting for __SNSTR_PLAYGROUND_READY__ at ${width}x${height}`);
+        throw new Error(`Timed out waiting for __SNSTR_PLAYGROUND_READY__ at ${width}x${height} (${targetUrl})`);
       }
       await cdp.eval(`document.fonts.ready.then(() => true)`);
       await sleep(100);
@@ -574,9 +679,29 @@ async function runArdiaBrowserQa({ screenshotsDir }) {
     }
 
     // ------------------------------------------------------------------
-    // 1. Desktop (1440x900) checks + full live playground interaction
+    // 0. Direct file:// offline load check (WITHOUT --allow-file-access-from-files)
     // ------------------------------------------------------------------
-    await loadAtViewport(1440, 900, false);
+    const fileGuideUrl = pathToFileURL(path.join(GUIDES_DIR, "index.html")).href;
+    await loadAtViewport(1440, 900, false, fileGuideUrl);
+    const fileProtocolCheck = await cdp.eval(`(async () => {
+      document.getElementById("btn-sign").click();
+      await new Promise((r) => setTimeout(r, 120));
+      return {
+        protocol: location.protocol,
+        ready: Boolean(window.__SNSTR_PLAYGROUND_READY__),
+        error: window.__SNSTR_PLAYGROUND_ERROR__ || null,
+        statusText: document.getElementById("runtime-label")?.textContent?.trim() || "",
+        sigBadge: document.getElementById("out-sig-badge")?.textContent?.trim() || "",
+        nip19Badge: document.getElementById("out-nip19-badge")?.textContent?.trim() || "",
+        nip44Badge: document.getElementById("out-nip44-badge")?.textContent?.trim() || "",
+        eventId: document.getElementById("out-event-id")?.textContent?.trim() || "",
+      };
+    })()`);
+
+    // ------------------------------------------------------------------
+    // 1. Desktop (1440x900) http:// checks + full live playground interaction
+    // ------------------------------------------------------------------
+    await loadAtViewport(1440, 900, false, guideUrl);
 
     const desktopLayout = await cdp.eval(`(() => {
       const imgs = Array.from(document.querySelectorAll("img"));
@@ -724,6 +849,7 @@ async function runArdiaBrowserQa({ screenshotsDir }) {
       consoleErrors,
       pageErrors,
       externalRequests,
+      fileProtocolCheck,
       desktopLayout,
       filterCheck,
       nip01Live,
@@ -774,6 +900,9 @@ async function main() {
   const assetErrors = checkAssetsAndOffline();
   errors.push(...assetErrors);
 
+  // 1b. Built guide vs evals/scorecard.json commit & metrics parity
+  errors.push(...checkScorecardParity());
+
   // 2. Scrub check
   const scrubErrors = checkScrub();
   errors.push(...scrubErrors);
@@ -822,6 +951,20 @@ async function main() {
 
     const hex64 = /^[0-9a-f]{64}$/;
     const hex128 = /^[0-9a-f]{128}$/;
+
+    const fp = browserRes.fileProtocolCheck;
+    if (
+      !fp ||
+      fp.protocol !== "file:" ||
+      fp.ready !== true ||
+      fp.error ||
+      !fp.sigBadge.includes("Verified") ||
+      fp.nip19Badge !== "Round-Trip Verified" ||
+      fp.nip44Badge !== "NIP-44 + NIP-17 Verified" ||
+      !hex64.test(fp.eventId)
+    ) {
+      errors.push(`Direct file:// offline load check failed: ${JSON.stringify(fp)}`);
+    }
 
     const n01 = browserRes.nip01Live;
     if (
@@ -887,7 +1030,10 @@ async function main() {
     `  - Completeness: ${Object.keys(pkg.exports).length} subpath exports, ${NIP_MATRIX.length} NIPs, all linked examples present`,
   );
   console.log(
-    `  - Docs & 0.x rot check: ${docsRes.checkedBlocks} guide TS blocks (${docsRes.checkedImports} imported symbols verified against dist/), ${docsRes.checkedReadmes} READMEs scanned (0 removed 0.x APIs)`,
+    `  - Docs & 0.x rot check: ${docsRes.checkedBlocks} guide TS blocks (${docsRes.checkedImports} imported symbols + ${docsRes.checkedMetadataExports} metadata exports verified against dist/), ${docsRes.checkedReadmes} READMEs scanned (0 removed 0.x APIs)`,
+  );
+  console.log(
+    `  - Ardia file:// (offline, no --allow-file-access-from-files): ready=${browserRes.fileProtocolCheck.ready}, NIP-01=${browserRes.fileProtocolCheck.sigBadge}, NIP-19=${browserRes.fileProtocolCheck.nip19Badge}, NIP-44/17=${browserRes.fileProtocolCheck.nip44Badge}`,
   );
   console.log(
     `  - Ardia Desktop (1440x900): 0 console/page errors, 0 external requests, scrollWidth=${browserRes.desktopLayout.scrollWidth}/${browserRes.desktopLayout.innerWidth}, 4/4 inline SVGs, 23 NIPs (filter -> ${browserRes.filterCheck.visibleAfterSearch} -> ${browserRes.filterCheck.visibleAfterReset})`,

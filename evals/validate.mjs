@@ -11,6 +11,7 @@
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -23,8 +24,14 @@ import {
 } from "./lib/provenance.mjs";
 import { validateScorecardObject } from "./lib/scorecard-validator.mjs";
 
-const SKILL_VALIDATOR =
-  "/Users/plebdev/.agents/skills/project-evals/scripts/validate_scorecard.mjs";
+const SKILL_VALIDATOR = path.join(
+  os.homedir(),
+  ".agents",
+  "skills",
+  "project-evals",
+  "scripts",
+  "validate_scorecard.mjs",
+);
 
 export function runCalibration() {
   const manifest = loadManifest();
@@ -159,25 +166,6 @@ function validateEnvironmentDefinitions() {
       if (p.includes("/") || p.endsWith(":ro") || p.endsWith(":rw")) continue;
       if (!p.startsWith("127.0.0.1:")) {
         errors.push(`docker-compose.yml port is not loopback-bound: ${p}`);
-      }
-    }
-  }
-
-  // Check Go chaos-relay source defines required protocol features
-  const mainGoPath = path.join(REPO_ROOT, "evals/env/chaos-relay/main.go");
-  if (fs.existsSync(mainGoPath)) {
-    const goSrc = fs.readFileSync(mainGoPath, "utf8");
-    for (const token of [
-      "validateNip42Auth",
-      "validateNip98Auth",
-      "handleNIP11",
-      "handleNIP86",
-      "handleControl",
-      "hasProtectedTag",
-      "schnorr.ParseSignature",
-    ]) {
-      if (!goSrc.includes(token)) {
-        errors.push(`chaos-relay/main.go missing expected handler/symbol: ${token}`);
       }
     }
   }

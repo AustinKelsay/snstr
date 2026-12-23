@@ -136,6 +136,12 @@ type BlockedIPEntry struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+type subState struct {
+	filters   []NostrFilter
+	gen       uint64
+	eoseTimer *time.Timer
+}
+
 type clientSession struct {
 	id            string
 	conn          *websocket.Conn
@@ -144,9 +150,32 @@ type clientSession struct {
 	challenge     string
 	challengeSent bool
 	authedPubkeys map[string]bool
-	subs          map[string][]NostrFilter
+	subs          map[string]*subState
+	subSeq        uint64
 	eventsSeen    int
 	closed        bool
+}
+
+func (c *clientSession) retireSubLocked(subID string) {
+	if existing, ok := c.subs[subID]; ok {
+		if existing.eoseTimer != nil {
+			existing.eoseTimer.Stop()
+			existing.eoseTimer = nil
+		}
+		delete(c.subs, subID)
+	}
+}
+
+func (c *clientSession) cleanupSubs() {
+	c.mu.Lock()
+	for id, st := range c.subs {
+		if st.eoseTimer != nil {
+			st.eoseTimer.Stop()
+			st.eoseTimer = nil
+		}
+		delete(c.subs, id)
+	}
+	c.mu.Unlock()
 }
 
 func (c *clientSession) sendJSON(v any) error {
@@ -565,9 +594,9 @@ func (r *ChaosRelay) broadcastEvent(ev NostrEvent) {
 	for _, s := range sessions {
 		s.mu.Lock()
 		var matchedSubs []string
-		for subID, filters := range s.subs {
-			for i := range filters {
-				if matchesFilter(&ev, &filters[i]) {
+		for subID, st := range s.subs {
+			for i := range st.filters {
+				if matchesFilter(&ev, &st.filters[i]) {
 					matchedSubs = append(matchedSubs, subID)
 					break
 				}
@@ -1060,7 +1089,7 @@ func (r *ChaosRelay) handleWebSocket(w http.ResponseWriter, req *http.Request) {
 		conn:          conn,
 		challenge:     randomHex(16),
 		authedPubkeys: make(map[string]bool),
-		subs:          make(map[string][]NostrFilter),
+		subs:          make(map[string]*subState),
 	}
 
 	r.mu.Lock()
@@ -1069,6 +1098,7 @@ func (r *ChaosRelay) handleWebSocket(w http.ResponseWriter, req *http.Request) {
 	r.mu.Unlock()
 
 	defer func() {
+		session.cleanupSubs()
 		session.closeNow()
 		r.mu.Lock()
 		delete(r.sessions, session.id)
@@ -1209,7 +1239,10 @@ func (r *ChaosRelay) handleWebSocket(w http.ResponseWriter, req *http.Request) {
 				continue
 			}
 
+			// Immediately retire any prior subscription with the same subID and stop its
+			// pending delayed-EOSE timer before evaluating auth/refusal rules.
 			session.mu.Lock()
+			session.retireSubLocked(subID)
 			isAuthedAny := len(session.authedPubkeys) > 0
 			challengeSent := session.challengeSent
 			session.mu.Unlock()
@@ -1246,7 +1279,12 @@ func (r *ChaosRelay) handleWebSocket(w http.ResponseWriter, req *http.Request) {
 			}
 
 			session.mu.Lock()
-			session.subs[subID] = filters
+			session.subSeq++
+			gen := session.subSeq
+			session.subs[subID] = &subState{
+				filters: filters,
+				gen:     gen,
+			}
 			session.mu.Unlock()
 
 			matches := r.queryEvents(filters)
@@ -1256,17 +1294,30 @@ func (r *ChaosRelay) handleWebSocket(w http.ResponseWriter, req *http.Request) {
 
 			if cfg.EoseDelayMs > 0 {
 				delay := time.Duration(cfg.EoseDelayMs) * time.Millisecond
-				go func(id string, d time.Duration) {
-					time.Sleep(d)
-					session.mu.Lock()
-					_, active := session.subs[id]
-					session.mu.Unlock()
-					if active {
-						_ = session.sendJSON([]any{"EOSE", id})
-					}
-				}(subID, delay)
+				session.mu.Lock()
+				if cur, ok := session.subs[subID]; ok && cur.gen == gen {
+					cur.eoseTimer = time.AfterFunc(delay, func() {
+						session.mu.Lock()
+						activeCur, stillActive := session.subs[subID]
+						shouldSend := stillActive && activeCur.gen == gen
+						if shouldSend {
+							activeCur.eoseTimer = nil
+						}
+						session.mu.Unlock()
+						if shouldSend {
+							_ = session.sendJSON([]any{"EOSE", subID})
+						}
+					})
+				}
+				session.mu.Unlock()
 			} else {
-				_ = session.sendJSON([]any{"EOSE", subID})
+				session.mu.Lock()
+				cur, stillActive := session.subs[subID]
+				shouldSend := stillActive && cur.gen == gen
+				session.mu.Unlock()
+				if shouldSend {
+					_ = session.sendJSON([]any{"EOSE", subID})
+				}
 			}
 
 		case "CLOSE":
@@ -1279,7 +1330,7 @@ func (r *ChaosRelay) handleWebSocket(w http.ResponseWriter, req *http.Request) {
 				continue
 			}
 			session.mu.Lock()
-			delete(session.subs, subID)
+			session.retireSubLocked(subID)
 			session.mu.Unlock()
 
 		default:

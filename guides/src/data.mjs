@@ -6,8 +6,8 @@
 export const SUBPATH_DOCS = {
   ".": {
     importPath: "snstr",
-    summary: "Full canonical universal public surface (all core classes and 23 NIP modules)",
-    keyExports: ["createClient", "NostrClient", "RelayPool", "Relay", "LocalKeySigner", "generateKeypair"],
+    summary: "Full canonical universal public surface (all core classes, WebSocket override helpers, and 23 NIP modules)",
+    keyExports: ["createClient", "NostrClient", "RelayPool", "Relay", "LocalKeySigner", "generateKeypair", "useWebSocketImplementation", "resetWebSocketImplementation", "isValidAuthUrl"],
   },
   "./crypto": {
     importPath: "snstr/crypto",
@@ -42,7 +42,7 @@ export const SUBPATH_DOCS = {
   "./relay": {
     importPath: "snstr/relay",
     summary: "Single-relay WebSocket client implementing RelayInterface with reconnect and AbortSignal",
-    keyExports: ["Relay", "useWebSocketImplementation", "resetWebSocketImplementation"],
+    keyExports: ["Relay"],
   },
   "./pool": {
     importPath: "snstr/pool",
@@ -127,7 +127,7 @@ export const SUBPATH_DOCS = {
   "./nip46": {
     importPath: "snstr/nip46",
     summary: "NIP-46 Nostr Connect remote signer bunker and client (universal browser/Node/Bun)",
-    keyExports: ["NostrRemoteSignerClient", "NostrRemoteSignerBunker", "NIP46Method", "isValidAuthUrl"],
+    keyExports: ["NostrRemoteSignerClient", "NostrRemoteSignerBunker", "NIP46Method", "parseConnectionString", "buildConnectionString"],
   },
   "./nip47": {
     importPath: "snstr/nip47",

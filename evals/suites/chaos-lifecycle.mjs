@@ -15,7 +15,8 @@ import { generateKeypair } from "../../dist/utils/crypto.js";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const ARDIA_BIN =
-  process.env.CHROME_BIN || "/Users/plebdev/.local/bin/ardia-automation";
+  process.env.CHROME_BIN ||
+  path.join(os.homedir(), ".local", "bin", "ardia-automation");
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));

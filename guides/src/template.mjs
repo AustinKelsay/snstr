@@ -1,6 +1,7 @@
 /**
  * HTML template renderer for `guides/index.html`.
- * Produces a 100% offline, self-contained interactive guide page importing `./assets/snstr.bundle.mjs`.
+ * Produces a 100% offline, self-contained interactive guide page with an inlined browser IIFE
+ * bundle so both `file://` and `http://` execute cleanly without CORS or network requests.
  */
 
 import { DIAGRAMS } from "./diagrams.mjs";
@@ -20,7 +21,14 @@ function getMetric(scorecard, key) {
   return row ? row[1] : null;
 }
 
-export function renderHtml({ pkg, scorecard, evalManifest, vectors, stylesCss }) {
+export function renderHtml({
+  pkg,
+  scorecard,
+  evalManifest,
+  vectors,
+  stylesCss,
+  inlineBundleJs = "",
+}) {
   const exportKeys = Object.keys(pkg.exports);
   const gatesPassed = scorecard?.gates?.passed ?? 0;
   const gatesFailed = scorecard?.gates?.failed ?? 0;
@@ -125,6 +133,10 @@ export function renderHtml({ pkg, scorecard, evalManifest, vectors, stylesCss })
     .join("\n");
 
   const playgroundVectorsJson = JSON.stringify(vectors).replace(/</g, "\\u003c");
+  const safeInlineBundleJs = String(inlineBundleJs).replace(
+    /<\/script/gi,
+    "<\\/script",
+  );
 
   return `<!doctype html>
 <html lang="en" data-theme="dark">
@@ -209,7 +221,7 @@ ${stylesCss}
             <div class="section-kicker">Interactive Proof Surface</div>
             <h2>Live Browser Playground</h2>
             <p class="section-desc">
-              Every operation below executes the real compiled universal ESM bundle (<code>./assets/snstr.bundle.mjs</code>) offline inside your browser using native WebCrypto and <code>@noble/*</code> v2.
+              Every operation below executes the real compiled browser bundle (inlined offline from <code>dist/index.js</code> so <code>file://</code> and <code>http://</code> both work without CORS; standalone ESM also published at <code>./assets/snstr.bundle.mjs</code>) inside your browser using native WebCrypto and <code>@noble/*</code> v2.
             </p>
           </div>
         </div>
@@ -223,7 +235,7 @@ ${stylesCss}
             </div>
             <div class="runtime-status" data-testid="playground-status">
               <span class="status-dot" id="runtime-dot"></span>
-              <span id="runtime-label">Loading snstr.bundle.mjs...</span>
+              <span id="runtime-label">Loading offline SNSTR bundle...</span>
             </div>
           </div>
 
@@ -544,7 +556,11 @@ ${stylesCss}
     </div>
   </footer>
 
-  <script type="module">
+  <script>
+${safeInlineBundleJs}
+  </script>
+  <script>
+  (async () => {
     const VECTORS = ${playgroundVectorsJson};
 
     // Theme toggle
@@ -620,12 +636,15 @@ ${stylesCss}
       btn.addEventListener("click", () => activateTab(btn.getAttribute("data-tab")));
     });
 
-    // Load bundled universal SNSTR ESM
+    // Load embedded universal SNSTR browser bundle (works on both file:// and http://)
     const runtimeDot = document.getElementById("runtime-dot");
     const runtimeLabel = document.getElementById("runtime-label");
 
     try {
-      const snstr = await import("./assets/snstr.bundle.mjs");
+      const snstr = window.__SNSTR__;
+      if (!snstr || typeof snstr.generateKeypair !== "function") {
+        throw new Error("Embedded SNSTR browser bundle failed to initialize window.__SNSTR__");
+      }
       window.snstr = snstr;
 
       let sessionKeys = await snstr.generateKeypair();
@@ -791,13 +810,14 @@ ${stylesCss}
       await runNip44AndNip17();
 
       runtimeDot.classList.add("ready");
-      runtimeLabel.textContent = "Live ESM ready (snstr v${escapeHtml(pkg.version)})";
+      runtimeLabel.textContent = "Live offline runtime ready (snstr v${escapeHtml(pkg.version)})";
       window.__SNSTR_PLAYGROUND_READY__ = true;
     } catch (err) {
       runtimeLabel.textContent = "Bundle load failed: " + (err && err.message ? err.message : String(err));
       window.__SNSTR_PLAYGROUND_ERROR__ = String(err && err.stack ? err.stack : err);
       console.error("SNSTR playground initialization error:", err);
     }
+  })();
   </script>
 </body>
 </html>

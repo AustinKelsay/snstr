@@ -145,7 +145,7 @@ ${subpathsMd}
 
 \`\`\`bash
 npm run build           # Compile dist/ ESM + declarations
-npm run guides:build    # Bundle guides/assets/snstr.bundle.mjs + render index.html, GUIDE.md, llms.txt
+npm run guides:build    # Bundle offline browser playground + guides/assets/snstr.bundle.mjs + render index.html, GUIDE.md, llms.txt
 npm run guides:qa       # Verify exports, 0.x scrub, and run Ardia desktop/mobile + live playground checks
 npm run eval:validate   # Offline adversarial grader calibration & scorecard schema validation
 npm run eval:run        # Live Hermetic Local Relay Lab (strfry, nostr-rs-relay, chaos-relay, nak, Ardia)
@@ -222,6 +222,12 @@ for await (const event of client.stream([{ kinds: [1], limit: 5 }], { closeOnEos
 ## Browser NIP-07, NIP-44 v2, NIP-17, NIP-19/21, NIP-46, NIP-47 Snippets
 
 \`\`\`ts
+// Shared keypairs & connection URI for the snippets below
+import { generateKeypair } from "snstr/crypto";
+const { privateKey: alicePriv, publicKey: alicePub } = await generateKeypair();
+const { privateKey: bobPriv, publicKey: bobPub } = await generateKeypair();
+const bunkerUri = "bunker://<remote-signer-pubkey>?relay=wss://relay.example.com";
+
 // NIP-07 browser extension signer
 import { createClient } from "snstr/client";
 import { Nip07Signer } from "snstr/signer";
@@ -255,6 +261,7 @@ const remoteClient = createClient({ relays: ["wss://relay.example.com"], signer:
 import { NostrRelay } from "snstr/testing";
 const testRelay = new NostrRelay(0, { requireAuth: false });
 await testRelay.start();
+void [browserClient, plain, rumor, decoded, userPubkey, remoteClient, encodeEvent, decode, filterEntity];
 \`\`\`
 
 ## All ${exportKeys.length} Subpath Exports (package.json)

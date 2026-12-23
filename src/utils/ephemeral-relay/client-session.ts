@@ -148,6 +148,8 @@ class ClientSession implements RelaySession {
     string,
     ReturnType<typeof setTimeout>
   >;
+  private readonly _subGenerations: Map<string, number>;
+  private _subGeneration = 0;
   private _authChallengeSent = false;
   private _resolveClosed!: () => void;
   private _cleaned = false;
@@ -167,6 +169,7 @@ class ClientSession implements RelaySession {
     this._authChallenge = bytesToHex(randomBytes(16));
     this._authenticatedPubkeys = new Set();
     this._pendingEoseTimers = new Map();
+    this._subGenerations = new Map();
     this._socket = socket;
     this._subs = new Set();
 
@@ -235,6 +238,7 @@ class ClientSession implements RelaySession {
         clearTimeout(timer);
       }
       this._pendingEoseTimers.clear();
+      this._subGenerations.clear();
 
       // First remove all subscriptions associated with this client
       for (const subId of this._subs) {
@@ -557,6 +561,17 @@ class ClientSession implements RelaySession {
       return;
     }
 
+    // Per NIP-01, a REQ with an existing subscriptionId replaces the previous
+    // subscription. Retire it and cancel any pending delayed EOSE immediately
+    // before evaluating auth or fault-refusal hooks so a refused replacement
+    // never retains the old subscription or fires a stale EOSE.
+    if (
+      this._subs.has(subscriptionId) ||
+      this._pendingEoseTimers.has(subscriptionId)
+    ) {
+      this.remSub(subscriptionId);
+    }
+
     if (this._host.requireAuth() && this._authenticatedPubkeys.size === 0) {
       if (!this._authChallengeSent) {
         this.sendAuthChallenge();
@@ -588,8 +603,8 @@ class ClientSession implements RelaySession {
     this.log.client("received subscription request:", subscriptionId);
     this.log.debug("filters:", filters);
 
-    // Add subscription
-    this.addSub(subscriptionId, ...filters);
+    // Add subscription with a fresh generation token
+    const generation = this.addSub(subscriptionId, ...filters);
 
     // For each filter
     let count = 0;
@@ -625,8 +640,14 @@ class ClientSession implements RelaySession {
     }
     if (delayEoseMs > 0) {
       const timer = setTimeout(() => {
-        this._pendingEoseTimers.delete(subscriptionId);
-        if (!this._cleaned && this._subs.has(subscriptionId)) {
+        if (this._pendingEoseTimers.get(subscriptionId) === timer) {
+          this._pendingEoseTimers.delete(subscriptionId);
+        }
+        if (
+          !this._cleaned &&
+          this._subs.has(subscriptionId) &&
+          this._subGenerations.get(subscriptionId) === generation
+        ) {
           this.send(["EOSE", subscriptionId] as NostrEoseMessage);
         }
       }, delayEoseMs);
@@ -657,14 +678,17 @@ class ClientSession implements RelaySession {
     };
   }
 
-  addSub(subscriptionId: string, ...filters: NostrFilter[]) {
+  addSub(subscriptionId: string, ...filters: NostrFilter[]): number {
     const uid = `${this.sid}/${subscriptionId}`;
+    const generation = ++this._subGeneration;
     this.host.subscriptions().set(uid, {
       filters,
       instance: this,
       subscriptionId,
     });
     this._subs.add(subscriptionId);
+    this._subGenerations.set(subscriptionId, generation);
+    return generation;
   }
 
   remSub(subId: string) {
@@ -674,6 +698,7 @@ class ClientSession implements RelaySession {
         clearTimeout(pendingTimer);
         this._pendingEoseTimers.delete(subId);
       }
+      this._subGenerations.delete(subId);
       const uid = `${this.sid}/${subId}`;
       this.host.subscriptions().delete(uid);
       this._subs.delete(subId);

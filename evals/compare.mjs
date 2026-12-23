@@ -3,7 +3,7 @@
  * Strict provenance-checked comparison against evals/baseline.json.
  *
  * Refuses apples-to-oranges comparisons whenever suiteDigest, graderDigest,
- * or the evaluated hard-gate set differs (unless `--force` is passed).
+ * envDigest, consumerRevision, or the evaluated hard-gate set differs (unless `--force` is passed).
  */
 
 import fs from "node:fs";
@@ -74,6 +74,19 @@ function main() {
   if (baseline.digests?.graderDigest !== candidate.digests?.graderDigest) {
     mismatches.push(
       `graderDigest mismatch (baseline=${baseline.digests?.graderDigest?.slice(0, 12)}, candidate=${candidate.digests?.graderDigest?.slice(0, 12)})`,
+    );
+  }
+  if (baseline.digests?.envDigest !== candidate.digests?.envDigest) {
+    mismatches.push(
+      `envDigest mismatch (baseline=${baseline.digests?.envDigest?.slice(0, 12)}, candidate=${candidate.digests?.envDigest?.slice(0, 12)})`,
+    );
+  }
+  if (
+    (baseline.digests?.consumerRevision || candidate.digests?.consumerRevision) &&
+    baseline.digests?.consumerRevision !== candidate.digests?.consumerRevision
+  ) {
+    mismatches.push(
+      `consumerRevision mismatch (baseline=${baseline.digests?.consumerRevision ?? "missing"}, candidate=${candidate.digests?.consumerRevision ?? "missing"})`,
     );
   }
   const baseGates = Object.keys(baseline.gateStates ?? {}).sort();

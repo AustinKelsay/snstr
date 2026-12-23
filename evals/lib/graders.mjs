@@ -518,12 +518,27 @@ export function gradeBenchmarks(obs) {
   );
 
   const poolM = isObj(o.pool) ? o.pool : {};
+  const acceptedByRelay = isObj(poolM.fanInPublishAcceptedByRelay)
+    ? poolM.fanInPublishAcceptedByRelay
+    : {};
+  const fetchedByRelay = isObj(poolM.fanInPerRelayFetched)
+    ? poolM.fanInPerRelayFetched
+    : {};
+  const all3Published = ["strfry", "nostrRs", "chaos"].every(
+    (name) => acceptedByRelay[name] === 20,
+  );
+  const all3Stored = ["strfry", "nostrRs", "chaos"].every(
+    (name) => fetchedByRelay[name] === 20,
+  );
   const poolOk =
     poolM.burstAttempted === 50 &&
     poolM.burstAccepted === 50 &&
     isFiniteNum(poolM.strfry_burst_50_ms) &&
     poolM.strfry_burst_50_ms > 0 &&
     poolM.fanInExpected === 20 &&
+    poolM.fanInPublishOkCount === 20 &&
+    all3Published &&
+    all3Stored &&
     poolM.fanInReceived === 20 &&
     poolM.fanInDuplicates === 0 &&
     isFiniteNum(poolM.fanin_3relay_dedupe_ms) &&
@@ -533,8 +548,8 @@ export function gradeBenchmarks(obs) {
       "strfry_burst_and_fanin_dedupe",
       poolOk,
       poolOk
-        ? `strfry burst 50/50 (${Math.round(poolM.strfry_burst_50_ms)}ms) and 3-relay fan-in 20/20 with 0 duplicates (${Math.round(poolM.fanin_3relay_dedupe_ms)}ms)`
-        : "strfry burst publish or 3-relay fan-in deduplication failed exact count invariants",
+        ? `strfry burst 50/50 (${Math.round(poolM.strfry_burst_50_ms)}ms) and 3-relay fan-in 20/20 across all 3 relays with 0 duplicates (${Math.round(poolM.fanin_3relay_dedupe_ms)}ms)`
+        : `strfry burst publish or 3-relay fan-in deduplication failed exact invariants (burst=${poolM.burstAccepted}/${poolM.burstAttempted}, publishOk=${poolM.fanInPublishOkCount}/20, acceptedByRelay=${JSON.stringify(acceptedByRelay)}, perRelayFetched=${JSON.stringify(fetchedByRelay)}, merged=${poolM.fanInReceived}/20, dupes=${poolM.fanInDuplicates})`,
     ),
   );
 
