@@ -187,6 +187,9 @@ if (missingInTarball.length > 0) {
 
 // Install packed tarball in isolated temp consumer and verify ESM runtime + TS types
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "snstr-v1-pack-verify-"));
+const nonDryRunEnv = { ...process.env };
+delete nonDryRunEnv.npm_config_dry_run;
+delete nonDryRunEnv.NPM_CONFIG_DRY_RUN;
 try {
   const packOut = execFileSync(
     "npm",
@@ -199,7 +202,12 @@ try {
       "--pack-destination",
       tempDir,
     ],
-    { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+    {
+      cwd: repoRoot,
+      env: nonDryRunEnv,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+    },
   );
   const tarball = path.join(tempDir, JSON.parse(packOut)[0].filename);
 
@@ -218,7 +226,7 @@ try {
       cacheDir,
       tarball,
     ],
-    { cwd: tempDir, stdio: "pipe" },
+    { cwd: tempDir, env: nonDryRunEnv, stdio: "pipe" },
   );
 
   // Runtime ESM import verification across ALL universal subpaths with globalThis.process deleted
