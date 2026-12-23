@@ -24,6 +24,7 @@ import { GRADERS } from "./lib/graders.mjs";
 import {
   checkDistFreshness,
   computeDistDigest,
+  computeDistStatStamp,
   computeProvenanceDigests,
   EVALS_DIR,
   getGitCommit,
@@ -108,6 +109,7 @@ async function main() {
   const digests = computeProvenanceDigests();
   const distFreshness = checkDistFreshness();
   const distDigest = digests.distDigest ?? null;
+  const distStatStamp = computeDistStatStamp();
   const commit = getGitCommit();
   const dirty = isGitDirty();
   const workingTreeDigest = dirty ? getWorkingTreeDigest() : "clean";
@@ -172,10 +174,18 @@ async function main() {
   const suiteResults = {};
   let distChangedDuringRun = false;
 
+  const checkDistSnapshot = () => {
+    const curDigest = computeDistDigest();
+    const curStatStamp = computeDistStatStamp();
+    return {
+      curDigest,
+      changed: curDigest !== distDigest || curStatStamp !== distStatStamp,
+    };
+  };
+
   try {
-    // Recompute dist digest after lab startup to catch mid-boot rebuilds
-    const postLabDistDigest = computeDistDigest();
-    if (postLabDistDigest !== distDigest) {
+    // Recompute dist digest and file metadata stamp after lab startup to catch mid-boot rebuilds
+    if (checkDistSnapshot().changed) {
       distChangedDuringRun = true;
       console.warn(
         "[eval:run] WARNING: dist/ changed during lab startup; checkpoints from prior builds will not be reused and canonical receipt writes will be refused.",
@@ -183,8 +193,9 @@ async function main() {
     }
 
     for (const suiteDef of selectedSuites) {
-      const preSuiteDistDigest = computeDistDigest();
-      if (preSuiteDistDigest !== distDigest) {
+      const preCheck = checkDistSnapshot();
+      const preSuiteDistDigest = preCheck.curDigest;
+      if (preCheck.changed) {
         distChangedDuringRun = true;
       }
       const checkpointPath = path.join(checkpointsDir, `${suiteDef.id}.json`);
@@ -261,11 +272,10 @@ async function main() {
         observation = { runtimeError };
       }
 
-      const postSuiteDistDigest = computeDistDigest();
+      const postCheck = checkDistSnapshot();
+      const postSuiteDistDigest = postCheck.curDigest;
       const suiteDistChanged =
-        distChangedDuringRun ||
-        preSuiteDistDigest !== distDigest ||
-        postSuiteDistDigest !== distDigest;
+        distChangedDuringRun || preCheck.changed || postCheck.changed;
       if (suiteDistChanged) {
         distChangedDuringRun = true;
       }
@@ -344,7 +354,16 @@ async function main() {
     `${calibration.passed}/${calibration.total}`,
   ]);
 
-  const status = totalFailed === 0 ? "pass" : "fail";
+  const finalCheck = checkDistSnapshot();
+  const buildMutated = distChangedDuringRun || finalCheck.changed;
+  const invalidReason = buildMutated
+    ? `dist/ changed during run (initial=${distDigest?.slice(0, 12) ?? "missing"}, final=${finalCheck.curDigest?.slice(0, 12) ?? "missing"})`
+    : null;
+  const status = buildMutated
+    ? "invalid"
+    : totalFailed === 0
+      ? "pass"
+      : "fail";
 
   const runRecord = {
     schema: 1,
@@ -359,6 +378,7 @@ async function main() {
     digests,
     fingerprint,
     status,
+    ...(invalidReason ? { invalidReason } : {}),
     gates: {
       passed: totalPassed,
       failed: totalFailed,
@@ -402,13 +422,14 @@ async function main() {
       );
       process.exit(1);
     }
-    const postDistDigest = computeDistDigest();
-    if (distChangedDuringRun || postDistDigest !== distDigest) {
+    if (buildMutated) {
       console.error(
-        `[eval:run] REFUSED: dist/ digest changed during run (${distDigest?.slice(0, 12)} -> ${postDistDigest?.slice(0, 12)}); refusing to write canonical scorecard/baseline.`,
+        `[eval:run] REFUSED: dist/ digest changed during run (${distDigest?.slice(0, 12)} -> ${finalCheck.curDigest?.slice(0, 12)}); refusing to write canonical scorecard/baseline.`,
       );
       process.exit(1);
     }
+  } else if (buildMutated) {
+    console.error(`[eval:run] ERROR: ${invalidReason}; run marked invalid.`);
   }
 
   const suiteWord = selectedSuites.length === 1 ? "suite" : "suites";

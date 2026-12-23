@@ -691,16 +691,14 @@ export function gradeDocsExamples(obs) {
   );
 
   const runs = Array.isArray(o.examples) ? o.examples : [];
-  const allExamplesOk =
-    runs.length >= 20 &&
-    runs.every(
-      (r) =>
-        isObj(r) &&
-        isNonEmptyStr(r.file) &&
-        r.exitCode === 0 &&
-        r.timedOut === false &&
-        isNonEmptyStr(r.stdoutSample),
-    );
+  const isExampleClean = (r) =>
+    isObj(r) &&
+    isNonEmptyStr(r.file) &&
+    r.exitCode === 0 &&
+    r.timedOut === false &&
+    isNonEmptyStr(r.stdoutSample);
+  const passedExamples = runs.filter(isExampleClean).length;
+  const allExamplesOk = runs.length >= 20 && passedExamples === runs.length;
   const liveOk =
     isObj(o.liveLabSnippet) &&
     o.liveLabSnippet.publishedOk === true &&
@@ -714,11 +712,10 @@ export function gradeDocsExamples(obs) {
       execOk,
       execOk
         ? `Executed ${runs.length}/${runs.length} examples cleanly plus live strfry snippet verification`
-        : `Example execution failed (${runs.filter((r) => r?.exitCode === 0).length}/${runs.length} passed, liveLabSnippet=${liveOk})`,
+        : `Example execution failed (${passedExamples}/${runs.length} passed, liveLabSnippet=${liveOk})`,
     ),
   );
 
-  const passedExamples = runs.filter((r) => r?.exitCode === 0).length;
   const metrics = [
     ["examples_executed", runs.length],
     ["examples_passed", passedExamples],

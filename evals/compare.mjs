@@ -64,6 +64,19 @@ function main() {
   const baseline = JSON.parse(fs.readFileSync(opts.baseline, "utf8"));
   const candidate = JSON.parse(fs.readFileSync(runPath, "utf8"));
 
+  if (baseline.status === "invalid") {
+    console.error(
+      `[eval:compare] REFUSED: baseline run is invalid (${baseline.invalidReason ?? "build changed during run"}).`,
+    );
+    process.exit(2);
+  }
+  if (candidate.status === "invalid") {
+    console.error(
+      `[eval:compare] REFUSED: candidate run is invalid (${candidate.invalidReason ?? "build changed during run"}). Re-run on a stable build.`,
+    );
+    process.exit(2);
+  }
+
   // Strict provenance check
   const mismatches = [];
   if (baseline.digests?.suiteDigest !== candidate.digests?.suiteDigest) {

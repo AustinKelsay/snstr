@@ -129,16 +129,26 @@ function computeGitWorkingTreeDigest(repoDir) {
   );
 
   // Stream-hash actual working-tree bytes for every modified/untracked path (O(1) RAM for large binaries)
+  const gitTopLevel = execFileSync(
+    "git",
+    ["rev-parse", "--show-toplevel"],
+    gitOpts,
+  ).trim();
   const changedPaths = parsePorcelainPaths(status);
   for (const rel of changedPaths) {
     const parts = rel.split("/");
     if (parts.includes(".git") || parts.includes("node_modules")) continue;
-    const abs = path.join(repoDir, rel);
-    if (!fs.existsSync(abs)) {
-      hash.update(`\nDELETED:${rel}\n`);
-      continue;
+    const abs = path.join(gitTopLevel, rel);
+    let st;
+    try {
+      st = fs.lstatSync(abs);
+    } catch (err) {
+      if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) {
+        hash.update(`\nDELETED:${rel}\n`);
+        continue;
+      }
+      throw err;
     }
-    const st = fs.lstatSync(abs);
     if (st.isSymbolicLink()) {
       hash.update(`\nLINK:${rel}\n`);
       hash.update(fs.readlinkSync(abs));
@@ -184,18 +194,45 @@ export function getWorkingTreeDigest() {
 
 export function computeDistDigest() {
   const distDir = path.join(REPO_ROOT, "dist");
-  if (!fs.existsSync(distDir) || !fs.statSync(distDir).isDirectory()) {
-    return null;
+  try {
+    if (!fs.existsSync(distDir) || !fs.statSync(distDir).isDirectory()) {
+      return null;
+    }
+    const files = walkRelFiles(distDir).sort();
+    if (files.length === 0) return null;
+    const hash = crypto.createHash("sha256");
+    for (const rel of files) {
+      hash.update(`FILE:${rel}\n`);
+      hash.update(fs.readFileSync(path.join(distDir, rel)));
+      hash.update("\n");
+    }
+    return hash.digest("hex");
+  } catch (err) {
+    if (err && err.code === "ENOENT") return null;
+    throw err;
   }
-  const files = walkRelFiles(distDir).sort();
-  if (files.length === 0) return null;
-  const hash = crypto.createHash("sha256");
-  for (const rel of files) {
-    hash.update(`FILE:${rel}\n`);
-    hash.update(fs.readFileSync(path.join(distDir, rel)));
-    hash.update("\n");
+}
+
+export function computeDistStatStamp() {
+  const distDir = path.join(REPO_ROOT, "dist");
+  try {
+    if (!fs.existsSync(distDir) || !fs.statSync(distDir).isDirectory()) {
+      return null;
+    }
+    const files = walkRelFiles(distDir).sort();
+    if (files.length === 0) return null;
+    const hash = crypto.createHash("sha256");
+    for (const rel of files) {
+      const st = fs.lstatSync(path.join(distDir, rel), { bigint: true });
+      hash.update(
+        `STAT:${rel}:${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}\n`,
+      );
+    }
+    return hash.digest("hex");
+  } catch (err) {
+    if (err && err.code === "ENOENT") return null;
+    throw err;
   }
-  return hash.digest("hex");
 }
 
 const BUILD_CONFIG_PATTERNS = [
