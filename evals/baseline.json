@@ -2,13 +2,14 @@
   "schema": 1,
   "project": "snstr",
   "environment": "hermetic-local-relay-lab-v1",
-  "commit": "3c774b9a5df7a36fa56d659b6b865a411302aacc",
-  "evaluatedAt": "2026-12-23T22:52:54.419Z",
+  "commit": "2e38aa45696bedaef4d1e9945662ed26d20359cc",
+  "evaluatedAt": "2026-12-23T23:26:34.747Z",
   "seed": "snstr-eval-v1",
   "digests": {
     "suiteDigest": "6b7573bd75a6abebc8d553c8001b8380548c6de6ba26f2edd05fd3d5c8d12e60",
     "graderDigest": "ee8e2164f64109a60e099e218a8945488eff0af9298df460d3e189388a844f1a",
-    "envDigest": "92ecba63d4c3c2d978b6b80ac8bfff032003aaeaa5888f1caea62bfb07efe929",
+    "envDigest": "1584024fcc912dfa9c364c082793d2aefe4626ae1c345894b9878536b77ef332",
+    "distDigest": "0e33a591166cfb246ae94abda89ddb88284b4b0ca034be8dcf2203f34b7a6c32",
     "consumerRevision": "15adef2b9e9399c5ae92a8753f8c7a8495e08911"
   },
   "fingerprint": {
@@ -57,39 +58,39 @@
   "metrics": [
     [
       "node_clean_exit_ms",
-      814
+      800
     ],
     [
       "bun_clean_exit_ms",
-      884
+      813
     ],
     [
       "ardia_esm_roundtrip_ms",
-      877
+      522
     ],
     [
       "sign_event_ops_sec",
-      616
+      765
     ],
     [
       "verify_sig_ops_sec",
-      1167
+      1553
     ],
     [
       "nip44_100b_ops_sec",
-      320
+      399
     ],
     [
       "nip44_4kb_ops_sec",
-      369
+      396
     ],
     [
       "nip44_64kb_ops_sec",
-      284
+      300
     ],
     [
       "nip19_roundtrip_ops_sec",
-      70335
+      67367
     ],
     [
       "strfry_burst_50_ms",
@@ -97,7 +98,7 @@
     ],
     [
       "fanin_3relay_dedupe_ms",
-      48
+      43
     ],
     [
       "sub_500_cycles_heap_delta_mb",

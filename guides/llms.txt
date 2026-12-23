@@ -3,7 +3,8 @@
 > Canonical v1.0.0 API reference for LLMs and coding agents.
 > Runtime: Pure ESM ("type": "module", "sideEffects": false), Node >= 22, Bun, Deno, browsers, React Native, Edge.
 > Cryptography: @noble/curves v2, @noble/hashes v2, @noble/ciphers v2, @scure/base v2. Zero Node built-ins in universal subpaths. Zero crypto init functions.
-> Eval status: 24/24 deterministic hard gates passing (see evals/scorecard.json).
+> Eval status: PASS (24/24 deterministic hard gates passing at commit 2e38aa45; see evals/scorecard.json).
+> Eval summary: All 24 deterministic hard gates passed across 5 suites (strfry, nostr-rs-relay, Go chaos-relay, nak oracle, Node+Bun handle-leak checks, headless Ardia browser ESM, nostr-agent-interface contract, and 27 runnable examples).
 
 ## Install
 

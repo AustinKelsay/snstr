@@ -989,9 +989,9 @@ tr:last-child td {
         <div class="eyebrow">
           <span>Verified against real relays</span>
           <span>·</span>
-          <span>24/24 eval gates passing</span>
+          <span>PASS: 24/24 eval gates passing</span>
           <span>·</span>
-          <span>commit 3c774b9a</span>
+          <span>commit 2e38aa45</span>
         </div>
         <h1>Secure Nostr Software Toolkit, proven in the browser and on real relays.</h1>
         <p class="hero-lead">
@@ -1018,8 +1018,8 @@ tr:last-child td {
             <div class="stat-label">Runnable TypeScript examples typechecked and executed cleanly</div>
           </div>
           <div class="stat-card">
-            <div class="stat-value">70,335 ops/s</div>
-            <div class="stat-label">NIP-19 round-trip throughput · NIP-44 100B: 320 ops/s</div>
+            <div class="stat-value">67,367 ops/s</div>
+            <div class="stat-label">NIP-19 round-trip throughput · NIP-44 100B: 399 ops/s</div>
           </div>
         </div>
       </div>
@@ -1546,6 +1546,9 @@ tr:last-child td {
             <h2>Filterable 23-NIP Verification Matrix</h2>
             <p class="section-desc">
               Every supported NIP maps directly to its tree-shakable subpath export, runnable example in <code>examples/</code>, and live pass status from <code>evals/scorecard.json</code>.
+            </p>
+            <p class="section-desc" id="eval-summary">
+              Latest scorecard: All 24 deterministic hard gates passed across 5 suites (strfry, nostr-rs-relay, Go chaos-relay, nak oracle, Node+Bun handle-leak checks, headless Ardia browser ESM, nostr-agent-interface contract, and 27 runnable examples).
             </p>
           </div>
         </div>
@@ -2292,7 +2295,7 @@ void [plaintext, notes, zapClient, remoteSigner];</code></pre>
 
   <footer class="footer">
     <div class="container footer-inner">
-      <div>SNSTR v1.0.0 · Built from commit <code>3c774b9a</code> · Offline-ready interactive guide</div>
+      <div>SNSTR v1.0.0 · Built from commit <code>2e38aa45</code> · Offline-ready interactive guide</div>
       <div style="display:flex; gap:14px; flex-wrap:wrap;">
         <a href="./GUIDE.md">GUIDE.md</a>
         <a href="./llms.txt">llms.txt</a>
