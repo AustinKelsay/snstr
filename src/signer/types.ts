@@ -25,8 +25,7 @@ export interface Nip07Provider {
 }
 
 export interface RemoteSigner {
-  getUserPublicKey?(): Promise<string>;
-  getPublicKey?(): Promise<string>;
+  getUserPublicKey(): Promise<string>;
   signEvent(event: EventTemplate): Promise<NostrEvent>;
   nip04Encrypt?(pubkey: string, plaintext: string): Promise<string>;
   nip04Decrypt?(pubkey: string, ciphertext: string): Promise<string>;

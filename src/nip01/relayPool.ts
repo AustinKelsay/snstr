@@ -1,4 +1,11 @@
 import { Relay } from "./relay.js";
+import {
+  getRelayDisconnectGeneration,
+  getSubscribeHooks,
+  hasRelaySubscription,
+  onRelayReplay,
+  onRelayUnsubscribe,
+} from "./relay-hooks.js";
 import { RelayRegistry } from "./relayRegistry.js";
 import {
   NostrEvent,
@@ -21,7 +28,7 @@ import {
   secureRandomHex,
   validateFilters,
 } from "../utils/security-validator.js";
-import { maybeUnref } from "../utils/timers.js";
+import { createCombinedAbortSignal, maybeUnref } from "../utils/timers.js";
 
 /**
  * Result enum for removeRelay operations to provide clear diagnostics.
@@ -69,10 +76,16 @@ export interface PoolSubscribeOptions {
   onEvent: (event: NostrEvent, relay: string) => void;
   /** Called once all active relays signal EOSE (or `eoseTimeoutMs` elapses) */
   onEose?: () => void;
+  /** Called when an individual relay explicitly signals EOSE for this subscription */
+  onRelayEose?: (relay: string) => void;
+  /** Called when this subscription is closed/removed on an individual relay (CLOSED, local unsubscribe, or disconnect) */
+  onRelayClosed?: (relay: string) => void;
   /** Called when an individual relay fails to connect or subscribe */
   onError?: (relay: string, error: Error) => void;
   /** Maximum time in ms to wait for lagging relays before firing aggregated `onEose` */
   eoseTimeoutMs?: number;
+  /** Optional grace window (ms) after the first relay confirms EOSE before resolving `subscribe()` while remaining relays continue connecting in the background */
+  eoseGraceMs?: number;
   /** Deduplicate events across relays by `event.id` (default: true) */
   dedupe?: boolean;
   /** AbortSignal to close this subscription */
@@ -194,6 +207,7 @@ export class RelayPool {
   private readonly registry: RelayRegistry;
   private readonly relayOptions: RelayConnectionOptions;
   private readonly logger: DiagnosticLogger;
+  private readonly activeSubscriptions = new Set<SubscriptionHandle>();
 
   constructor(relayUrls: string[] = [], options: RelayPoolOptions = {}) {
     this.logger = options.logger
@@ -221,6 +235,13 @@ export class RelayPool {
         });
       }
     }
+  }
+
+  /**
+   * Default connection timeout (ms) applied to relays managed by this pool.
+   */
+  public getConnectionTimeout(): number {
+    return this.relayOptions.connectionTimeout ?? 10000;
   }
 
   /**
@@ -325,8 +346,10 @@ export class RelayPool {
     relayUrls?: string[],
     options?: { signal?: AbortSignal },
   ): Promise<Map<string, boolean>> {
-    const targets = this.resolveTargetRelays(relayUrls);
     const results = new Map<string, boolean>();
+    const targets = this.resolveTargetRelays(relayUrls, (url) => {
+      results.set(url, false);
+    });
 
     await Promise.all(
       targets.map(async (url) => {
@@ -360,6 +383,10 @@ export class RelayPool {
         }
       }
     } else {
+      for (const handle of [...this.activeSubscriptions]) {
+        handle.close();
+      }
+      this.activeSubscriptions.clear();
       for (const relay of this.registry.values()) {
         relay.disconnect();
       }
@@ -392,8 +419,75 @@ export class RelayPool {
 
     await Promise.all(
       targets.map(async (url) => {
+        let connectTimeoutId: ReturnType<typeof setTimeout> | null = null;
+        let connectController: AbortController | null = null;
+        const onOuterAbort = () => connectController?.abort();
+
         try {
-          const relay = await this.ensureRelay(url, { signal: options.signal });
+          if (options.signal?.aborted) {
+            const response: PublishResponse = {
+              success: false,
+              reason: "aborted",
+              relay: url,
+            };
+            results.set(url, response);
+            failed.set(url, new Error("aborted"));
+            return;
+          }
+
+          let connectSignal = options.signal;
+          if (options.timeout && options.timeout > 0) {
+            connectController = new AbortController();
+            if (options.signal) {
+              if (options.signal.aborted) {
+                connectController.abort();
+              } else {
+                options.signal.addEventListener("abort", onOuterAbort, {
+                  once: true,
+                });
+              }
+            }
+            connectTimeoutId = setTimeout(
+              () => connectController?.abort(),
+              options.timeout,
+            );
+            maybeUnref(connectTimeoutId);
+            connectSignal = connectController.signal;
+          }
+
+          const preRelay = this.registry.lookup(url);
+          const preDisconnectGen = preRelay
+            ? getRelayDisconnectGeneration(preRelay)
+            : 0;
+          const relay = await this.ensureRelay(url, { signal: connectSignal });
+          if (options.signal?.aborted) {
+            const response: PublishResponse = {
+              success: false,
+              reason: "aborted",
+              relay: relay.url,
+            };
+            results.set(relay.url, response);
+            failed.set(relay.url, new Error("aborted"));
+            return;
+          }
+          const postDisconnectGen = getRelayDisconnectGeneration(relay);
+          const closedDuringAwait =
+            this.registry.lookup(relay.url) !== relay ||
+            relay.status !== RelayStatus.CONNECTED ||
+            (preRelay !== undefined && relay !== preRelay) ||
+            (postDisconnectGen !== undefined &&
+              preDisconnectGen !== undefined &&
+              postDisconnectGen !== preDisconnectGen);
+          if (closedDuringAwait) {
+            const response: PublishResponse = {
+              success: false,
+              reason: "not_connected",
+              relay: relay.url,
+            };
+            results.set(relay.url, response);
+            failed.set(relay.url, new Error("not_connected"));
+            return;
+          }
           const response = await relay.publish(event, options);
           results.set(relay.url, response);
 
@@ -417,6 +511,15 @@ export class RelayPool {
             }
           }
         } catch (error) {
+          if (options.signal?.aborted) {
+            failed.set(url, new Error("aborted"));
+            results.set(url, {
+              success: false,
+              reason: "aborted",
+              relay: url,
+            });
+            return;
+          }
           const err = error instanceof Error ? error : new Error(String(error));
           failed.set(url, err);
           results.set(url, {
@@ -424,6 +527,11 @@ export class RelayPool {
             reason: err.message,
             relay: url,
           });
+        } finally {
+          if (connectTimeoutId) clearTimeout(connectTimeoutId);
+          if (options.signal) {
+            options.signal.removeEventListener("abort", onOuterAbort);
+          }
         }
       }),
     );
@@ -458,11 +566,20 @@ export class RelayPool {
     let isClosed = false;
     let eoseFired = false;
     let eoseTimer: ReturnType<typeof setTimeout> | null = null;
-    const relayDetachCallbacks: Array<() => void> = [];
-    const settledRelays = new Set<string>();
+    let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    const relayDetachCallbacks = new Set<() => void>();
+    const connectController = new AbortController();
     let resolveClosed!: () => void;
     const closed = new Promise<void>((resolve) => {
       resolveClosed = resolve;
+    });
+    let resolveEose!: () => void;
+    const eoseDone = new Promise<void>((resolve) => {
+      resolveEose = resolve;
+    });
+    let resolveGrace!: () => void;
+    const graceDone = new Promise<void>((resolve) => {
+      resolveGrace = resolve;
     });
 
     const fireEoseOnce = () => {
@@ -472,6 +589,12 @@ export class RelayPool {
         clearTimeout(eoseTimer);
         eoseTimer = null;
       }
+      if (graceTimer) {
+        clearTimeout(graceTimer);
+        graceTimer = null;
+      }
+      resolveGrace();
+      resolveEose();
       if (!options.onEose) return;
       try {
         options.onEose();
@@ -500,20 +623,28 @@ export class RelayPool {
     const close = () => {
       if (isClosed) return;
       isClosed = true;
+      this.activeSubscriptions.delete(handle);
 
       if (eoseTimer) {
         clearTimeout(eoseTimer);
         eoseTimer = null;
       }
+      if (graceTimer) {
+        clearTimeout(graceTimer);
+        graceTimer = null;
+      }
+      resolveGrace();
 
       if (options.signal) {
         options.signal.removeEventListener("abort", close);
       }
 
-      for (const detach of relayDetachCallbacks) {
+      connectController.abort();
+
+      for (const detach of [...relayDetachCallbacks]) {
         detach();
       }
-      relayDetachCallbacks.length = 0;
+      relayDetachCallbacks.clear();
 
       for (const { relay, subId } of activeSubs) {
         try {
@@ -527,59 +658,46 @@ export class RelayPool {
       }
       activeSubs.length = 0;
       seenEventIds?.clear();
+      resolveEose();
       resolveClosed();
+    };
+
+    const handle: SubscriptionHandle = {
+      id: handleId,
+      get relays() {
+        return activeSubs
+          .filter((s) => hasRelaySubscription(s.relay, s.subId))
+          .map((s) => s.relay.url);
+      },
+      closed,
+      close,
+      [Symbol.dispose]: close,
     };
 
     if (options.signal) {
       if (options.signal.aborted) {
         close();
-        return {
-          id: handleId,
-          relays: [],
-          closed,
-          close,
-          [Symbol.dispose]: close,
-        };
+        return handle;
       }
       options.signal.addEventListener("abort", close, { once: true });
     }
 
+    this.activeSubscriptions.add(handle);
+
     const targets = this.dedupeRelayUrls(relays, reportError);
+    const pendingInitialRelays = new Set<string>(targets);
 
-    const connectedRelays: Relay[] = [];
-    await Promise.all(
-      targets.map(async (url) => {
-        try {
-          const relay = await this.ensureRelay(url, { signal: options.signal });
-          if (!isClosed) {
-            connectedRelays.push(relay);
-          }
-        } catch (error) {
-          if (!isClosed) {
-            reportError(url, error);
-          }
-        }
-      }),
-    );
-
-    if (isClosed) {
-      return {
-        id: handleId,
-        relays: [],
-        closed,
-        close,
-        [Symbol.dispose]: close,
-      };
-    }
-
-    let expectedEoseCount = connectedRelays.length;
-
-    const markRelaySettled = (relayUrl: string) => {
-      if (isClosed || eoseFired || settledRelays.has(relayUrl)) return;
-      settledRelays.add(relayUrl);
-      if (settledRelays.size >= expectedEoseCount) {
+    const checkEoseComplete = () => {
+      if (isClosed || eoseFired) return;
+      if (pendingInitialRelays.size === 0) {
         fireEoseOnce();
       }
+    };
+
+    const markRelaySettled = (relayUrl: string) => {
+      if (isClosed || eoseFired || !pendingInitialRelays.has(relayUrl)) return;
+      pendingInitialRelays.delete(relayUrl);
+      checkEoseComplete();
     };
 
     const handleEvent = (event: NostrEvent, relayUrl: string) => {
@@ -600,55 +718,224 @@ export class RelayPool {
       }
     };
 
-    for (const relay of connectedRelays) {
-      if (relay.status !== RelayStatus.CONNECTED) {
-        expectedEoseCount = Math.max(0, expectedEoseCount - 1);
-        reportError(relay.url, new Error("Relay disconnected before subscribe"));
-        continue;
-      }
-      try {
-        const subId = relay.subscribe(
-          filters,
-          (event) => handleEvent(event, relay.url),
-          () => markRelaySettled(relay.url),
-        );
-        const onClosed = (closedSubId: string) => {
-          if (closedSubId === subId) {
-            markRelaySettled(relay.url);
-          }
-        };
-        const onDisconnect = () => {
-          markRelaySettled(relay.url);
-        };
-        relay.on(RelayEvent.Closed, onClosed);
-        relay.on(RelayEvent.Disconnect, onDisconnect);
-        relayDetachCallbacks.push(() => {
-          relay.off(RelayEvent.Closed, onClosed);
-          relay.off(RelayEvent.Disconnect, onDisconnect);
-        });
-        activeSubs.push({ relay, subId });
-      } catch (error) {
-        expectedEoseCount = Math.max(0, expectedEoseCount - 1);
-        reportError(relay.url, error);
-      }
+    if (pendingInitialRelays.size === 0) {
+      fireEoseOnce();
+      return handle;
     }
 
-    if (expectedEoseCount === 0) {
-      fireEoseOnce();
-    } else if (options.eoseTimeoutMs && options.eoseTimeoutMs > 0) {
+    const startEoseTimerOnce = () => {
+      if (
+        isClosed ||
+        eoseFired ||
+        eoseTimer !== null ||
+        !options.eoseTimeoutMs ||
+        options.eoseTimeoutMs <= 0
+      ) {
+        return;
+      }
       eoseTimer = setTimeout(() => {
         fireEoseOnce();
       }, options.eoseTimeoutMs);
       maybeUnref(eoseTimer);
-    }
-
-    return {
-      id: handleId,
-      relays: activeSubs.map((s) => s.relay.url),
-      closed,
-      close,
-      [Symbol.dispose]: close,
     };
+
+    const subscribeHooks = getSubscribeHooks(options);
+    const pendingLateRelays = new Set<string>();
+    const attachLateConnect = (url: string) => {
+      if (
+        isClosed ||
+        subscribeHooks?.skipLateConnect ||
+        pendingLateRelays.has(url)
+      ) {
+        return;
+      }
+      // Only attach to an existing registered relay (never re-add a removed relay)
+      const relay = this.registry.lookup(url);
+      if (!relay) return;
+      if (relay.status === RelayStatus.CONNECTED) {
+        if (!activeSubs.some((s) => s.relay === relay)) {
+          subscribeOne(relay);
+        }
+        return;
+      }
+      pendingLateRelays.add(relay.url);
+      const detachLate = () => {
+        relay.off(RelayEvent.Connect, onLateConnect);
+        pendingLateRelays.delete(relay.url);
+        relayDetachCallbacks.delete(detachLate);
+      };
+      const onLateConnect = () => {
+        detachLate();
+        if (isClosed || this.registry.lookup(relay.url) !== relay) return;
+        if (relay.status !== RelayStatus.CONNECTED) return;
+        if (activeSubs.some((s) => s.relay === relay)) return;
+        subscribeOne(relay);
+      };
+      relay.on(RelayEvent.Connect, onLateConnect);
+      relayDetachCallbacks.add(detachLate);
+    };
+
+    const notifyRelayClosed = (relayUrl: string) => {
+      if (isClosed) return;
+      try {
+        options.onRelayClosed?.(relayUrl);
+      } catch (error) {
+        this.logger.warn("RelayPool onRelayClosed callback failed", {
+          failureType: diagnosticFailureType(error),
+          relay: safeRelayDiagnostic(relayUrl),
+        });
+      }
+    };
+
+    const subscribeOne = (relay: Relay) => {
+      if (isClosed) return;
+      if (relay.status !== RelayStatus.CONNECTED) {
+        pendingInitialRelays.delete(relay.url);
+        reportError(
+          relay.url,
+          new Error("Relay disconnected before subscribe"),
+        );
+        attachLateConnect(relay.url);
+        checkEoseComplete();
+        return;
+      }
+      try {
+        try {
+          subscribeHooks?.onRelayDispatched?.(relay.url);
+        } catch {
+          // Isolate internal dispatch hook failures
+        }
+        const subId = relay.subscribe(
+          filters,
+          (event) => handleEvent(event, relay.url),
+          () => {
+            if (!isClosed) {
+              try {
+                options.onRelayEose?.(relay.url);
+              } catch (error) {
+                this.logger.warn("RelayPool onRelayEose callback failed", {
+                  failureType: diagnosticFailureType(error),
+                  relay: safeRelayDiagnostic(relay.url),
+                });
+              }
+              if (
+                !eoseFired &&
+                graceTimer === null &&
+                options.eoseGraceMs &&
+                options.eoseGraceMs > 0
+              ) {
+                graceTimer = setTimeout(() => {
+                  graceTimer = null;
+                  resolveGrace();
+                }, options.eoseGraceMs);
+                maybeUnref(graceTimer);
+              }
+            }
+            markRelaySettled(relay.url);
+          },
+        );
+        // Handle synchronous close() triggered from an immediate onEvent/onEose callback
+        if (isClosed) {
+          try {
+            relay.unsubscribe(subId);
+          } catch {
+            // Ignore unsubscribe errors during synchronous teardown
+          }
+          return;
+        }
+        startEoseTimerOnce();
+        // Handle relays that emit CLOSED synchronously during REQ send()
+        if (!hasRelaySubscription(relay, subId)) {
+          notifyRelayClosed(relay.url);
+          markRelaySettled(relay.url);
+          return;
+        }
+        const entry = { relay, subId };
+        activeSubs.push(entry);
+
+        let legDetached = false;
+        const detachLeg = () => {
+          if (legDetached) return;
+          legDetached = true;
+          relay.off(RelayEvent.Closed, onClosed);
+          relay.off(RelayEvent.Disconnect, onDisconnect);
+          detachUnsubscribe();
+          detachReplay();
+          relayDetachCallbacks.delete(detachLeg);
+        };
+        const onClosed = (closedSubId: string) => {
+          if (legDetached) return;
+          if (closedSubId === subId) {
+            const idx = activeSubs.indexOf(entry);
+            if (idx !== -1) activeSubs.splice(idx, 1);
+            detachLeg();
+            notifyRelayClosed(relay.url);
+            markRelaySettled(relay.url);
+          }
+        };
+        const onDisconnect = () => {
+          if (legDetached) return;
+          if (!hasRelaySubscription(relay, subId)) {
+            onClosed(subId);
+            return;
+          }
+          markRelaySettled(relay.url);
+        };
+        const onReplayed = () => {
+          if (!isClosed && !legDetached) {
+            try {
+              subscribeHooks?.onRelayReplayed?.(relay.url);
+            } catch {
+              // Isolate internal replay hook failures
+            }
+          }
+        };
+        const detachUnsubscribe = onRelayUnsubscribe(relay, onClosed, subId);
+        const detachReplay = onRelayReplay(relay, onReplayed, subId);
+        relay.on(RelayEvent.Closed, onClosed);
+        relay.on(RelayEvent.Disconnect, onDisconnect);
+        relayDetachCallbacks.add(detachLeg);
+      } catch (error) {
+        pendingInitialRelays.delete(relay.url);
+        reportError(relay.url, error);
+        checkEoseComplete();
+      }
+    };
+
+    // Connect and subscribe each relay independently so a hanging relay
+    // never delays REQ dispatch on healthy relays.
+    const connectTasks = targets.map(async (url) => {
+      try {
+        const existing = this.registry.lookup(url);
+        if (existing && existing.status === RelayStatus.CONNECTED) {
+          subscribeOne(existing);
+          return;
+        }
+        const relay = await this.ensureRelay(url, {
+          signal: connectController.signal,
+        });
+        subscribeOne(relay);
+      } catch (error) {
+        if (!isClosed) {
+          pendingInitialRelays.delete(url);
+          reportError(url, error);
+          attachLateConnect(url);
+          checkEoseComplete();
+        }
+      }
+    });
+
+    const allAttempted = Promise.all(connectTasks).then(() => undefined);
+    const waitPromises: Array<Promise<void>> = [allAttempted, closed];
+    if (options.eoseTimeoutMs && options.eoseTimeoutMs > 0) {
+      waitPromises.push(eoseDone);
+    }
+    if (options.eoseGraceMs && options.eoseGraceMs > 0) {
+      waitPromises.push(graceDone);
+    }
+    await Promise.race(waitPromises);
+
+    return handle;
   }
 
   /**
@@ -664,9 +951,21 @@ export class RelayPool {
 
     return {
       async *[Symbol.asyncIterator](): AsyncGenerator<NostrEvent, void, void> {
+        validateFilters(filters);
+
         const queue: NostrEvent[] = [];
         let wake: (() => void) | null = null;
         let done = false;
+        let subscribeError: unknown = null;
+        let hasSubscribeError = false;
+        const handleRef: { current: SubscriptionHandle | null } = {
+          current: null,
+        };
+        const streamController = new AbortController();
+        const combined = createCombinedAbortSignal([
+          options.signal,
+          streamController.signal,
+        ]);
 
         const notify = () => {
           if (wake) {
@@ -676,37 +975,68 @@ export class RelayPool {
           }
         };
 
-        const handle = await subscribe(relays, filters, {
-          dedupe: options.dedupe ?? true,
-          eoseTimeoutMs: options.eoseTimeoutMs,
-          signal: options.signal,
-          onError: options.onError,
-          onEvent: (event) => {
-            if (done) return;
-            if (queue.length >= maxBufferSize) {
-              queue.shift();
-            }
-            queue.push(event);
-            notify();
-          },
-          onEose: () => {
-            if (options.closeOnEose) {
-              done = true;
-              notify();
-            }
-          },
-        });
-
-        handle.closed.then(() => {
+        const onCombinedAbort = () => {
           done = true;
           notify();
-        });
+        };
+        if (combined.signal.aborted) {
+          done = true;
+        } else {
+          combined.signal.addEventListener("abort", onCombinedAbort, {
+            once: true,
+          });
+        }
+
+        // Start subscription asynchronously so events from healthy relays yield
+        // immediately even while slower/hanging relays are still connecting.
+        if (!done) {
+          subscribe(relays, filters, {
+            dedupe: options.dedupe ?? true,
+            eoseTimeoutMs: options.eoseTimeoutMs,
+            signal: combined.signal,
+            onError: options.onError,
+            onEvent: (event) => {
+              if (done) return;
+              if (queue.length >= maxBufferSize) {
+                queue.shift();
+              }
+              queue.push(event);
+              notify();
+            },
+            onEose: () => {
+              if (options.closeOnEose) {
+                done = true;
+                notify();
+              }
+            },
+          })
+            .then((sub) => {
+              if (done) {
+                sub.close();
+                return;
+              }
+              handleRef.current = sub;
+              sub.closed.then(() => {
+                done = true;
+                notify();
+              });
+            })
+            .catch((error) => {
+              subscribeError = error;
+              hasSubscribeError = true;
+              done = true;
+              notify();
+            });
+        }
 
         try {
           while (true) {
             if (queue.length > 0) {
               yield queue.shift()!;
               continue;
+            }
+            if (hasSubscribeError) {
+              throw subscribeError;
             }
             if (done) break;
             await new Promise<void>((resolve) => {
@@ -715,7 +1045,10 @@ export class RelayPool {
           }
         } finally {
           done = true;
-          handle.close();
+          combined.signal.removeEventListener("abort", onCombinedAbort);
+          streamController.abort();
+          combined.cleanup();
+          handleRef.current?.close();
         }
       },
     };
@@ -745,6 +1078,7 @@ export class RelayPool {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | null = null;
       let handle: SubscriptionHandle | null = null;
+      const fetchController = new AbortController();
 
       const finish = () => {
         if (settled) return;
@@ -755,6 +1089,7 @@ export class RelayPool {
           timer = null;
         }
         options.signal?.removeEventListener("abort", finish);
+        fetchController.abort();
         handle?.close();
         handle = null;
 
@@ -779,7 +1114,7 @@ export class RelayPool {
       this.subscribe(relays, filters, {
         dedupe: true,
         eoseTimeoutMs,
-        signal: options.signal,
+        signal: fetchController.signal,
         onError: options.onError,
         onEvent: (event) => {
           if (!settled) {
@@ -795,6 +1130,9 @@ export class RelayPool {
             sub.close();
           } else {
             handle = sub;
+            sub.closed.then(() => {
+              finish();
+            });
           }
         })
         .catch(() => {
@@ -818,9 +1156,12 @@ export class RelayPool {
     return events[0] ?? null;
   }
 
-  private resolveTargetRelays(relayUrls?: string[]): string[] {
-    if (relayUrls && relayUrls.length > 0) {
-      return this.dedupeRelayUrls(relayUrls);
+  private resolveTargetRelays(
+    relayUrls?: string[],
+    onInvalid?: (url: string, error: Error) => void,
+  ): string[] {
+    if (relayUrls !== undefined) {
+      return this.dedupeRelayUrls(relayUrls, onInvalid);
     }
     return this.getRelayUrls();
   }

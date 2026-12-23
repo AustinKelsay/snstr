@@ -38,7 +38,7 @@ const LNURL_CALLBACK_TIMEOUT_MS = 10_000;
 export interface ZapRelayClient {
   fetchMany(
     filters: Filter[],
-    options?: { timeout?: number; relays?: string[] },
+    options?: { timeout?: number; relays?: string[]; limit?: number },
   ): Promise<NostrEvent[]>;
   getPublicKey?(): Promise<string> | string | undefined;
 }
@@ -136,7 +136,7 @@ export class NostrZapClient {
   private readonly client: ZapRelayClient;
   private readonly defaultRelays: string[];
   private readonly logger: DiagnosticLogger;
-  private readonly fetchImpl: typeof globalThis.fetch;
+  private readonly customFetch?: typeof globalThis.fetch;
   private readonly lnurlCache = new Map<
     string,
     { pubkey: string; lnurl: string; supportsZaps: boolean }
@@ -146,7 +146,15 @@ export class NostrZapClient {
     this.client = options.client;
     this.defaultRelays = options.defaultRelays ?? [];
     this.logger = options.logger ?? new Logger({ silent: true });
-    this.fetchImpl = options.fetch ?? globalThis.fetch;
+    this.customFetch = options.fetch;
+  }
+
+  private callFetch(
+    input: string | URL | Request,
+    init?: RequestInit,
+  ): Promise<Response> {
+    const fn = this.customFetch;
+    return fn ? fn(input, init) : globalThis.fetch(input, init);
   }
 
   private rememberLnurlResult(
@@ -224,7 +232,7 @@ export class NostrZapClient {
       const metadata = await fetchLnurlPayMetadata(
         lnurl,
         this.logger,
-        this.fetchImpl,
+        this.customFetch,
       );
       if (!metadata) {
         this.rememberLnurlResult(pubkey, lnurl, false);
@@ -261,12 +269,11 @@ export class NostrZapClient {
   ): Promise<ZapInvoiceResult> {
     try {
       const senderPubkey = await this.resolveSenderPubkey();
-      const effectiveSenderPubkey = senderPubkey || getPublicKey(privateKey);
 
       const metadata = await fetchLnurlPayMetadata(
         options.lnurl,
         this.logger,
-        this.fetchImpl,
+        this.customFetch,
       );
       if (!metadata) {
         return {
@@ -309,9 +316,7 @@ export class NostrZapClient {
         zapRequestOptions.senderPubkey = senderPubkey;
       }
 
-      const signingPubkey = options.anonymousZap
-        ? getPublicKey(privateKey)
-        : effectiveSenderPubkey;
+      const signingPubkey = getPublicKey(privateKey);
       const requestTemplate = createZapRequest(
         zapRequestOptions,
         signingPubkey,
@@ -340,7 +345,7 @@ export class NostrZapClient {
       );
       let invoiceData: LnurlInvoiceResponse;
       try {
-        const invoiceResponse = await this.fetchImpl(callbackUrl, {
+        const invoiceResponse = await this.callFetch(callbackUrl, {
           signal: controller.signal,
         });
         invoiceData = (await invoiceResponse.json()) as LnurlInvoiceResponse;
@@ -425,6 +430,7 @@ export class NostrZapClient {
       {
         timeout: options.timeout ?? 10_000,
         relays: this.defaultRelays.length > 0 ? this.defaultRelays : undefined,
+        limit: options.limit,
       },
     );
   }
@@ -466,6 +472,7 @@ export class NostrZapClient {
       {
         timeout: options.timeout ?? 10_000,
         relays: this.defaultRelays.length > 0 ? this.defaultRelays : undefined,
+        limit: options.limit,
       },
     );
   }
@@ -477,6 +484,7 @@ export class NostrZapClient {
     return this.client.fetchMany([this.buildReceiptFilter(options)], {
       timeout: options.timeout ?? 10_000,
       relays: this.defaultRelays.length > 0 ? this.defaultRelays : undefined,
+      limit: options.limit,
     });
   }
 

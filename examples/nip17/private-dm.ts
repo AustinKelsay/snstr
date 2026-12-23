@@ -40,11 +40,17 @@ async function main() {
     // Publish the already-signed kind 1059 gift wrap without a client signer
     const report = await client.publish(giftWrap);
     console.log("Published gift wrap:", report.event.id, "ok:", report.ok);
+    if (!report.ok) {
+      throw new Error("Failed to publish gift wrap to relay");
+    }
 
     // Bob fetches kind 1059 events addressed to his pubkey and decrypts
     const wrapped = await client.fetchMany([
       { kinds: [GIFT_WRAP_KIND], "#p": [bob.publicKey] },
     ]);
+    if (wrapped.length === 0) {
+      throw new Error("Expected at least one gift wrap event from relay");
+    }
     for (const event of wrapped) {
       const rumor = decryptDirectMessage(event, bob.privateKey);
       console.log("Unwrapped rumor kind:", rumor.kind);

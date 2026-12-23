@@ -14,6 +14,7 @@ import {
   NIP46TimeoutError,
 } from "../types.js";
 import { NIP46RequestCorrelator } from "./request-correlator.js";
+import { maybeUnref } from "../../utils/timers.js";
 import { NIP46_EVENT_KIND, NIP46Wire } from "./wire.js";
 
 export interface NIP46ClientEngineProfile {
@@ -125,13 +126,21 @@ export class NIP46ClientEngine {
     return this.enqueueLifecycle(async () => {
       try {
         if (this.canSendDisconnect()) {
-          await Promise.race([
-            this.request(NIP46Method.DISCONNECT, []),
-            new Promise<void>((resolve) => {
-              const t = setTimeout(resolve, Math.min(this.profile.timeout, 1500));
-              if (typeof t === "object" && "unref" in t) t.unref();
-            }),
-          ]);
+          let disconnectTimer: ReturnType<typeof setTimeout> | null = null;
+          try {
+            await Promise.race([
+              this.request(NIP46Method.DISCONNECT, []),
+              new Promise<void>((resolve) => {
+                disconnectTimer = setTimeout(
+                  resolve,
+                  Math.min(this.profile.timeout, 1500),
+                );
+                maybeUnref(disconnectTimer);
+              }),
+            ]);
+          } finally {
+            if (disconnectTimer) clearTimeout(disconnectTimer);
+          }
         }
       } catch (error) {
         this.profile.logger.warn("Failed to send disconnect request", {
@@ -161,6 +170,9 @@ export class NIP46ClientEngine {
       this.profile.timeout,
       () => this.profile.timeoutError(method, request.id),
     );
+    // Attach an immediate rejection observer so a timeout during async publish
+    // never surfaces as an unhandledRejection before responsePromise is returned.
+    responsePromise.catch(() => {});
 
     try {
       const event = await NIP46Wire.createRequestEvent(

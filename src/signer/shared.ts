@@ -91,10 +91,7 @@ export class Nip46Signer implements Signer {
   constructor(private readonly remoteSigner: RemoteSigner) {}
 
   get nip04(): SignerEncryption | undefined {
-    if (
-      !this.remoteSigner.nip04Encrypt ||
-      !this.remoteSigner.nip04Decrypt
-    ) {
+    if (!this.remoteSigner.nip04Encrypt || !this.remoteSigner.nip04Decrypt) {
       return undefined;
     }
 
@@ -107,10 +104,7 @@ export class Nip46Signer implements Signer {
   }
 
   get nip44(): SignerEncryption | undefined {
-    if (
-      !this.remoteSigner.nip44Encrypt ||
-      !this.remoteSigner.nip44Decrypt
-    ) {
+    if (!this.remoteSigner.nip44Encrypt || !this.remoteSigner.nip44Decrypt) {
       return undefined;
     }
 
@@ -123,13 +117,7 @@ export class Nip46Signer implements Signer {
   }
 
   async getPublicKey(): Promise<string> {
-    if (typeof this.remoteSigner.getUserPublicKey === "function") {
-      return this.remoteSigner.getUserPublicKey();
-    }
-    if (typeof this.remoteSigner.getPublicKey === "function") {
-      return this.remoteSigner.getPublicKey();
-    }
-    throw new Error("Remote signer does not implement getUserPublicKey()");
+    return this.remoteSigner.getUserPublicKey();
   }
 
   async signEvent(event: EventTemplate): Promise<NostrEvent> {

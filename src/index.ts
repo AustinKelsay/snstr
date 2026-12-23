@@ -200,7 +200,9 @@ export {
   DM_KIND,
   FILE_KIND,
   GIFT_WRAP_KIND,
+  REACTION_KIND,
   SEAL_KIND,
+  type DirectMessageRumor,
 } from "./nip17/index.js";
 
 // NIP-19: bech32-encoded entities

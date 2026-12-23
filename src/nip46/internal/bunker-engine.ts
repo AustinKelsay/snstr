@@ -1,5 +1,10 @@
 import { RelayPool, type SubscriptionHandle } from "../../nip01/relayPool.js";
-import { NostrEvent, NostrFilter } from "../../types/nostr.js";
+import {
+  NostrEvent,
+  NostrFilter,
+  RelayEvent,
+  RelayStatus,
+} from "../../types/nostr.js";
 import { NIP46DiagnosticLogger } from "../utils/diagnostics.js";
 import {
   NIP46KeyPair,
@@ -75,18 +80,69 @@ export class NIP46BunkerEngine {
       if (this.running) return;
       this.profile.validateStart();
 
+      let afterStartStarted = false;
+      let startupActive = true;
+      let eoseSettled = false;
+      let subClosed = false;
+      const confirmedRelays = new Set<string>();
+      const disconnectDetachers: Array<() => void> = [];
+      const trackedUrls = new Set<string>();
+      const stateWaiters = new Set<() => void>();
+
+      const notifyStartupState = () => {
+        for (const wake of stateWaiters) {
+          wake();
+        }
+        stateWaiters.clear();
+      };
+
+      const waitForStartupEvent = (): Promise<void> =>
+        new Promise<void>((resolve) => {
+          stateWaiters.add(resolve);
+        });
+
+      const ensureDisconnectTracked = (url: string) => {
+        if (!startupActive || trackedUrls.has(url)) return;
+        const relay = this.pool.getRelay(url);
+        if (!relay) return;
+        trackedUrls.add(url);
+        const onDisconnect = () => {
+          confirmedRelays.delete(relay.url);
+          notifyStartupState();
+        };
+        relay.on(RelayEvent.Disconnect, onDisconnect);
+        disconnectDetachers.push(() => {
+          relay.off(RelayEvent.Disconnect, onDisconnect);
+        });
+      };
+
       try {
-        await this.pool.connect(this.relays);
         await this.removeSubscription();
 
         const filter: NostrFilter = {
           kinds: [NIP46_EVENT_KIND],
           "#p": [this.profile.signerKeys().publicKey],
         };
-        this.subscription = await this.pool.subscribe(this.relays, [filter], {
+        const startupTimeoutMs = Math.max(
+          500,
+          this.pool.getConnectionTimeout(),
+        );
+        const sub = await this.pool.subscribe(this.relays, [filter], {
           dedupe: false,
+          eoseTimeoutMs: startupTimeoutMs,
+          eoseGraceMs: this.relays.length > 1 ? 250 : undefined,
           onEvent: (event) => {
             void this.handleEvent(event);
+          },
+          onRelayEose: (relayUrl) => {
+            if (!startupActive) return;
+            ensureDisconnectTracked(relayUrl);
+            confirmedRelays.add(relayUrl);
+            notifyStartupState();
+          },
+          onEose: () => {
+            eoseSettled = true;
+            notifyStartupState();
           },
           onError: (relay, error) => {
             this.profile.logger.warn("NIP-46 bunker subscription relay error", {
@@ -95,9 +151,43 @@ export class NIP46BunkerEngine {
             });
           },
         });
+        this.subscription = sub;
+        sub.closed.finally(() => {
+          subClosed = true;
+          notifyStartupState();
+        });
+
+        const hasLiveConfirmedRelay = () =>
+          this.subscription !== null &&
+          this.subscription.relays.some(
+            (url) =>
+              confirmedRelays.has(url) &&
+              this.pool.getRelay(url)?.status === RelayStatus.CONNECTED,
+          );
+
+        while (!hasLiveConfirmedRelay() && !eoseSettled && !subClosed) {
+          await waitForStartupEvent();
+        }
+
+        if (!hasLiveConfirmedRelay()) {
+          throw new Error("Failed to subscribe on any NIP-46 bunker relay");
+        }
+        afterStartStarted = true;
         await this.profile.afterStart?.();
+        if (!hasLiveConfirmedRelay()) {
+          throw new Error(
+            "NIP-46 bunker subscription was closed before startup completed",
+          );
+        }
         this.running = true;
       } catch (error) {
+        if (afterStartStarted) {
+          try {
+            await this.profile.beforeStop?.();
+          } catch {
+            // Preserve the original start failure.
+          }
+        }
         await this.removeSubscription();
         if (this.ownsPool) {
           try {
@@ -106,7 +196,21 @@ export class NIP46BunkerEngine {
             // Preserve the original start failure.
           }
         }
+        if (afterStartStarted) {
+          try {
+            await this.profile.afterStop?.();
+          } catch {
+            // Preserve the original start failure.
+          }
+        }
         throw error;
+      } finally {
+        startupActive = false;
+        notifyStartupState();
+        for (const detach of disconnectDetachers) {
+          detach();
+        }
+        disconnectDetachers.length = 0;
       }
     });
   }
@@ -135,11 +239,14 @@ export class NIP46BunkerEngine {
       timeout: DEFAULT_PUBLISH_TIMEOUT,
     });
     if (!report.ok) {
-      this.profile.logger.warn("NIP-46 bunker publish was not accepted by any relay", {
-        eventId: event.id,
-        rejectedCount: report.rejected.size,
-        failedCount: report.failed.size,
-      });
+      this.profile.logger.warn(
+        "NIP-46 bunker publish was not accepted by any relay",
+        {
+          eventId: event.id,
+          rejectedCount: report.rejected.size,
+          failedCount: report.failed.size,
+        },
+      );
     }
   }
 
@@ -214,9 +321,19 @@ export class NIP46BunkerEngine {
         this.profile.signerKeys(),
         clientPubkey,
       );
-      await this.pool.publish(this.relays, event, {
+      const report = await this.pool.publish(this.relays, event, {
         timeout: DEFAULT_PUBLISH_TIMEOUT,
       });
+      if (!report.ok) {
+        this.profile.logger.error(
+          "NIP-46 bunker response was not accepted by any relay",
+          {
+            requestId: response.id,
+            rejectedCount: report.rejected.size,
+            failedCount: report.failed.size,
+          },
+        );
+      }
     } catch (error) {
       this.profile.logger.error("Failed to send NIP-46 response", { error });
     }
