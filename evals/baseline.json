@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "project": "snstr",
+  "environment": "hermetic-local-relay-lab-v1",
+  "commit": "28ed88345abd3f06439aa4886ede95c9048f8161",
+  "evaluatedAt": "2026-12-23T21:18:06.934Z",
+  "seed": "snstr-eval-v1",
+  "digests": {
+    "suiteDigest": "57333926e16aaf29c39a8e16daa6cc69661b4d3aa9ab5176cb1b60a2691f9226",
+    "graderDigest": "3bb19a471034a6d0686feae1ccc474811dcdfa346a53c2d0ca0ff0136be173a1",
+    "envDigest": "dc07f3590d1a08e510bb1f202ea32405603a42f161d90f5c2741fa938fc83021"
+  },
+  "fingerprint": {
+    "platform": "darwin/arm64",
+    "node": "v26.15.1",
+    "bun": "1.4.4",
+    "go": "go version go1.27.3 darwin/arm64",
+    "docker": "29.8.2",
+    "nak": "nak version debug",
+    "images": {
+      "strfry": "ghcr.io/hoytech/strfry@sha256:413f3a2fd63034ddda351c9d15b2ab12518d118be1f0799ab8503048b7511c8d",
+      "nostrRs": "scsibug/nostr-rs-relay@sha256:48d54c2d2781577cf3ed2951112f0953dc2c5e7c9d2ea20c64e8c0fa37d16e4d"
+    },
+    "chaosRelayGo": "go1.27"
+  },
+  "status": "pass",
+  "gates": {
+    "passed": 24,
+    "failed": 0
+  },
+  "gateStates": {
+    "nip-compliance:nip01_mixed_relays_tiebreak": true,
+    "nip-compliance:nip09_deletion": true,
+    "nip-compliance:nip11_relay_info": true,
+    "nip-compliance:nip17_44_04_nak_interop": true,
+    "nip-compliance:nip19_21_nak_crosscheck": true,
+    "nip-compliance:nip42_auth_challenge_retry": true,
+    "nip-compliance:nip46_remote_signer_real_relay": true,
+    "nip-compliance:nip47_nwc_real_relay": true,
+    "nip-compliance:nip70_protected_rejection": true,
+    "nip-compliance:nip86_rpc_nip98_auth": true,
+    "chaos-lifecycle:mixed_5_relay_publish_partition": true,
+    "chaos-lifecycle:midstream_disconnect_reconnect_and_malformed": true,
+    "chaos-lifecycle:clean_exit_node_subprocess": true,
+    "chaos-lifecycle:clean_exit_bun_subprocess": true,
+    "chaos-lifecycle:browser_ardia_esm_webcrypto_ws": true,
+    "benchmarks:crypto_throughput_sanity": true,
+    "benchmarks:strfry_burst_and_fanin_dedupe": true,
+    "benchmarks:subscription_heap_leak_check": true,
+    "consumer-contracts:pack_and_isolated_copy": true,
+    "consumer-contracts:nai_test_suite_passes": true,
+    "consumer-contracts:nai_live_local_relay_roundtrip": true,
+    "consumer-contracts:original_nai_untouched": true,
+    "docs-examples:examples_typecheck": true,
+    "docs-examples:examples_execute_clean": true
+  },
+  "metrics": [
+    [
+      "node_clean_exit_ms",
+      796
+    ],
+    [
+      "bun_clean_exit_ms",
+      769
+    ],
+    [
+      "ardia_esm_roundtrip_ms",
+      647
+    ],
+    [
+      "sign_event_ops_sec",
+      689
+    ],
+    [
+      "verify_sig_ops_sec",
+      1455
+    ],
+    [
+      "nip44_100b_ops_sec",
+      354
+    ],
+    [
+      "nip44_4kb_ops_sec",
+      367
+    ],
+    [
+      "nip44_64kb_ops_sec",
+      291
+    ],
+    [
+      "nip19_roundtrip_ops_sec",
+      69808
+    ],
+    [
+      "strfry_burst_50_ms",
+      8
+    ],
+    [
+      "fanin_3relay_dedupe_ms",
+      44
+    ],
+    [
+      "sub_500_cycles_heap_delta_mb",
+      0.4
+    ],
+    [
+      "nai_tests_passed",
+      221
+    ],
+    [
+      "examples_executed",
+      27
+    ],
+    [
+      "grader_calibration",
+      "15/15"
+    ]
+  ]
+}
