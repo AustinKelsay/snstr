@@ -148,7 +148,8 @@ async function spawnChaosRelay({ onSpawn } = {}) {
     cwd: CHAOS_DIR,
     stdio: ["ignore", "pipe", "pipe"],
   });
-  onSpawn?.(child);
+  let spawnFailed = false;
+  let settled = false;
 
   let stderrBuf = "";
   child.stderr.on("data", (chunk) => {
@@ -157,17 +158,42 @@ async function spawnChaosRelay({ onSpawn } = {}) {
 
   const banner = await new Promise((resolve, reject) => {
     let stdoutBuf = "";
+    const cleanup = () => {
+      clearTimeout(timer);
+      child.off("exit", onExit);
+      child.off("error", onError);
+      child.stdout.off("data", onStdout);
+    };
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
     const timer = setTimeout(() => {
-      reject(new Error(`chaos-relay did not emit readiness banner within 10s (stderr: ${stderrBuf})`));
+      fail(
+        new Error(
+          `chaos-relay did not emit readiness banner within 10s (stderr: ${stderrBuf})`,
+        ),
+      );
     }, 10000);
 
-    const onExit = (code, sig) => {
-      clearTimeout(timer);
-      reject(new Error(`chaos-relay exited early (code=${code}, sig=${sig}, stderr=${stderrBuf})`));
+    const onError = (err) => {
+      spawnFailed = true;
+      fail(
+        new Error(
+          `Failed to spawn chaos-relay (${bin}): ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
     };
-    child.once("exit", onExit);
-
-    child.stdout.on("data", (chunk) => {
+    const onExit = (code, sig) => {
+      fail(
+        new Error(
+          `chaos-relay exited early (code=${code}, sig=${sig}, stderr=${stderrBuf})`,
+        ),
+      );
+    };
+    const onStdout = (chunk) => {
       stdoutBuf += chunk.toString();
       const nl = stdoutBuf.indexOf("\n");
       if (nl !== -1) {
@@ -175,17 +201,26 @@ async function spawnChaosRelay({ onSpawn } = {}) {
         try {
           const parsed = JSON.parse(line);
           if (parsed && parsed.ready && parsed.port) {
-            clearTimeout(timer);
-            child.off("exit", onExit);
+            if (settled) return;
+            settled = true;
+            cleanup();
+            child.on("error", () => {});
             resolve(parsed);
           }
         } catch (err) {
-          clearTimeout(timer);
-          child.off("exit", onExit);
-          reject(new Error(`Invalid chaos-relay banner ${JSON.stringify(line)}: ${err}`));
+          fail(
+            new Error(
+              `Invalid chaos-relay banner ${JSON.stringify(line)}: ${err}`,
+            ),
+          );
         }
       }
-    });
+    };
+
+    child.once("error", onError);
+    child.once("exit", onExit);
+    child.stdout.on("data", onStdout);
+    onSpawn?.(child, () => spawnFailed);
   });
 
   return { child, banner };
@@ -214,6 +249,7 @@ export async function startLab({ autoInstallNak = true } = {}) {
 
   let composeStarted = false;
   let chaosChild = null;
+  let chaosSpawnFailed = () => false;
   let stopped = false;
 
   const stop = async () => {
@@ -222,7 +258,14 @@ export async function startLab({ autoInstallNak = true } = {}) {
     process.off("SIGINT", onSignal);
     process.off("SIGTERM", onSignal);
 
-    if (chaosChild && chaosChild.exitCode === null && !chaosChild.killed) {
+    const chaosRunning =
+      chaosChild &&
+      Boolean(chaosChild.pid) &&
+      !chaosSpawnFailed() &&
+      chaosChild.exitCode === null &&
+      chaosChild.signalCode === null &&
+      !chaosChild.killed;
+    if (chaosRunning) {
       await new Promise((resolve) => {
         const killTimer = setTimeout(() => {
           try {
@@ -237,7 +280,10 @@ export async function startLab({ autoInstallNak = true } = {}) {
           resolve();
         });
         try {
-          chaosChild.kill("SIGTERM");
+          if (!chaosChild.kill("SIGTERM")) {
+            clearTimeout(killTimer);
+            resolve();
+          }
         } catch {
           clearTimeout(killTimer);
           resolve();
@@ -312,8 +358,9 @@ export async function startLab({ autoInstallNak = true } = {}) {
 
     // 2. Start local Go chaos-relay; register handle immediately on spawn so bad-banner/timeout always kills it.
     const chaos = await spawnChaosRelay({
-      onSpawn: (child) => {
+      onSpawn: (child, isSpawnFailed) => {
         chaosChild = child;
+        chaosSpawnFailed = isSpawnFailed;
       },
     });
 

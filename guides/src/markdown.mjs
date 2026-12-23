@@ -10,16 +10,18 @@ export function renderGuideMarkdown({ pkg, scorecard }) {
   const gatesPassed = scorecard?.gates?.passed ?? 0;
   const gatesFailed = scorecard?.gates?.failed ?? 0;
   const totalGates = gatesPassed + gatesFailed;
+  const evalPass = scorecard?.status === "pass" && gatesFailed === 0;
+  const evalStatusLabel = String(scorecard?.status ?? "pending").toUpperCase();
+  const evalSummary = scorecard?.summary ?? "Pending evaluation.";
   const evalCommit = (scorecard?.commit ?? "unknown").slice(0, 8);
 
   const nipTable = NIP_MATRIX.map((item) => {
     const dedicated = item.evalGates.filter((g) => g !== "examples_execute_clean");
-    const status =
-      scorecard?.status === "pass"
-        ? dedicated.length > 0
-          ? `PASS (${dedicated.join(", ")})`
-          : "PASS (example + suite)"
-        : "pending";
+    const status = evalPass
+      ? dedicated.length > 0
+        ? `PASS (${dedicated.join(", ")})`
+        : "PASS (example + suite)"
+      : "pending";
     return `| ${item.nip} | ${item.title} | \`${item.subpath}\` | [\`${item.example}\`](../${item.example}) | ${status} |`;
   }).join("\n");
 
@@ -54,7 +56,8 @@ ${r.code}
 
 > Interactive HTML guide with live browser playground: [\`guides/index.html\`](./index.html)
 > Compact LLM / agent reference: [\`guides/llms.txt\`](./llms.txt)
-> Latest eval scorecard: [\`evals/scorecard.json\`](../evals/scorecard.json) (${gatesPassed}/${totalGates} hard gates passing at commit \`${evalCommit}\`)
+> Latest eval scorecard: [\`evals/scorecard.json\`](../evals/scorecard.json) (${evalStatusLabel}: ${gatesPassed}/${totalGates} hard gates passing at commit \`${evalCommit}\`)
+> Eval summary: ${evalSummary}
 
 SNSTR ${pkg.version} is a pure ESM (\`"type": "module"\`, \`"sideEffects": false\`) TypeScript toolkit for the Nostr protocol covering **${NIP_MATRIX.length} NIPs** across **${exportKeys.length} subpath exports**. Every universal runtime module contains **zero Node built-ins** and runs identically in Node 22+, Bun, Deno, modern browsers, React Native, and Edge runtimes.
 
@@ -158,6 +161,9 @@ export function renderLlmsTxt({ pkg, scorecard }) {
   const gatesPassed = scorecard?.gates?.passed ?? 0;
   const gatesFailed = scorecard?.gates?.failed ?? 0;
   const totalGates = gatesPassed + gatesFailed;
+  const evalStatusLabel = String(scorecard?.status ?? "pending").toUpperCase();
+  const evalSummary = scorecard?.summary ?? "Pending evaluation.";
+  const evalCommit = (scorecard?.commit ?? "unknown").slice(0, 8);
 
   const subpathLines = exportKeys
     .map((key) => {
@@ -181,7 +187,8 @@ export function renderLlmsTxt({ pkg, scorecard }) {
 > Canonical v${pkg.version} API reference for LLMs and coding agents.
 > Runtime: Pure ESM ("type": "module", "sideEffects": false), Node >= 22, Bun, Deno, browsers, React Native, Edge.
 > Cryptography: @noble/curves v2, @noble/hashes v2, @noble/ciphers v2, @scure/base v2. Zero Node built-ins in universal subpaths. Zero crypto init functions.
-> Eval status: ${gatesPassed}/${totalGates} deterministic hard gates passing (see evals/scorecard.json).
+> Eval status: ${evalStatusLabel} (${gatesPassed}/${totalGates} deterministic hard gates passing at commit ${evalCommit}; see evals/scorecard.json).
+> Eval summary: ${evalSummary}
 
 ## Install
 

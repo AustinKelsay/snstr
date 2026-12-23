@@ -105,6 +105,8 @@ async function main() {
   }
 
   const digests = computeProvenanceDigests();
+  const distFreshness = checkDistFreshness();
+  const distDigest = digests.distDigest ?? null;
   const commit = getGitCommit();
   const dirty = isGitDirty();
   const workingTreeDigest = dirty ? getWorkingTreeDigest() : "clean";
@@ -147,11 +149,14 @@ async function main() {
       );
       process.exit(1);
     }
-    const distFreshness = checkDistFreshness();
     if (!distFreshness.ok) {
       console.error(`[eval:run] REFUSED: ${distFreshness.reason}`);
       process.exit(1);
     }
+  } else if (!distFreshness.ok) {
+    console.warn(
+      `[eval:run] WARNING: ${distFreshness.reason} Checkpoints from this run will be marked stale and will not be reused on --resume.`,
+    );
   }
 
   fs.mkdirSync(checkpointsDir, { recursive: true });
@@ -188,6 +193,16 @@ async function main() {
         }
         if (saved.envDigest !== digests.envDigest) {
           mismatchReasons.push("envDigest");
+        }
+        if (
+          typeof saved.distDigest !== "string" ||
+          typeof distDigest !== "string" ||
+          saved.distDigest !== distDigest
+        ) {
+          mismatchReasons.push("distDigest");
+        }
+        if (saved.distFresh !== true || distFreshness.ok !== true) {
+          mismatchReasons.push("distFresh");
         }
         if (saved.seed !== opts.seed) mismatchReasons.push("seed");
         if (
@@ -237,6 +252,8 @@ async function main() {
         suiteDigest: digests.suiteDigest,
         graderDigest: digests.graderDigest,
         envDigest: digests.envDigest,
+        distDigest,
+        distFresh: distFreshness.ok,
         consumerRevision: digests.consumerRevision ?? null,
         durationMs,
         runtimeError,
@@ -335,6 +352,13 @@ async function main() {
     if (isGitDirty()) {
       console.error(
         "[eval:run] REFUSED: working tree became dirty during run; refusing to write canonical scorecard/baseline.",
+      );
+      process.exit(1);
+    }
+    const postDistFreshness = checkDistFreshness();
+    if (!postDistFreshness.ok) {
+      console.error(
+        `[eval:run] REFUSED: ${postDistFreshness.reason}`,
       );
       process.exit(1);
     }

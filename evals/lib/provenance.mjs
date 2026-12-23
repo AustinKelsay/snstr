@@ -20,17 +20,115 @@ function sha256Files(relPaths) {
   return hash.digest("hex");
 }
 
-function newestMtimeMs(dir, extFilter = null) {
-  let newest = 0;
+function walkRelFiles(baseDir, currentDir = baseDir, out = []) {
+  for (const entry of fs.readdirSync(currentDir, { withFileTypes: true })) {
+    const full = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      walkRelFiles(baseDir, full, out);
+    } else if (entry.isFile()) {
+      out.push(path.relative(baseDir, full).split(path.sep).join("/"));
+    }
+  }
+  return out;
+}
+
+function newestMtimeNs(dir, baseDir = REPO_ROOT) {
+  let newest = { mtimeNs: 0n, rel: null };
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      newest = Math.max(newest, newestMtimeMs(full, extFilter));
-    } else if (!extFilter || entry.name.endsWith(extFilter)) {
-      newest = Math.max(newest, fs.statSync(full).mtimeMs);
+      const child = newestMtimeNs(full, baseDir);
+      if (child.mtimeNs > newest.mtimeNs) newest = child;
+    } else if (entry.isFile()) {
+      const mtimeNs = fs.statSync(full, { bigint: true }).mtimeNs;
+      if (mtimeNs > newest.mtimeNs) {
+        newest = {
+          mtimeNs,
+          rel: path.relative(baseDir, full).split(path.sep).join("/"),
+        };
+      }
     }
   }
   return newest;
+}
+
+function oldestMtimeNs(dir) {
+  let oldest = null;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      const child = oldestMtimeNs(full);
+      if (child !== null && (oldest === null || child < oldest)) {
+        oldest = child;
+      }
+    } else if (entry.isFile()) {
+      const mtimeNs = fs.statSync(full, { bigint: true }).mtimeNs;
+      if (oldest === null || mtimeNs < oldest) {
+        oldest = mtimeNs;
+      }
+    }
+  }
+  return oldest;
+}
+
+function computeGitWorkingTreeDigest(repoDir) {
+  const status = execFileSync(
+    "git",
+    ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+    {
+      cwd: repoDir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  if (status.length === 0) return "clean";
+
+  const hash = crypto.createHash("sha256");
+  hash.update("STATUS:\n");
+  hash.update(status);
+  hash.update("\nDIFF_HEAD:\n");
+  hash.update(
+    execFileSync("git", ["diff", "--binary", "HEAD"], {
+      cwd: repoDir,
+      stdio: ["ignore", "pipe", "pipe"],
+    }),
+  );
+  hash.update("\nDIFF_CACHED:\n");
+  hash.update(
+    execFileSync("git", ["diff", "--cached", "--binary"], {
+      cwd: repoDir,
+      stdio: ["ignore", "pipe", "pipe"],
+    }),
+  );
+
+  // Hash contents of every untracked non-ignored file so edits invalidate provenance/resume
+  const untracked = execFileSync(
+    "git",
+    ["ls-files", "--others", "--exclude-standard", "-z"],
+    {
+      cwd: repoDir,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  )
+    .split("\0")
+    .filter(Boolean)
+    .sort();
+  for (const rel of untracked) {
+    const parts = rel.split("/");
+    if (parts.includes(".git") || parts.includes("node_modules")) continue;
+    const abs = path.join(repoDir, rel);
+    if (!fs.existsSync(abs)) continue;
+    const st = fs.lstatSync(abs);
+    if (st.isSymbolicLink()) {
+      hash.update(`\nUNTRACKED_LINK:${rel}\n`);
+      hash.update(fs.readlinkSync(abs));
+    } else if (st.isFile()) {
+      hash.update(`\nUNTRACKED:${rel}\n`);
+      hash.update(fs.readFileSync(abs));
+    }
+  }
+  return hash.digest("hex");
 }
 
 export function getDefaultConsumerRepoPath() {
@@ -49,26 +147,9 @@ export function getConsumerRevision(consumerDir = getDefaultConsumerRepoPath()) 
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     }).trim();
-    const status = execFileSync("git", ["status", "--porcelain"], {
-      cwd: resolved,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
-    if (!status) return commit;
-    const diffHash = crypto
-      .createHash("sha256")
-      .update(status)
-      .update("\n")
-      .update(
-        execFileSync("git", ["diff", "HEAD"], {
-          cwd: resolved,
-          encoding: "utf8",
-          stdio: ["ignore", "pipe", "pipe"],
-        }),
-      )
-      .digest("hex")
-      .slice(0, 12);
-    return `${commit}-dirty-${diffHash}`;
+    const treeDigest = computeGitWorkingTreeDigest(resolved);
+    if (treeDigest === "clean") return commit;
+    return `${commit}-dirty-${treeDigest.slice(0, 12)}`;
   } catch {
     return null;
   }
@@ -76,70 +157,79 @@ export function getConsumerRevision(consumerDir = getDefaultConsumerRepoPath()) 
 
 export function getWorkingTreeDigest() {
   try {
-    const status = execFileSync("git", ["status", "--porcelain"], {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    if (!status.trim()) return "clean";
-
-    const hash = crypto.createHash("sha256");
-    hash.update("STATUS:\n");
-    hash.update(status);
-    hash.update("\nDIFF:\n");
-    hash.update(
-      execFileSync("git", ["diff", "HEAD"], {
-        cwd: REPO_ROOT,
-        stdio: ["ignore", "pipe", "pipe"],
-      }),
-    );
-
-    // Also hash untracked non-ignored files so edits to untracked files invalidate resume
-    const untracked = execFileSync(
-      "git",
-      ["ls-files", "--others", "--exclude-standard", "-z"],
-      {
-        cwd: REPO_ROOT,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    )
-      .split("\0")
-      .filter(Boolean)
-      .sort();
-    for (const rel of untracked) {
-      const abs = path.join(REPO_ROOT, rel);
-      if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
-        hash.update(`\nUNTRACKED:${rel}\n`);
-        hash.update(fs.readFileSync(abs));
-      }
-    }
-    return hash.digest("hex");
+    return computeGitWorkingTreeDigest(REPO_ROOT);
   } catch {
     return null;
   }
 }
 
+export function computeDistDigest() {
+  const distDir = path.join(REPO_ROOT, "dist");
+  if (!fs.existsSync(distDir) || !fs.statSync(distDir).isDirectory()) {
+    return null;
+  }
+  const files = walkRelFiles(distDir).sort();
+  if (files.length === 0) return null;
+  const hash = crypto.createHash("sha256");
+  for (const rel of files) {
+    hash.update(`FILE:${rel}\n`);
+    hash.update(fs.readFileSync(path.join(distDir, rel)));
+    hash.update("\n");
+  }
+  return hash.digest("hex");
+}
+
+const BUILD_CONFIG_PATTERNS = [
+  /^package\.json$/,
+  /^tsconfig(?:\.[^.]+)*\.json$/,
+  /^(?:tsup|esbuild|rollup|vite|babel|swc)\.config\./,
+];
+
 export function checkDistFreshness() {
-  const distIndex = path.join(REPO_ROOT, "dist", "index.js");
+  const distDir = path.join(REPO_ROOT, "dist");
+  const distIndex = path.join(distDir, "index.js");
   if (!fs.existsSync(distIndex)) {
     return {
       ok: false,
       reason: "dist/index.js is missing. Run `npm run build` first.",
     };
   }
+
+  const distOldest = oldestMtimeNs(distDir);
+  const distIndexMtime = fs.statSync(distIndex, { bigint: true }).mtimeNs;
+  const distBaselineNs =
+    distOldest !== null && distOldest < distIndexMtime
+      ? distOldest
+      : distIndexMtime;
+
+  let newestInput = { mtimeNs: 0n, rel: null };
+
   const srcDir = path.join(REPO_ROOT, "src");
   if (fs.existsSync(srcDir) && fs.statSync(srcDir).isDirectory()) {
-    const srcNewest = newestMtimeMs(srcDir, ".ts");
-    const distMtime = fs.statSync(distIndex).mtimeMs;
-    if (srcNewest > distMtime + 1000) {
-      return {
-        ok: false,
-        reason:
-          "dist/index.js is older than files under src/. Run `npm run build` before writing canonical receipts.",
-      };
+    const srcNewest = newestMtimeNs(srcDir, REPO_ROOT);
+    if (srcNewest.mtimeNs > newestInput.mtimeNs) {
+      newestInput = srcNewest;
     }
   }
+
+  // Check root build config files (package.json, tsconfig*.json, bundler configs)
+  for (const entry of fs.readdirSync(REPO_ROOT, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    if (!BUILD_CONFIG_PATTERNS.some((re) => re.test(entry.name))) continue;
+    const full = path.join(REPO_ROOT, entry.name);
+    const mtimeNs = fs.statSync(full, { bigint: true }).mtimeNs;
+    if (mtimeNs > newestInput.mtimeNs) {
+      newestInput = { mtimeNs, rel: entry.name };
+    }
+  }
+
+  if (newestInput.rel && newestInput.mtimeNs > distBaselineNs) {
+    return {
+      ok: false,
+      reason: `dist/ is older than build input ${newestInput.rel}. Run \`npm run build\` before writing canonical receipts.`,
+    };
+  }
+
   return { ok: true, reason: null };
 }
 
@@ -169,6 +259,10 @@ export function computeProvenanceDigests() {
     graderDigest: sha256Files(graderFiles),
     envDigest: sha256Files(envFiles),
   };
+  const distDigest = computeDistDigest();
+  if (distDigest) {
+    digests.distDigest = distDigest;
+  }
   const consumerRevision = getConsumerRevision();
   if (consumerRevision) {
     digests.consumerRevision = consumerRevision;

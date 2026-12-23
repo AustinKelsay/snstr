@@ -633,11 +633,6 @@ class ClientSession implements RelaySession {
 
     // Send EOSE (optionally delayed via fault hook)
     const delayEoseMs = this._host.faults().delayEoseMs ?? 0;
-    const existingTimer = this._pendingEoseTimers.get(subscriptionId);
-    if (existingTimer) {
-      clearTimeout(existingTimer);
-      this._pendingEoseTimers.delete(subscriptionId);
-    }
     if (delayEoseMs > 0) {
       const timer = setTimeout(() => {
         if (this._pendingEoseTimers.get(subscriptionId) === timer) {

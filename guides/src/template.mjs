@@ -34,6 +34,8 @@ export function renderHtml({
   const gatesFailed = scorecard?.gates?.failed ?? 0;
   const totalGates = gatesPassed + gatesFailed;
   const evalPass = scorecard?.status === "pass" && gatesFailed === 0;
+  const evalStatusLabel = String(scorecard?.status ?? "pending").toUpperCase();
+  const evalSummary = scorecard?.summary ?? "Pending evaluation.";
   const evalCommitShort = (scorecard?.commit ?? "unknown").slice(0, 8);
   const examplesExecuted = getMetric(scorecard, "examples_executed") ?? 27;
   const nip44Ops = getMetric(scorecard, "nip44_100b_ops_sec");
@@ -178,7 +180,7 @@ ${stylesCss}
         <div class="eyebrow">
           <span>Verified against real relays</span>
           <span>·</span>
-          <span>${escapeHtml(String(gatesPassed))}/${escapeHtml(String(totalGates))} eval gates passing</span>
+          <span>${escapeHtml(evalStatusLabel)}: ${escapeHtml(String(gatesPassed))}/${escapeHtml(String(totalGates))} eval gates passing</span>
           <span>·</span>
           <span>commit ${escapeHtml(evalCommitShort)}</span>
         </div>
@@ -440,6 +442,9 @@ ${stylesCss}
             <h2>Filterable 23-NIP Verification Matrix</h2>
             <p class="section-desc">
               Every supported NIP maps directly to its tree-shakable subpath export, runnable example in <code>examples/</code>, and live pass status from <code>evals/scorecard.json</code>.
+            </p>
+            <p class="section-desc" id="eval-summary">
+              Latest scorecard: ${escapeHtml(evalSummary)}
             </p>
           </div>
         </div>

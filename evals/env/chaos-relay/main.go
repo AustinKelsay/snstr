@@ -186,14 +186,44 @@ func (c *clientSession) sendJSON(v any) error {
 	return c.sendRaw(b)
 }
 
-func (c *clientSession) sendRaw(data []byte) error {
-	c.writeMu.Lock()
-	defer c.writeMu.Unlock()
+func (c *clientSession) sendRawLocked(data []byte) error {
 	if c.closed {
 		return errors.New("session closed")
 	}
 	_ = c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	return c.conn.WriteMessage(websocket.TextMessage, data)
+}
+
+func (c *clientSession) sendRaw(data []byte) error {
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	return c.sendRawLocked(data)
+}
+
+// sendSubJSON atomically verifies that subID is still active at generation gen
+// and writes the frame while holding writeMu (strict lock order: writeMu -> mu).
+// This prevents a retiring replacement REQ's CLOSED from overtaking a validated
+// delayed EOSE or allowing a stale EOSE to be written after CLOSED.
+func (c *clientSession) sendSubJSON(subID string, gen uint64, v any, clearTimer bool) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+
+	c.mu.Lock()
+	cur, ok := c.subs[subID]
+	stillCurrent := ok && cur.gen == gen
+	if stillCurrent && clearTimer {
+		cur.eoseTimer = nil
+	}
+	c.mu.Unlock()
+
+	if !stillCurrent {
+		return nil
+	}
+	return c.sendRawLocked(b)
 }
 
 func (c *clientSession) closeNow() {
@@ -1297,27 +1327,12 @@ func (r *ChaosRelay) handleWebSocket(w http.ResponseWriter, req *http.Request) {
 				session.mu.Lock()
 				if cur, ok := session.subs[subID]; ok && cur.gen == gen {
 					cur.eoseTimer = time.AfterFunc(delay, func() {
-						session.mu.Lock()
-						activeCur, stillActive := session.subs[subID]
-						shouldSend := stillActive && activeCur.gen == gen
-						if shouldSend {
-							activeCur.eoseTimer = nil
-						}
-						session.mu.Unlock()
-						if shouldSend {
-							_ = session.sendJSON([]any{"EOSE", subID})
-						}
+						_ = session.sendSubJSON(subID, gen, []any{"EOSE", subID}, true)
 					})
 				}
 				session.mu.Unlock()
 			} else {
-				session.mu.Lock()
-				cur, stillActive := session.subs[subID]
-				shouldSend := stillActive && cur.gen == gen
-				session.mu.Unlock()
-				if shouldSend {
-					_ = session.sendJSON([]any{"EOSE", subID})
-				}
+				_ = session.sendSubJSON(subID, gen, []any{"EOSE", subID}, false)
 			}
 
 		case "CLOSE":

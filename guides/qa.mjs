@@ -135,13 +135,54 @@ function checkScorecardParity() {
     return errors;
   }
 
+  const status = String(scorecard.status ?? "").toLowerCase();
+  if (!["pass", "fail", "warn"].includes(status)) {
+    errors.push(
+      `evals/scorecard.json has invalid status (${JSON.stringify(scorecard.status)})`,
+    );
+    return errors;
+  }
+  const gatesPassed = scorecard.gates?.passed;
+  const gatesFailed = scorecard.gates?.failed;
+  if (!Number.isInteger(gatesPassed) || !Number.isInteger(gatesFailed)) {
+    errors.push(
+      "evals/scorecard.json is missing integer gates.passed / gates.failed counts",
+    );
+    return errors;
+  }
+  if (gatesFailed > 0 && status === "pass") {
+    errors.push(
+      `evals/scorecard.json reports status="pass" despite gates.failed=${gatesFailed}`,
+    );
+  }
+
+  const totalGates = gatesPassed + gatesFailed;
+  const expectedRatio = `${gatesPassed}/${totalGates}`;
+  const expectedStatusLabel = status.toUpperCase();
+  const evalPass = status === "pass" && gatesFailed === 0;
+  const expectedSummary =
+    typeof scorecard.summary === "string" && scorecard.summary.trim().length > 0
+      ? scorecard.summary
+      : null;
+  const escapeHtmlInline = (str) =>
+    String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
   const html = fs.readFileSync(path.join(GUIDES_DIR, "index.html"), "utf8");
   const guideMd = fs.readFileSync(path.join(GUIDES_DIR, "GUIDE.md"), "utf8");
+  const llmsTxt = fs.readFileSync(path.join(GUIDES_DIR, "llms.txt"), "utf8");
 
+  // 1. Commit parity across index.html, GUIDE.md, and llms.txt
   const htmlHeroCommit = html.match(/commit\s+([0-9a-f]{7,40})/)?.[1] ?? null;
   const htmlFooterCommit =
     html.match(/Built from commit <code>([0-9a-f]{7,40})<\/code>/)?.[1] ?? null;
   const mdCommit = guideMd.match(/commit\s+`([0-9a-f]{7,40})`/)?.[1] ?? null;
+  const llmsCommit =
+    llmsTxt.match(/Eval status:[^\n]*at commit\s+([0-9a-f]{7,40})/)?.[1] ?? null;
 
   if (htmlHeroCommit !== expectedCommitShort) {
     errors.push(
@@ -158,7 +199,113 @@ function checkScorecardParity() {
       `guides/GUIDE.md commit (${mdCommit}) does not match evals/scorecard.json commit (${expectedCommitShort})`,
     );
   }
+  if (llmsCommit !== expectedCommitShort) {
+    errors.push(
+      `guides/llms.txt commit (${llmsCommit}) does not match evals/scorecard.json commit (${expectedCommitShort})`,
+    );
+  }
 
+  // 2. Gate counts & status parity across index.html, GUIDE.md, and llms.txt
+  const expectedHtmlHeroGates = `<span>${expectedStatusLabel}: ${expectedRatio} eval gates passing</span>`;
+  if (!html.includes(expectedHtmlHeroGates)) {
+    const actualHero =
+      html.match(/<span>[^<]*eval gates passing<\/span>/)?.[0] ?? "missing";
+    errors.push(
+      `guides/index.html hero status/gates stale: expected "${expectedHtmlHeroGates}", found "${actualHero}"`,
+    );
+  }
+  const htmlStatGates =
+    html.match(
+      /<div class="stat-value">(\d+\/\d+)<\/div>\s*<div class="stat-label">Hermetic eval hard gates passing/,
+    )?.[1] ?? null;
+  if (htmlStatGates !== expectedRatio) {
+    errors.push(
+      `guides/index.html stat card gate count (${htmlStatGates}) does not match evals/scorecard.json (${expectedRatio})`,
+    );
+  }
+
+  const expectedMdScorecard = `(${expectedStatusLabel}: ${expectedRatio} hard gates passing at commit \`${expectedCommitShort}\`)`;
+  if (!guideMd.includes(expectedMdScorecard)) {
+    const actualMdLine =
+      guideMd.match(/^> Latest eval scorecard:.*$/m)?.[0] ?? "missing";
+    errors.push(
+      `guides/GUIDE.md scorecard status/gates stale: expected "${expectedMdScorecard}", found "${actualMdLine}"`,
+    );
+  }
+
+  const expectedLlmsStatus = `> Eval status: ${expectedStatusLabel} (${expectedRatio} deterministic hard gates passing at commit ${expectedCommitShort}; see evals/scorecard.json).`;
+  if (!llmsTxt.includes(expectedLlmsStatus)) {
+    const actualLlmsLine =
+      llmsTxt.match(/^> Eval status:.*$/m)?.[0] ?? "missing";
+    errors.push(
+      `guides/llms.txt eval status stale: expected "${expectedLlmsStatus}", found "${actualLlmsLine}"`,
+    );
+  }
+
+  // 3. Scorecard summary parity across index.html, GUIDE.md, and llms.txt
+  if (expectedSummary) {
+    const expectedHtmlSummary = `Latest scorecard: ${escapeHtmlInline(expectedSummary)}`;
+    if (!html.includes(expectedHtmlSummary)) {
+      errors.push(
+        `guides/index.html eval summary stale: expected "${expectedHtmlSummary}" from evals/scorecard.json`,
+      );
+    }
+    const expectedMdSummary = `> Eval summary: ${expectedSummary}`;
+    if (!guideMd.includes(expectedMdSummary)) {
+      errors.push(
+        `guides/GUIDE.md eval summary stale: expected "${expectedMdSummary}" from evals/scorecard.json`,
+      );
+    }
+    if (!llmsTxt.includes(expectedMdSummary)) {
+      errors.push(
+        `guides/llms.txt eval summary stale: expected "${expectedMdSummary}" from evals/scorecard.json`,
+      );
+    }
+  }
+
+  // 4. NIP verification matrix pass/pending state parity across index.html and GUIDE.md
+  const tbodyMatch = html.match(/<tbody id="nip-tbody">([\s\S]*?)<\/tbody>/);
+  if (!tbodyMatch) {
+    errors.push("guides/index.html is missing <tbody id=\"nip-tbody\">");
+  } else {
+    const tbody = tbodyMatch[1];
+    const htmlNipRows = (tbody.match(/<tr class="nip-row"/g) ?? []).length;
+    const htmlPassBadges = (
+      tbody.match(/>(?:Eval Pass \([^<]*\)|Example \+ Suite Pass)<\/span>/g) ??
+      []
+    ).length;
+    const htmlPendingBadges = (
+      tbody.match(/>Pending Eval<\/span>/g) ?? []
+    ).length;
+    if (evalPass) {
+      if (htmlNipRows === 0 || htmlPassBadges !== htmlNipRows || htmlPendingBadges > 0) {
+        errors.push(
+          `guides/index.html NIP matrix pass state mismatch for passing scorecard (rows=${htmlNipRows}, passBadges=${htmlPassBadges}, pendingBadges=${htmlPendingBadges})`,
+        );
+      }
+    } else if (htmlPassBadges > 0 || htmlPendingBadges !== htmlNipRows) {
+      errors.push(
+        `guides/index.html NIP matrix stale for ${expectedStatusLabel} scorecard (rows=${htmlNipRows}, passBadges=${htmlPassBadges}, pendingBadges=${htmlPendingBadges})`,
+      );
+    }
+  }
+
+  const mdNipRows = guideMd.match(/^\| NIP-[^|\n]+\|[^\n]+\|$/gm) ?? [];
+  const mdPassRows = mdNipRows.filter((line) => /\|\s*PASS \(/.test(line)).length;
+  const mdPendingRows = mdNipRows.filter((line) => /\|\s*pending\s*\|$/.test(line)).length;
+  if (evalPass) {
+    if (mdNipRows.length === 0 || mdPassRows !== mdNipRows.length || mdPendingRows > 0) {
+      errors.push(
+        `guides/GUIDE.md NIP matrix pass state mismatch for passing scorecard (rows=${mdNipRows.length}, passRows=${mdPassRows}, pendingRows=${mdPendingRows})`,
+      );
+    }
+  } else if (mdPassRows > 0 || mdPendingRows !== mdNipRows.length) {
+    errors.push(
+      `guides/GUIDE.md NIP matrix stale for ${expectedStatusLabel} scorecard (rows=${mdNipRows.length}, passRows=${mdPassRows}, pendingRows=${mdPendingRows})`,
+    );
+  }
+
+  // 5. Key metric parity in index.html
   const metricsMap = new Map(scorecard.metrics ?? []);
   const nip19Ops = metricsMap.get("nip19_roundtrip_ops_sec");
   if (typeof nip19Ops === "number" && Number.isFinite(nip19Ops)) {
@@ -166,6 +313,24 @@ function checkScorecardParity() {
     if (!html.includes(expectedOpsText)) {
       errors.push(
         `guides/index.html metrics stale: expected "${expectedOpsText}" from evals/scorecard.json`,
+      );
+    }
+  }
+  const nip44Ops = metricsMap.get("nip44_100b_ops_sec");
+  if (typeof nip44Ops === "number" && Number.isFinite(nip44Ops)) {
+    const expectedNip44Text = `NIP-44 100B: ${Number(nip44Ops).toLocaleString("en-US")} ops/s`;
+    if (!html.includes(expectedNip44Text)) {
+      errors.push(
+        `guides/index.html metrics stale: expected "${expectedNip44Text}" from evals/scorecard.json`,
+      );
+    }
+  }
+  const examplesExecuted = metricsMap.get("examples_executed");
+  if (typeof examplesExecuted === "number" && Number.isFinite(examplesExecuted)) {
+    const expectedExamplesText = `<div class="stat-value">${examplesExecuted} / ${examplesExecuted}</div>`;
+    if (!html.includes(expectedExamplesText)) {
+      errors.push(
+        `guides/index.html metrics stale: expected "${expectedExamplesText}" from evals/scorecard.json`,
       );
     }
   }
