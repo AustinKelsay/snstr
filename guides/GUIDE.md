@@ -2,7 +2,7 @@
 
 > Interactive HTML guide with live browser playground: [`guides/index.html`](./index.html)
 > Compact LLM / agent reference: [`guides/llms.txt`](./llms.txt)
-> Latest eval scorecard: [`evals/scorecard.json`](../evals/scorecard.json) (PASS: 24/24 hard gates passing at commit `5bbddfa4`)
+> Latest eval scorecard: [`evals/scorecard.json`](../evals/scorecard.json) (PASS: 24/24 hard gates passing at commit `dec40a67`)
 > Eval summary: All 24 deterministic hard gates passed across 5 suites (strfry, nostr-rs-relay, Go chaos-relay, nak oracle, Node+Bun handle-leak checks, headless Ardia browser ESM, nostr-agent-interface contract, and 27 runnable examples).
 
 SNSTR 1.0.0 is a pure ESM (`"type": "module"`, `"sideEffects": false`) TypeScript toolkit for the Nostr protocol covering **23 NIPs** across **34 subpath exports**. Every universal runtime module contains **zero Node built-ins** and runs identically in Node 22+, Bun, Deno, modern browsers, React Native, and Edge runtimes.
