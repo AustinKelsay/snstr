@@ -8,7 +8,7 @@ NIP-57 defines two event types:
 1. **Zap Request (kind 9734)**: Created by a sender to request a Lightning invoice from a recipient's LNURL server
 2. **Zap Receipt (kind 9735)**: Created by a recipient's LNURL server after a successful payment
 
-The protocol supports both standard zaps (signed by the sender) and anonymous zaps (where the sender's identity is not revealed in the zap receipt but still included as a `P` tag). This allows users to choose whether to make their zap payments public or private.
+The sender can sign directly or use an ephemeral key. A `P` tag in the request reveals the original sender’s public key, including when a receipt embeds that request.
 
 ## Key Features
 
@@ -178,38 +178,34 @@ const diagnosticZapClient = new NostrZapClient({ client, logger });
 ### Creating a Zap Request
 
 ```typescript
-import { createSignedEvent } from 'snstr/event';
+import { generateKeypair } from 'snstr/crypto';
+import { createEvent, createSignedEvent } from 'snstr/event';
 import { createZapRequest } from 'snstr/nip57';
 
-const zapRequestTemplate = createZapRequest(
-  {
-    recipientPubkey: 'recipient_pubkey_here',
-    eventId: 'event_being_zapped_here',
-    amount: 1000000,
-    relays: ['wss://relay.example.com'],
-    content: 'Great post!',
-  },
-  'real_sender_pubkey_here',
-);
+const recipient = await generateKeypair();
+const sender = await generateKeypair();
+const ephemeral = await generateKeypair();
+const options = {
+  recipientPubkey: recipient.publicKey,
+  amount: 1000000,
+  relays: ['wss://relay.example.com'],
+  content: 'Great post!',
+};
 
-const anonymousZapRequestTemplate = createZapRequest(
-  {
-    recipientPubkey: 'recipient_pubkey_here',
-    amount: 1000000,
-    relays: ['wss://relay.example.com'],
-    senderPubkey: 'real_sender_pubkey_here',
-  },
-  'ephemeral_pubkey_here',
-);
-
+const request = createZapRequest(options, sender.publicKey);
 const signedZapRequest = await createSignedEvent(
-  zapRequestTemplate,
-  'real_sender_private_key',
+  createEvent(request, sender.publicKey),
+  sender.privateKey,
 );
 
-const signedAnonymousZapRequest = await createSignedEvent(
-  anonymousZapRequestTemplate,
-  'ephemeral_private_key',
+// A P tag identifies the original sender to anyone who can read the request.
+const delegated = createZapRequest(
+  { ...options, senderPubkey: sender.publicKey },
+  ephemeral.publicKey,
+);
+const signedDelegatedRequest = await createSignedEvent(
+  createEvent(delegated, ephemeral.publicKey),
+  ephemeral.privateKey,
 );
 ```
 

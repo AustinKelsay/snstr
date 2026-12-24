@@ -28,6 +28,7 @@ async function main() {
     userPubkey: userKeys.publicKey,
     signerPubkey: signerKeys.publicKey,
     relays: [relay.url],
+    secret: crypto.randomUUID(),
     defaultPermissions: [
       "get_public_key",
       "sign_event:1",
@@ -45,10 +46,7 @@ async function main() {
 
   try {
     await bunker.start();
-    const bunkerUri = bunker.getConnectionString();
-    console.log("Bunker URI:", bunkerUri);
-
-    await remoteClient.connect(bunkerUri);
+    await remoteClient.connect(bunker.getConnectionString());
     console.log("Ping:", await remoteClient.ping());
 
     // Compose the NIP-46 client into a standard SNSTR 1.0 Signer + NostrClient
@@ -84,9 +82,15 @@ async function main() {
     );
     console.log("Remote NIP-44 round-trip:", decrypted);
   } finally {
-    await remoteClient.disconnect();
-    await bunker.stop();
-    await relay.close();
+    try {
+      await remoteClient.disconnect();
+    } finally {
+      try {
+        await bunker.stop();
+      } finally {
+        await relay.close();
+      }
+    }
   }
 }
 

@@ -100,6 +100,25 @@ async function createOrderedPair(kind, privateKey, pubkey, extraTags = []) {
     : { smaller: ev2, larger: ev1 };
 }
 
+export async function connectForChallenge(relay, timeoutMs = 3000) {
+  let timer;
+  const { promise, resolve, reject } = Promise.withResolvers();
+  relay.on(RelayEvent.Auth, resolve);
+  try {
+    timer = setTimeout(() => reject(new Error("no AUTH challenge")), timeoutMs);
+    const [challenge] = await Promise.all([
+      promise,
+      relay.connect().then((connected) => {
+        if (!connected) throw new Error("Failed to connect to chaos-relay for NIP-42");
+      }),
+    ]);
+    return challenge;
+  } finally {
+    clearTimeout(timer);
+    relay.off(RelayEvent.Auth, resolve);
+  }
+}
+
 export async function runNipCompliance(lab) {
   const nakPath = lab.nak.path;
   const { strfry, nostrRs, chaos } = lab.relays;
@@ -612,18 +631,7 @@ export async function runNipCompliance(lab) {
       connectionTimeout: 3000,
     });
     try {
-      const challengeP = new Promise((resolve, reject) => {
-        const t = setTimeout(() => reject(new Error("no AUTH challenge")), 3000);
-        relay.on(RelayEvent.Auth, (ch) => {
-          clearTimeout(t);
-          resolve(ch);
-        });
-      });
-
-      if (!(await relay.connect())) {
-        throw new Error("Failed to connect to chaos-relay for NIP-42");
-      }
-      const challenge = await challengeP;
+      const challenge = await connectForChallenge(relay);
 
       const note = await createSignedEvent(
         createTextNote("nip42-authenticated-note", keys.privateKey),

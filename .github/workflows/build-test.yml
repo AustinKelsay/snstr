@@ -51,3 +51,6 @@ jobs:
 
       - name: Validate eval manifests, environment definitions, and grader calibration
         run: npm run eval:validate
+
+      - name: Test eval runner failure handling
+        run: node --test evals/runner.test.mjs
