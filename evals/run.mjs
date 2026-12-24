@@ -29,11 +29,11 @@ import {
   EVALS_DIR,
   getGitCommit,
   getWorkingTreeDigest,
-  isGitDirty,
   loadManifest,
   REPO_ROOT,
 } from "./lib/provenance.mjs";
 import { validateScorecardObject } from "./lib/scorecard-validator.mjs";
+import { publishReceipts } from "./lib/receipts.mjs";
 import { runCalibration } from "./validate.mjs";
 
 // Suite modules import dist/ at evaluation time. Load them only after recording
@@ -96,6 +96,10 @@ function makeRunId() {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  const commit = getGitCommit();
+  const workingTreeDigest = getWorkingTreeDigest();
+  if (!workingTreeDigest) throw new Error("Cannot snapshot the working tree");
+  const dirty = workingTreeDigest !== "clean";
   const manifest = loadManifest();
 
   // Require built dist/ before running live evals
@@ -116,9 +120,6 @@ async function main() {
   const digests = computeProvenanceDigests();
   const distFreshness = checkDistFreshness();
   const distDigest = digests.distDigest ?? null;
-  const commit = getGitCommit();
-  const dirty = isGitDirty();
-  const workingTreeDigest = dirty ? getWorkingTreeDigest() : "clean";
   const runId = opts.resume || makeRunId();
   const resultsRoot = path.join(EVALS_DIR, "results");
   const runDir = path.join(resultsRoot, runId);
@@ -174,7 +175,13 @@ async function main() {
     `[eval:run] runId=${runId} commit=${commit.slice(0, 8)}${dirty ? " (dirty)" : ""} suites=${selectedSuites.map((s) => s.id).join(",")}`,
   );
 
+  // A stable dirty checkout is valid for exploratory runs. A different dirty
+  // checkout, a changed HEAD or a changed suite is a different experiment.
+  function sourceChanged() {
+    return getGitCommit() !== commit || getWorkingTreeDigest() !== workingTreeDigest;
+  }
   const suiteRunners = await loadSuiteRunners();
+  let sourceMutated = sourceChanged();
   const startedAt = new Date().toISOString();
   const lab = await startLab();
   const fingerprint = lab.fingerprint();
@@ -206,7 +213,8 @@ async function main() {
         distChangedDuringRun = true;
       }
       const checkpointPath = path.join(checkpointsDir, `${suiteDef.id}.json`);
-      if (opts.resume && fs.existsSync(checkpointPath)) {
+      sourceMutated ||= sourceChanged();
+      if (!sourceMutated && opts.resume && fs.existsSync(checkpointPath)) {
         const saved = JSON.parse(fs.readFileSync(checkpointPath, "utf8"));
         const mismatchReasons = [];
         if (saved.commit !== commit) mismatchReasons.push("commit");
@@ -312,11 +320,12 @@ async function main() {
         graded,
         completedAt: new Date().toISOString(),
       };
-      if (!suiteDistChanged) {
+      sourceMutated ||= sourceChanged();
+      if (!suiteDistChanged && !sourceMutated) {
         fs.writeFileSync(checkpointPath, JSON.stringify(record, null, 2));
       } else {
         console.warn(
-          `[eval:run] WARNING: dist/ changed during ${suiteDef.id}; skipping reusable checkpoint save.`,
+          `[eval:run] WARNING: source or dist/ changed during ${suiteDef.id}; skipping reusable checkpoint save.`,
         );
       }
       suiteResults[suiteDef.id] = record;
@@ -409,7 +418,13 @@ async function main() {
   };
 
   const runJsonPath = path.join(runDir, "run.json");
-  fs.writeFileSync(runJsonPath, JSON.stringify(runRecord, null, 2));
+  // A concurrent comparison must never observe a pass before the last checks.
+  const pending = {
+    ...runRecord,
+    status: "invalid",
+    invalidReason: invalidReason ?? "Run has not finished validation",
+  };
+  fs.writeFileSync(runJsonPath, JSON.stringify(pending, null, 2));
   fs.writeFileSync(
     path.join(resultsRoot, "latest.json"),
     JSON.stringify({ runId, runJsonPath }, null, 2),
@@ -424,25 +439,28 @@ async function main() {
     throw new Error(reason);
   }
 
-  function writeReceipt(name, receipt) {
-    const contents = JSON.stringify(receipt, null, 2) + "\n";
-    if (checkDistSnapshot().changed) {
-      invalidateRun("dist/ changed before writing " + name);
+  function checkSource() {
+    if (sourceMutated || sourceChanged()) {
+      throw new Error("Source changed during run");
     }
-    fs.writeFileSync(path.join(EVALS_DIR, name), contents);
+    const current = computeProvenanceDigests();
+    for (const key of ["suiteDigest", "graderDigest", "envDigest", "consumerRevision"]) {
+      if (current[key] !== digests[key]) {
+        throw new Error(key + " changed during run");
+      }
+    }
+  }
+
+  function checkBuild() {
+    if (checkDistSnapshot().changed) {
+      throw new Error("dist/ changed during final validation");
+    }
   }
 
   if (buildMutated) {
     throw new Error(invalidReason + "; run marked invalid.");
   }
-  if (opts.writeScorecard || opts.writeBaseline) {
-    const dirtyNow = isGitDirty();
-    const freshness = checkDistFreshness();
-    if (dirtyNow || !freshness.ok) {
-      invalidateRun(dirtyNow ? "Working tree became dirty during run." : freshness.reason);
-    }
-  }
-
+  const receipts = {};
   const suiteWord = selectedSuites.length === 1 ? "suite" : "suites";
   const examplesMetric = allMetrics.find(([k]) => k === "examples_executed")?.[1];
 
@@ -470,8 +488,7 @@ async function main() {
         `Generated scorecard failed schema validation: ${check.errors.join("; ")}`,
       );
     }
-    writeReceipt("scorecard.json", scorecard);
-    console.log(`[eval:run] Wrote evals/scorecard.json (commit=${commit})`);
+    receipts["scorecard.json"] = scorecard;
   }
 
   if (opts.writeBaseline) {
@@ -492,8 +509,29 @@ async function main() {
       gateStates: allGateStates,
       metrics: allMetrics,
     };
-    writeReceipt("baseline.json", baseline);
-    console.log(`[eval:run] Wrote evals/baseline.json (commit=${commit})`);
+    receipts["baseline.json"] = baseline;
+  }
+
+  function finish() {
+    const next = runJsonPath + ".tmp";
+    fs.writeFileSync(next, JSON.stringify(runRecord, null, 2));
+    fs.renameSync(next, runJsonPath);
+  }
+  try {
+    if (opts.writeScorecard || opts.writeBaseline) {
+      const freshness = checkDistFreshness();
+      if (!freshness.ok) throw new Error(freshness.reason);
+      publishReceipts(EVALS_DIR, receipts, checkSource, checkBuild, finish);
+    } else {
+      checkSource();
+      checkBuild();
+      finish();
+    }
+  } catch (error) {
+    invalidateRun(error.message);
+  }
+  for (const name of Object.keys(receipts)) {
+    console.log(`[eval:run] Wrote evals/${name} (commit=${commit})`);
   }
 
   console.log(

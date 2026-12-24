@@ -41,7 +41,7 @@ async function startTcpBlackhole() {
   };
 }
 
-function runLifecycleSubprocess(runtimeBin, relayUrls, timeoutMs = 15000) {
+export function runLifecycleSubprocess(runtimeBin, relayUrls, timeoutMs = 15000) {
   const script = `
 import { RelayPool } from ${JSON.stringify(path.join(REPO_ROOT, "dist/nip01/relayPool.js"))};
 import { createSignedEvent, createTextNote } from ${JSON.stringify(path.join(REPO_ROOT, "dist/nip01/event.js"))};
@@ -71,7 +71,7 @@ console.log(JSON.stringify({
 // Intentionally do NOT call process.exit() — natural event-loop drain proves zero leaked handles!
 `;
   const started = Date.now();
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const args =
       path.basename(runtimeBin) === "bun"
         ? ["-e", script]
@@ -96,7 +96,11 @@ console.log(JSON.stringify({
       }
     }, timeoutMs);
 
-    child.once("exit", (code) => {
+    child.once("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once("close", (code) => {
       clearTimeout(timer);
       let parsed = {};
       try {
@@ -118,7 +122,7 @@ console.log(JSON.stringify({
   });
 }
 
-async function runArdiaBrowserCheck(strfryUrl) {
+export async function runArdiaBrowserCheck(strfryUrl, executable = ARDIA_BIN) {
   const started = Date.now();
   const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), "snstr-ardia-eval-"));
   let resolveResult;
@@ -271,7 +275,7 @@ async function runArdiaBrowserCheck(strfryUrl) {
   const httpPort = server.address().port;
 
   const child = spawn(
-    ARDIA_BIN,
+    executable,
     [
       "--headless=new",
       "--disable-gpu",
@@ -282,7 +286,9 @@ async function runArdiaBrowserCheck(strfryUrl) {
     { stdio: ["ignore", "pipe", "pipe"] },
   );
 
+  const exited = new Promise((resolve) => child.once("close", resolve));
   let cdp = null;
+  let resultTimer;
   try {
     const devtoolsWsUrl = await new Promise((resolve, reject) => {
       let stderrBuf = "";
@@ -290,6 +296,10 @@ async function runArdiaBrowserCheck(strfryUrl) {
         () => reject(new Error(`Ardia DevTools WS timeout: ${stderrBuf.slice(0, 400)}`)),
         12000,
       );
+      child.once("error", (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
       child.stderr.on("data", (chunk) => {
         stderrBuf += chunk.toString();
         const match = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
@@ -319,8 +329,8 @@ async function runArdiaBrowserCheck(strfryUrl) {
 
     const browserResult = await Promise.race([
       resultPromise,
-      new Promise((resolve) =>
-        setTimeout(
+      new Promise((resolve) => {
+        resultTimer = setTimeout(
           () =>
             resolve({
               browserOk: false,
@@ -333,9 +343,11 @@ async function runArdiaBrowserCheck(strfryUrl) {
               userAgent: "",
             }),
           15000,
-        ),
-      ),
+        );
+      }),
     ]);
+
+    clearTimeout(resultTimer);
 
     // Independent side-effect verification from Node against strfry
     let nodeVerifiedBrowserEventOnStrfry = false;
@@ -368,20 +380,23 @@ async function runArdiaBrowserCheck(strfryUrl) {
     } catch {
       // ignore
     }
-    const exited = new Promise((resolve) => child.once("exit", resolve));
-    try {
+    clearTimeout(resultTimer);
+    if (child.pid && child.exitCode === null && child.signalCode === null) {
       child.kill("SIGTERM");
-    } catch {
-      // ignore
-    }
-    await Promise.race([exited, sleep(3000)]);
-    if (child.exitCode === null) {
+      let forceStop;
+      let deadline;
       try {
-        child.kill("SIGKILL");
-      } catch {
-        // ignore
+        await Promise.race([
+          exited,
+          new Promise((resolve) => {
+            forceStop = setTimeout(() => child.kill("SIGKILL"), 3000);
+            deadline = setTimeout(resolve, 4000);
+          }),
+        ]);
+      } finally {
+        clearTimeout(forceStop);
+        clearTimeout(deadline);
       }
-      await Promise.race([exited, sleep(1000)]);
     }
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(() => resolve()));
@@ -391,6 +406,18 @@ async function runArdiaBrowserCheck(strfryUrl) {
       maxRetries: 5,
       retryDelay: 100,
     });
+  }
+}
+
+export async function subscribeUntilEose(relay, filters, onEvent, timeoutMs = 4000) {
+  let timer;
+  try {
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error("Initial subscription EOSE timed out")), timeoutMs);
+      relay.subscribe(filters, onEvent, resolve);
+    });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -546,17 +573,15 @@ export async function runChaosLifecycle(lab) {
         });
 
       try {
-        await subscriber.connect();
+        if (!(await subscriber.connect())) throw new Error("Subscriber failed to connect");
         initialConnected = true;
-        await publisher.connect();
+        if (!(await publisher.connect())) throw new Error("Publisher failed to connect");
 
-        await new Promise((resolve) => {
-          subscriber.subscribe(
-            [{ kinds: [1], authors: [keys.publicKey] }],
-            (ev) => receivedIds.add(ev.id),
-            resolve,
-          );
-        });
+        await subscribeUntilEose(
+          subscriber,
+          [{ kinds: [1], authors: [keys.publicKey] }],
+          (ev) => receivedIds.add(ev.id),
+        );
 
         // Note 1 before fault
         const note1 = await createSignedEvent(
