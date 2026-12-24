@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "project": "snstr",
-  "commit": "ef068faee5c173f05e76f4fff5e8a47d0e1be661",
-  "builtAt": "2026-12-24T20:56:04.492Z",
+  "commit": "06a479ed7fc0ec418413187e30b0a32a7d02b39a",
+  "builtAt": "2026-12-24T21:18:28.444Z",
   "qaPassed": true,
   "formats": [
     "html",
