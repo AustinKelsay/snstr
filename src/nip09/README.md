@@ -23,11 +23,7 @@ NIP-09 allows users to request the deletion of their previously published events
 ```typescript
 import { createClient } from 'snstr/client';
 import { generateKeypair } from 'snstr/crypto';
-import {
-  createDeletionRequest,
-  parseDeletionTargets,
-  isDeletionRequestForEvent,
-} from 'snstr/nip09';
+import { createDeletionRequest, isDeletionRequestForEvent } from 'snstr/nip09';
 
 const keys = await generateKeypair();
 await using client = createClient({
@@ -35,63 +31,53 @@ await using client = createClient({
   privateKey: keys.privateKey,
 });
 
-// Create an unsigned deletion request template for specific events
-const deletionTemplate = createDeletionRequest(
-  {
-    ids: ['<event-id-1>', '<event-id-2>'],
-    kinds: [1],
-    content: 'Accidental post, removing for privacy',
-  },
+// For an existing note, use its original signer and event ID.
+const note = await client.publishTextNote('A temporary note');
+if (!note.ok) throw new Error('The relay did not accept the note');
+
+const request = createDeletionRequest(
+  { ids: [note.event.id], kinds: [1], content: 'Posted by mistake' },
   keys.publicKey,
 );
-
-// Sign and publish the deletion request
-await client.publish(deletionTemplate);
+const deletion = await client.publish(request);
+console.log(deletion.ok, isDeletionRequestForEvent(deletion.event, note.event));
 ```
 
 ## Advanced Usage
 
+These examples use the same author and client as the note above. Replace the
+article identifier and note IDs with the author's actual targets.
+
 ### Deleting Addressable Events
 
 ```typescript
-import { createDeletionRequest } from 'snstr';
-
-// Delete an addressable event (like a profile or long-form post)
-const profileDeletion = createDeletionRequest(
-  {
-    addresses: ['30023:<pubkey>:article-identifier'],
-    content: 'Removing outdated article'
-  },
-  privateKey
+const article = `30023:${keys.publicKey}:article-identifier`;
+const articleDeletion = createDeletionRequest(
+  { addresses: [article], kinds: [30023], content: 'Removing outdated article' },
+  keys.publicKey,
 );
 ```
 
-### Bulk Deletion by Kind
+### Requesting Deletion of Multiple Notes
+
+A kind tag describes the referenced events. Include the ID of each note to delete.
 
 ```typescript
-// Delete all text notes (kind 1) by this author
+const noteIds = [note.event.id]; // Add other note IDs by this author.
 const bulkDeletion = createDeletionRequest(
-  {
-    kinds: [1],
-    content: 'Cleaning up old posts'
-  },
-  privateKey
+  { ids: noteIds, kinds: [1], content: 'Cleaning up old posts' },
+  keys.publicKey,
 );
 ```
 
 ### Mixed Deletion Request
 
 ```typescript
-// Combine different reference types
 const mixedDeletion = createDeletionRequest(
-  {
-    ids: ['<specific-event-id>'],
-    addresses: ['30023:<pubkey>:article'],
-    kinds: [1, 6], // Text notes and reposts
-    content: 'Account cleanup'
-  },
-  privateKey
+  { ids: noteIds, addresses: [article], kinds: [1, 30023] },
+  keys.publicKey,
 );
+await client.publish(mixedDeletion);
 ```
 
 ## Parsing and Validation
@@ -146,7 +132,7 @@ function processDeletionRequest(deletionEvent, myEvents) {
 
 ## API Reference
 
-### `createDeletionRequest(targets: DeletionTargets, privateKey: string): NostrEvent`
+### `createDeletionRequest(targets: DeletionRequestOptions, pubkey: string): UnsignedEvent`
 
 Creates a NIP-09 deletion request event.
 
@@ -154,11 +140,11 @@ Creates a NIP-09 deletion request event.
 - `targets`: Object specifying what to delete
   - `ids?: string[]` - Specific event IDs to delete
   - `addresses?: string[]` - Addressable event coordinates to delete  
-  - `kinds?: number[]` - Event kinds to delete (all events of these kinds by this author)
+  - `kinds?: number[]` - Kinds of the referenced events
   - `content?: string` - Optional reason for deletion
-- `privateKey`: The private key to sign the deletion request
+- `pubkey` is the public key of the original author.
 
-**Returns:** A signed kind `5` event ready for publishing
+Returns an unsigned kind `5` event. Publish it with the original author’s signer.
 
 ### `parseDeletionTargets(event: NostrEvent): DeletionTargets`
 
@@ -229,7 +215,7 @@ async function requestDeletion(eventIds, reason = '') {
   try {
     const deletion = createDeletionRequest(
       { ids: eventIds, content: reason },
-      privateKey
+      await client.getPublicKey()
     );
     
     await client.publish(deletion);
@@ -242,7 +228,7 @@ async function requestDeletion(eventIds, reason = '') {
 
 ## Best Practices
 
-1. **Be specific** - Use event IDs when possible rather than broad kind deletions
+1. **Be specific** - Identify each target by event ID or address
 2. **Provide reasons** - Include helpful content explaining why events are being deleted
 3. **Handle gracefully** - Don't assume deletion requests will be honored
 4. **Consider alternatives** - Sometimes editing (for replaceable events) is better than deletion

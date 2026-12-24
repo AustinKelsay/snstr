@@ -26,32 +26,31 @@ const bunker = new NostrRemoteSignerBunker({
   userPubkey: userKeys.publicKey,
   signerPubkey: signerKeys.publicKey,
   relays,
-  defaultPermissions: [
-    "get_public_key",
-    "sign_event:1",
-    "nip44_encrypt",
-    "nip44_decrypt",
-    "ping",
-  ],
+  secret: crypto.randomUUID(),
+  defaultPermissions: ["get_public_key", "sign_event:1"],
 });
 bunker.setPrivateKeys(userKeys.privateKey, signerKeys.privateKey);
-await bunker.start();
 
 const remoteClient = new NostrRemoteSignerClient({ relays, timeout: 10000 });
-// connect() returns "ack" (or secret); fetch the user's pubkey with getUserPublicKey()
-await remoteClient.connect(bunker.getConnectionString());
-const userPubkey = await remoteClient.getUserPublicKey();
+try {
+  await bunker.start();
+  // The URI contains the connection secret. Share it only with the intended client.
+  await remoteClient.connect(bunker.getConnectionString());
+  const userPubkey = await remoteClient.getUserPublicKey();
 
-await using nostr = createClient({
-  relays,
-  signer: new Nip46Signer(remoteClient),
-});
-
-const report = await nostr.publishTextNote("Signed remotely via NIP-46!");
-console.log(userPubkey, report.ok, report.event.id);
-
-await remoteClient.disconnect();
-await bunker.stop();
+  await using nostr = createClient({
+    relays,
+    signer: new Nip46Signer(remoteClient),
+  });
+  const report = await nostr.publishTextNote("Signed remotely via NIP-46!");
+  console.log(userPubkey, report.ok, report.event.id);
+} finally {
+  try {
+    await remoteClient.disconnect();
+  } finally {
+    await bunker.stop();
+  }
+}
 ```
 
 ## Validation & Security Helpers (`snstr/nip46`)
