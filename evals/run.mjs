@@ -35,19 +35,25 @@ import {
 } from "./lib/provenance.mjs";
 import { validateScorecardObject } from "./lib/scorecard-validator.mjs";
 import { runCalibration } from "./validate.mjs";
-import { runNipCompliance } from "./suites/nip-compliance.mjs";
-import { runChaosLifecycle } from "./suites/chaos-lifecycle.mjs";
-import { runBenchmarks } from "./suites/benchmarks.mjs";
-import { runConsumerContracts } from "./suites/consumer-contracts.mjs";
-import { runDocsExamples } from "./suites/docs-examples.mjs";
 
-const SUITE_RUNNERS = {
-  "nip-compliance": runNipCompliance,
-  "chaos-lifecycle": runChaosLifecycle,
-  benchmarks: runBenchmarks,
-  "consumer-contracts": runConsumerContracts,
-  "docs-examples": runDocsExamples,
-};
+// Suite modules import dist/ at evaluation time. Load them only after recording
+// the build so an overlapping rebuild cannot be attributed to the new bytes.
+async function loadSuiteRunners() {
+  const [nip, chaos, benchmarks, consumer, docs] = await Promise.all([
+    import("./suites/nip-compliance.mjs"),
+    import("./suites/chaos-lifecycle.mjs"),
+    import("./suites/benchmarks.mjs"),
+    import("./suites/consumer-contracts.mjs"),
+    import("./suites/docs-examples.mjs"),
+  ]);
+  return {
+    "nip-compliance": nip.runNipCompliance,
+    "chaos-lifecycle": chaos.runChaosLifecycle,
+    benchmarks: benchmarks.runBenchmarks,
+    "consumer-contracts": consumer.runConsumerContracts,
+    "docs-examples": docs.runDocsExamples,
+  };
+}
 
 function parseArgs(argv) {
   const opts = {
@@ -106,10 +112,10 @@ async function main() {
     process.exit(1);
   }
 
+  const distStatStamp = computeDistStatStamp();
   const digests = computeProvenanceDigests();
   const distFreshness = checkDistFreshness();
   const distDigest = digests.distDigest ?? null;
-  const distStatStamp = computeDistStatStamp();
   const commit = getGitCommit();
   const dirty = isGitDirty();
   const workingTreeDigest = dirty ? getWorkingTreeDigest() : "clean";
@@ -168,6 +174,7 @@ async function main() {
     `[eval:run] runId=${runId} commit=${commit.slice(0, 8)}${dirty ? " (dirty)" : ""} suites=${selectedSuites.map((s) => s.id).join(",")}`,
   );
 
+  const suiteRunners = await loadSuiteRunners();
   const startedAt = new Date().toISOString();
   const lab = await startLab();
   const fingerprint = lab.fingerprint();
@@ -259,7 +266,7 @@ async function main() {
         );
       }
 
-      const runner = SUITE_RUNNERS[suiteDef.id];
+      const runner = suiteRunners[suiteDef.id];
       const grader = GRADERS[suiteDef.grader];
       console.log(`[eval:run] Running suite: ${suiteDef.id} — ${suiteDef.title}`);
       const t0 = Date.now();
@@ -408,28 +415,29 @@ async function main() {
     JSON.stringify({ runId, runJsonPath }, null, 2),
   );
 
+  // Check again after Git and freshness probes and immediately before each
+  // canonical write. A late rebuild must also invalidate the comparable run.
+  function writeReceipt(name, receipt) {
+    const contents = JSON.stringify(receipt, null, 2) + "\n";
+    const snapshot = checkDistSnapshot();
+    if (snapshot.changed) {
+      runRecord.status = "invalid";
+      runRecord.invalidReason = "dist/ changed before writing " + name;
+      fs.writeFileSync(runJsonPath, JSON.stringify(runRecord, null, 2));
+      throw new Error(runRecord.invalidReason);
+    }
+    fs.writeFileSync(path.join(EVALS_DIR, name), contents);
+  }
+
+  if (buildMutated) {
+    throw new Error(invalidReason + "; run marked invalid.");
+  }
   if (opts.writeScorecard || opts.writeBaseline) {
-    if (isGitDirty()) {
-      console.error(
-        "[eval:run] REFUSED: working tree became dirty during run; refusing to write canonical scorecard/baseline.",
-      );
-      process.exit(1);
+    const dirtyNow = isGitDirty();
+    const freshness = checkDistFreshness();
+    if (dirtyNow || !freshness.ok) {
+      throw new Error(dirtyNow ? "Working tree became dirty during run." : freshness.reason);
     }
-    const postDistFreshness = checkDistFreshness();
-    if (!postDistFreshness.ok) {
-      console.error(
-        `[eval:run] REFUSED: ${postDistFreshness.reason}`,
-      );
-      process.exit(1);
-    }
-    if (buildMutated) {
-      console.error(
-        `[eval:run] REFUSED: dist/ digest changed during run (${distDigest?.slice(0, 12)} -> ${finalCheck.curDigest?.slice(0, 12)}); refusing to write canonical scorecard/baseline.`,
-      );
-      process.exit(1);
-    }
-  } else if (buildMutated) {
-    console.error(`[eval:run] ERROR: ${invalidReason}; run marked invalid.`);
   }
 
   const suiteWord = selectedSuites.length === 1 ? "suite" : "suites";
@@ -459,10 +467,7 @@ async function main() {
         `Generated scorecard failed schema validation: ${check.errors.join("; ")}`,
       );
     }
-    fs.writeFileSync(
-      path.join(EVALS_DIR, "scorecard.json"),
-      JSON.stringify(scorecard, null, 2) + "\n",
-    );
+    writeReceipt("scorecard.json", scorecard);
     console.log(`[eval:run] Wrote evals/scorecard.json (commit=${commit})`);
   }
 
@@ -484,10 +489,7 @@ async function main() {
       gateStates: allGateStates,
       metrics: allMetrics,
     };
-    fs.writeFileSync(
-      path.join(EVALS_DIR, "baseline.json"),
-      JSON.stringify(baseline, null, 2) + "\n",
-    );
+    writeReceipt("baseline.json", baseline);
     console.log(`[eval:run] Wrote evals/baseline.json (commit=${commit})`);
   }
 

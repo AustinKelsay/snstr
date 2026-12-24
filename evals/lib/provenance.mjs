@@ -133,7 +133,7 @@ function computeGitWorkingTreeDigest(repoDir) {
     "git",
     ["rev-parse", "--show-toplevel"],
     gitOpts,
-  ).trim();
+  ).replace(/\r?\n$/, "");
   const changedPaths = parsePorcelainPaths(status);
   for (const rel of changedPaths) {
     const parts = rel.split("/");
