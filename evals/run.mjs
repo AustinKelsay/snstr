@@ -417,14 +417,17 @@ async function main() {
 
   // Check again after Git and freshness probes and immediately before each
   // canonical write. A late rebuild must also invalidate the comparable run.
+  function invalidateRun(reason) {
+    runRecord.status = "invalid";
+    runRecord.invalidReason = reason;
+    fs.writeFileSync(runJsonPath, JSON.stringify(runRecord, null, 2));
+    throw new Error(reason);
+  }
+
   function writeReceipt(name, receipt) {
     const contents = JSON.stringify(receipt, null, 2) + "\n";
-    const snapshot = checkDistSnapshot();
-    if (snapshot.changed) {
-      runRecord.status = "invalid";
-      runRecord.invalidReason = "dist/ changed before writing " + name;
-      fs.writeFileSync(runJsonPath, JSON.stringify(runRecord, null, 2));
-      throw new Error(runRecord.invalidReason);
+    if (checkDistSnapshot().changed) {
+      invalidateRun("dist/ changed before writing " + name);
     }
     fs.writeFileSync(path.join(EVALS_DIR, name), contents);
   }
@@ -436,7 +439,7 @@ async function main() {
     const dirtyNow = isGitDirty();
     const freshness = checkDistFreshness();
     if (dirtyNow || !freshness.ok) {
-      throw new Error(dirtyNow ? "Working tree became dirty during run." : freshness.reason);
+      invalidateRun(dirtyNow ? "Working tree became dirty during run." : freshness.reason);
     }
   }
 
