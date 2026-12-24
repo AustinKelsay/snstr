@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "project": "snstr",
-  "commit": "dec40a67ba3e8d853e496800835e7fb1a71d943e",
-  "evaluatedAt": "2026-12-24T20:55:25.762Z",
+  "commit": "142bf49477adea2aec63dc45d6199f527ed004f9",
+  "evaluatedAt": "2026-12-24T21:17:36.890Z",
   "status": "pass",
   "summary": "All 24 deterministic hard gates passed across 5 suites (strfry, nostr-rs-relay, Go chaos-relay, nak oracle, Node+Bun handle-leak checks, headless Ardia browser ESM, nostr-agent-interface contract, and 27 runnable examples).",
   "environment": "hermetic-local-relay-lab-v1",
@@ -13,39 +13,39 @@
   "metrics": [
     [
       "node_clean_exit_ms",
-      833
+      818
     ],
     [
       "bun_clean_exit_ms",
-      841
+      825
     ],
     [
       "ardia_esm_roundtrip_ms",
-      775
+      641
     ],
     [
       "sign_event_ops_sec",
-      734
+      748
     ],
     [
       "verify_sig_ops_sec",
-      1433
+      1465
     ],
     [
       "nip44_100b_ops_sec",
-      366
+      375
     ],
     [
       "nip44_4kb_ops_sec",
-      357
+      374
     ],
     [
       "nip44_64kb_ops_sec",
-      279
+      292
     ],
     [
       "nip19_roundtrip_ops_sec",
-      71260
+      72382
     ],
     [
       "strfry_burst_50_ms",
@@ -53,7 +53,7 @@
     ],
     [
       "fanin_3relay_dedupe_ms",
-      48
+      46
     ],
     [
       "sub_500_cycles_heap_delta_mb",
