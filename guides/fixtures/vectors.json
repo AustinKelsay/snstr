@@ -1,0 +1,18 @@
+{
+  "description": "Deterministic, PII-free test vectors for the SNSTR 1.0 interactive guide playground.",
+  "nip01": {
+    "defaultContent": "Hello from SNSTR 1.0 running live in the browser!",
+    "defaultTag": "snstr-v1"
+  },
+  "nip19": {
+    "sampleRelays": [
+      "wss://relay.example.com",
+      "wss://nos.example.org"
+    ],
+    "sampleAddressIdentifier": "snstr-v1-guide",
+    "sampleAddressKind": 30023
+  },
+  "nip44": {
+    "defaultPlaintext": "End-to-end NIP-44 v2 + NIP-17 gift wrap verified offline in Ardia."
+  }
+}

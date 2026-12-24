@@ -227,14 +227,16 @@ The implementation includes comprehensive error handling that:
 Run the NIP-44 tests with:
 
 ```bash
-npm run test:nip44
+npx vitest run tests/nip44
 ```
 
-Or try the demo:
+Or try the runnable example or browser playground:
 
 ```bash
-npm run example:nip44
+npx tsx examples/nip44/encryption.ts
 ```
+
+See also [`guides/index.html`](../../guides/index.html) and [`guides/GUIDE.md`](../../guides/GUIDE.md).
 
 ### Official Test Vectors
 

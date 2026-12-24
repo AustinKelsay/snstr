@@ -1,0 +1,26 @@
+# SNSTR Eval Lab — nostr-rs-relay configuration (ephemeral in-container DB)
+
+[info]
+relay_url = "ws://127.0.0.1:8080/"
+name = "SNSTR Eval Lab nostr-rs-relay"
+description = "Hermetic local nostr-rs-relay oracle for snstr evals"
+
+[database]
+data_directory = "/usr/src/app/db"
+
+[network]
+port = 8080
+address = "0.0.0.0"
+
+[limits]
+messages_per_sec = 500
+subscriptions_per_min = 500
+max_event_bytes = 131072
+max_ws_message_bytes = 262144
+max_ws_frame_bytes = 262144
+broadcast_buffer = 16384
+event_persist_buffer = 4096
+limit_scrapers = false
+
+[options]
+reject_future_seconds = 1800

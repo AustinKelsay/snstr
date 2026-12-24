@@ -247,15 +247,16 @@ Parses thread information from an event.
 
 ## Examples
 
-For complete examples and documentation, see:
-- [NIP-10 Examples README](../../examples/nip10/README.md) - Threading examples and documentation
+For complete examples and guide documentation, see:
+- [`examples/nip10/threads.ts`](../../examples/nip10/threads.ts) - Runnable threading example
+- [`guides/GUIDE.md`](../../guides/GUIDE.md) - SNSTR 1.0 developer guide
 
 ## Testing
 
 Run the NIP-10 tests:
 
 ```bash
-npm run test:nip10
+npx vitest run tests/nip10
 ```
 
 ## Implementation Details

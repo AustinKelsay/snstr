@@ -40,24 +40,24 @@ Convenience helpers that extract just the relay URLs intended for reading or wri
 ## Usage Example
 
 ```ts
+import { generateKeypair } from "snstr/crypto";
+import { createSignedEvent } from "snstr/event";
 import {
   createRelayListEvent,
-  parseRelayList,
   getReadRelays,
-} from "snstr";
-import { createSignedEvent } from "snstr/nip01/event";
-import { generateKeypair } from "snstr";
+  parseRelayList,
+} from "snstr/nip65";
 
-(async () => {
-  const keys = await generateKeypair();
-  const template = createRelayListEvent([
-    { url: "wss://relay1.example.com", read: true, write: true },
-    { url: "wss://relay2.example.com", write: true, read: false },
-  ]);
-  const unsigned = { ...template, pubkey: keys.publicKey };
-  const event = await createSignedEvent(unsigned, keys.privateKey);
+const keys = await generateKeypair();
+const template = createRelayListEvent([
+  { url: "wss://relay1.example.com", read: true, write: true },
+  { url: "wss://relay2.example.com", write: true, read: false },
+]);
+const unsigned = { ...template, pubkey: keys.publicKey };
+const event = await createSignedEvent(unsigned, keys.privateKey);
 
-  const entries = parseRelayList(event);
-  console.log("read relays", getReadRelays(entries));
-})();
+const entries = parseRelayList(event);
+console.log("read relays", getReadRelays(entries));
 ```
+
+See [`examples/nip65/relay-list.ts`](../../examples/nip65/relay-list.ts) and [`guides/GUIDE.md`](../../guides/GUIDE.md).

@@ -8,6 +8,8 @@ A modern, modular, batteries-included TypeScript library for the Nostr protocol.
 - **Tree-shakable subpaths**: Import everything from `snstr` or pull only what you need (`snstr/client`, `snstr/pool`, `snstr/relay`, `snstr/signer`, `snstr/nip19`, `snstr/nip44`, `snstr/nip46`, `snstr/nip47`, `snstr/nip57`, `snstr/testing`, etc.).
 
 > Upgrading from `0.6.x`? See [MIGRATING.md](./MIGRATING.md).
+>
+> **Developer Guides & Evals:** Open the self-contained interactive web guide & live browser playground in [guides/index.html](./guides/index.html), read [guides/GUIDE.md](./guides/GUIDE.md), feed [guides/llms.txt](./guides/llms.txt) to AI coding agents, or inspect the hermetic local relay lab in [evals/README.md](./evals/README.md) & [evals/scorecard.json](./evals/scorecard.json).
 
 ## Installation
 
@@ -73,6 +75,10 @@ npm run test:all           # Complete Vitest suite
 npm run test:coverage:all  # V8 coverage report
 npm run build              # Clean ESM build to dist/
 npm run pack:verify        # Tarball, subpath, type, and universal runtime purity verifier
+npm run guides:build       # Build interactive browser playground bundle, guides/index.html, GUIDE.md, llms.txt
+npm run guides:qa          # Verify v1.0.0 docs accuracy + run Ardia desktop/mobile & live playground QA
+npm run eval:validate      # Offline grader calibration & evals/scorecard.json Schema v1 check
+npm run eval:run           # Live Hermetic Local Relay Lab (strfry, nostr-rs-relay, chaos-relay, nak, Ardia)
 ```
 
 ## License

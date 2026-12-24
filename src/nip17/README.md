@@ -1,36 +1,34 @@
-# NIP-17: Direct Messaging
+# NIP-17: Private Direct Messages (Gift Wrap)
 
-This module implements a basic version of [NIP-17](https://github.com/nostr-protocol/nips/blob/master/17.md) using NIP-44 encryption and NIP-59 wrapping. It allows you to create encrypted direct messages that are wrapped in a kind `1059` event for delivery to a single recipient.
+> See the interactive gift-wrap playground & onion diagram in [`guides/index.html`](../../guides/index.html) and [`guides/GUIDE.md`](../../guides/GUIDE.md).
+
+This module implements [NIP-17](https://github.com/nostr-protocol/nips/blob/master/17.md) using NIP-44 v2 encryption and NIP-59 gift wrapping (`snstr/nip17`). All crypto runs synchronously and universally with zero initialization steps.
 
 ## Overview
 
-- Creates unsigned `kind 14` rumors for the message content
-- Wraps the rumor in a signed `kind 13` seal encrypted with the receiver's key
-- Finally wraps the seal in a signed `kind 1059` gift wrap using a random ephemeral key
-- Timestamps are randomized up to two days in the past
-- Decryption verifies the seal signature and sender pubkey to prevent impersonation
+- Builds an unsigned `kind 14` rumor (`DM_KIND`) for the message content
+- Encrypts and wraps the rumor into a signed `kind 13` seal (`SEAL_KIND`) using the sender's key and a randomized timestamp
+- Encrypts and wraps the seal into a signed `kind 1059` gift wrap (`GIFT_WRAP_KIND`) using a random ephemeral key
+- `decryptDirectMessage()` verifies the seal signature and checks `rumor.pubkey === seal.pubkey` to prevent sender spoofing
 
 ## Basic Usage
 
-```typescript
-import {
-  createDirectMessage,
-  decryptDirectMessage,
-  generateKeypair,
-  initializeCrypto, // Only needed for ESM environments
-} from 'snstr';
-
-// For ESM environments, initialize crypto once at startup
-await initializeCrypto();
+```ts
+import { generateKeypair } from "snstr/crypto";
+import { createDirectMessage, decryptDirectMessage } from "snstr/nip17";
 
 const alice = await generateKeypair();
 const bob = await generateKeypair();
 
-const wrapped = await createDirectMessage('hello', alice.privateKey, bob.publicKey);
-const message = decryptDirectMessage(wrapped, bob.privateKey);
-console.log(message.content); // "hello"
+const wrapped = await createDirectMessage("hello", alice.privateKey, bob.publicKey);
+const rumor = decryptDirectMessage(wrapped, bob.privateKey);
+console.log(rumor.kind, rumor.pubkey === alice.publicKey, rumor.content);
 ```
 
-**Note for ESM users:** If you're using this library in a pure ESM environment (e.g., with `"type": "module"` in package.json), call `initializeCrypto()` once during application startup to ensure crypto functions work correctly.
+## Runnable Example & Tests
 
-See the example in `examples/nip17` for a more complete demonstration.
+- [`examples/nip17/private-dm.ts`](../../examples/nip17/private-dm.ts)
+
+```bash
+npx vitest run tests/nip17
+```

@@ -48,3 +48,6 @@ jobs:
 
       - name: Verify packed tarball and universal runtime purity
         run: npm run pack:verify
+
+      - name: Validate eval manifests, environment definitions, and grader calibration
+        run: npm run eval:validate

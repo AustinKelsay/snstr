@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "project": "snstr",
+  "environment": "hermetic-local-relay-lab-v1",
+  "suites": [
+    {
+      "id": "nip-compliance",
+      "title": "Real-Relay NIP Compliance & nak Oracle Interop",
+      "file": "evals/suites/nip-compliance.mjs",
+      "grader": "gradeNipCompliance",
+      "requiresLab": true,
+      "gates": [
+        "nip01_mixed_relays_tiebreak",
+        "nip09_deletion",
+        "nip11_relay_info",
+        "nip17_44_04_nak_interop",
+        "nip19_21_nak_crosscheck",
+        "nip42_auth_challenge_retry",
+        "nip46_remote_signer_real_relay",
+        "nip47_nwc_real_relay",
+        "nip70_protected_rejection",
+        "nip86_rpc_nip98_auth"
+      ],
+      "metrics": []
+    },
+    {
+      "id": "chaos-lifecycle",
+      "title": "Chaos Fault Injection, Handle-Leak Exit (Node+Bun) & Ardia Browser ESM",
+      "file": "evals/suites/chaos-lifecycle.mjs",
+      "grader": "gradeChaosLifecycle",
+      "requiresLab": true,
+      "gates": [
+        "mixed_5_relay_publish_partition",
+        "midstream_disconnect_reconnect_and_malformed",
+        "clean_exit_node_subprocess",
+        "clean_exit_bun_subprocess",
+        "browser_ardia_esm_webcrypto_ws"
+      ],
+      "metrics": [
+        "node_clean_exit_ms",
+        "bun_clean_exit_ms",
+        "ardia_esm_roundtrip_ms"
+      ]
+    },
+    {
+      "id": "benchmarks",
+      "title": "Crypto Throughput, strfry Burst, 3-Relay Fan-In & Subscription Heap Check",
+      "file": "evals/suites/benchmarks.mjs",
+      "grader": "gradeBenchmarks",
+      "requiresLab": true,
+      "gates": [
+        "crypto_throughput_sanity",
+        "strfry_burst_and_fanin_dedupe",
+        "subscription_heap_leak_check"
+      ],
+      "metrics": [
+        "sign_event_ops_sec",
+        "verify_sig_ops_sec",
+        "nip44_100b_ops_sec",
+        "nip44_4kb_ops_sec",
+        "nip44_64kb_ops_sec",
+        "nip19_roundtrip_ops_sec",
+        "strfry_burst_50_ms",
+        "fanin_3relay_dedupe_ms",
+        "sub_500_cycles_heap_delta_mb"
+      ]
+    },
+    {
+      "id": "consumer-contracts",
+      "title": "Downstream Consumer Contract (nostr-agent-interface isolated temp copy)",
+      "file": "evals/suites/consumer-contracts.mjs",
+      "grader": "gradeConsumerContracts",
+      "requiresLab": true,
+      "gates": [
+        "pack_and_isolated_copy",
+        "nai_test_suite_passes",
+        "nai_live_local_relay_roundtrip",
+        "original_nai_untouched"
+      ],
+      "metrics": [
+        "nai_tests_passed"
+      ]
+    },
+    {
+      "id": "docs-examples",
+      "title": "Runnable Examples Typecheck & Live Lab Execution",
+      "file": "evals/suites/docs-examples.mjs",
+      "grader": "gradeDocsExamples",
+      "requiresLab": true,
+      "gates": [
+        "examples_typecheck",
+        "examples_execute_clean"
+      ],
+      "metrics": [
+        "examples_executed"
+      ]
+    }
+  ]
+}

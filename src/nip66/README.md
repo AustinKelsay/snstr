@@ -24,6 +24,8 @@ The implementation provides helpers for creating and parsing these events.
 ## Basic Usage
 
 ```typescript
+import { generateKeypair } from 'snstr/crypto';
+import { createSignedEvent } from 'snstr/event';
 import {
   createRelayDiscoveryEvent,
   createRelayMonitorAnnouncement,
@@ -31,8 +33,7 @@ import {
   RELAY_MONITOR_KIND,
   parseRelayDiscoveryEvent,
   parseRelayMonitorAnnouncement,
-} from 'snstr';
-import { signEvent, generateKeypair } from 'snstr';
+} from 'snstr/nip66';
 
 async function createAndSignDiscoveryEvent() {
   try {
@@ -48,7 +49,7 @@ async function createAndSignDiscoveryEvent() {
       keys.publicKey,
     );
 
-    const signed = await signEvent(discovery, keys.privateKey);
+    const signed = await createSignedEvent(discovery, keys.privateKey);
     console.log(signed.kind === RELAY_DISCOVERY_KIND); // true
 
     const parsed = parseRelayDiscoveryEvent(signed);
@@ -91,7 +92,7 @@ async function createMonitorAnnouncement() {
       keys.publicKey,
     );
 
-    const signed = await signEvent(announcement, keys.privateKey);
+    const signed = await createSignedEvent(announcement, keys.privateKey);
     console.log(signed.kind === RELAY_MONITOR_KIND); // true
 
     const parsed = parseRelayMonitorAnnouncement(signed);
