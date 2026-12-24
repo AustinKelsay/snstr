@@ -25,10 +25,10 @@ import {
   createContactListEvent,
   parseContactsFromEvent,
   parseContactsFromEventWithWarnings,
-  Contact,
-  WarningLogger,
-} from './index';
-import { NostrEvent /*, signEvent */ } from 'snstr'; // Assuming signEvent and NostrEvent types
+  type Contact,
+  type WarningLogger,
+} from "snstr/nip02";
+import type { NostrEvent } from "snstr/types";
 
 // Example: Creating a contact list event
 const myContacts: Contact[] = [
@@ -49,9 +49,7 @@ const myContacts: Contact[] = [
 
 const unsignedContactEvent = createContactListEvent(myContacts, "My contact list notes");
 
-// const privateKey = '...'; // User's private key
-// const signedContactEvent = await signEvent(unsignedContactEvent, privateKey);
-// console.log('Signed Contact Event:', signedContactEvent);
+// See examples/nip02/contacts.ts and guides/GUIDE.md for signing and publishing via createClient().
 
 // Example: Parsing a contact list event (basic usage)
 const receivedEvent: NostrEvent = {
@@ -103,9 +101,7 @@ if (receivedEvent.kind === 3) {
 }
 ```
 
-`WarningLogger` is the explicit warn-only view used by NIP-02. The previous
-`Logger` type name remains as a deprecated, source-compatible alias throughout
-the 0.x release line; removing that ambiguous name is next-major work.
+`WarningLogger` is the canonical warn-only logger contract used by NIP-02. See [`examples/nip02/contacts.ts`](../../examples/nip02/contacts.ts) and [`guides/GUIDE.md`](../../guides/GUIDE.md).
 
 ## Implementation Details
 

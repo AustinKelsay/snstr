@@ -8,7 +8,7 @@ NIP-57 defines two event types:
 1. **Zap Request (kind 9734)**: Created by a sender to request a Lightning invoice from a recipient's LNURL server
 2. **Zap Receipt (kind 9735)**: Created by a recipient's LNURL server after a successful payment
 
-The protocol supports both standard zaps (signed by the sender) and anonymous zaps (where the sender's identity is not revealed in the zap receipt but still included as a `P` tag). This allows users to choose whether to make their zap payments public or private.
+The sender can sign directly or use an ephemeral key. A `P` tag in the request reveals the original sender’s public key, including when a receipt embeds that request.
 
 ## Key Features
 
@@ -114,52 +114,48 @@ if (calculatedHash !== parsedInvoice.descriptionHash) {
 
 ## Basic Usage
 
-### Using the NostrZapClient
+### Using `NostrZapClient`
 
-The `NostrZapClient` provides a simple, high-level interface for working with zaps:
-
-`NostrZapClient` is the canonical Public Facade for NIP-57; `ZapClient` remains exported only as a Compatibility Alias and is deprecated for removal in the next major release (ADR 0003).
+`NostrZapClient` (`snstr/nip57`) composes cleanly over a SNSTR 1.0 `NostrClient`:
 
 ```typescript
-import { Nostr, NostrZapClient } from 'snstr';
+import { createClient } from 'snstr/client';
+import { generateKeypair } from 'snstr/crypto';
+import { NostrZapClient } from 'snstr/nip57';
 
-// Initialize Nostr client
-const nostr = new Nostr(['wss://relay.example.com']);
-await nostr.setPrivateKey('your_private_key');
-await nostr.connectToRelays();
+const sender = await generateKeypair();
 
-// Create zap client
+await using client = createClient({
+  relays: ['wss://relay.example.com'],
+  privateKey: sender.privateKey,
+});
+
 const zapClient = new NostrZapClient({
-  client: nostr,
-  defaultRelays: ['wss://relay.example.com']
+  client,
+  defaultRelays: ['wss://relay.example.com'],
 });
 
 // Send a zap
-const result = await zapClient.sendZap({
-  recipientPubkey: 'recipient_pubkey',
-  lnurl: 'recipient_lnurl',
-  amount: 1000000, // 1000 sats in millisats
-  comment: 'Great post!',
-  eventId: 'event_id_to_zap', // optional
-  anonymousZap: false // Set to true for anonymous zaps
-}, 'your_private_key');
+const result = await zapClient.sendZap(
+  {
+    recipientPubkey: 'recipient_pubkey',
+    lnurl: 'recipient_lnurl',
+    amount: 1000000, // 1000 sats in millisats
+    comment: 'Great post!',
+    eventId: 'event_id_to_zap',
+    anonymousZap: false,
+  },
+  sender.privateKey,
+);
 
 if (result.success) {
   console.log(`Got invoice: ${result.invoice}`);
-  // Pay invoice with a Lightning wallet
 } else {
   console.error(`Error: ${result.error}`);
 }
 
-// Get zaps received by a user
-const userZaps = await zapClient.fetchUserReceivedZaps('user_pubkey');
-
-// Get total amount of zaps received
 const stats = await zapClient.getTotalZapsReceived('user_pubkey');
 console.log(`User received ${stats.total / 1000} sats across ${stats.count} zaps`);
-
-// Get zaps for a specific event
-const eventZaps = await zapClient.fetchEventZaps('event_id');
 ```
 
 NIP-57 clients are quiet by default. To receive LNURL and Relay cleanup
@@ -176,53 +172,40 @@ const logger: DiagnosticLogger = {
   trace: () => {},
 };
 
-const diagnosticZapClient = new NostrZapClient({ client: nostr, logger });
+const diagnosticZapClient = new NostrZapClient({ client, logger });
 ```
 
 ### Creating a Zap Request
 
 ```typescript
-import { createZapRequest, signEvent } from 'snstr';
+import { generateKeypair } from 'snstr/crypto';
+import { createEvent, createSignedEvent } from 'snstr/event';
+import { createZapRequest } from 'snstr/nip57';
 
-// Standard (non-anonymous) zap:
-// - Sign with the real sender key as signerPubkey
-// - Do NOT set senderPubkey (leave undefined)
-const zapRequestTemplate = createZapRequest(
-  {
-    recipientPubkey: 'recipient_pubkey_here',
-    eventId: 'event_being_zapped_here', // optional
-    amount: 1000000, // 1000 sats in millisats
-    relays: ['wss://relay.example.com'],
-    content: 'Great post!', // Optional comment
-    // senderPubkey: undefined
-  },
-  'real_sender_pubkey_here',
+const recipient = await generateKeypair();
+const sender = await generateKeypair();
+const ephemeral = await generateKeypair();
+const options = {
+  recipientPubkey: recipient.publicKey,
+  amount: 1000000,
+  relays: ['wss://relay.example.com'],
+  content: 'Great post!',
+};
+
+const request = createZapRequest(options, sender.publicKey);
+const signedZapRequest = await createSignedEvent(
+  createEvent(request, sender.publicKey),
+  sender.privateKey,
 );
 
-// Anonymous / private zap:
-// - Sign with an ephemeral key as signerPubkey
-// - Set senderPubkey to the real sender's pubkey so the
-//   LNURL server can attribute the payment in the receipt.
-const anonymousZapRequestTemplate = createZapRequest(
-  {
-    recipientPubkey: 'recipient_pubkey_here',
-    amount: 1000000,
-    relays: ['wss://relay.example.com'],
-    senderPubkey: 'real_sender_pubkey_here', // goes into the P tag
-  },
-  'ephemeral_pubkey_here',
+// A P tag identifies the original sender to anyone who can read the request.
+const delegated = createZapRequest(
+  { ...options, senderPubkey: sender.publicKey },
+  ephemeral.publicKey,
 );
-
-// Sign the standard zap request using the real sender's private key
-const signedZapRequest = await signEvent(
-  zapRequestTemplate,
-  'real_sender_private_key',
-);
-
-// Sign the anonymous zap request using the ephemeral private key
-const signedAnonymousZapRequest = await signEvent(
-  anonymousZapRequestTemplate,
-  'ephemeral_private_key',
+const signedDelegatedRequest = await createSignedEvent(
+  createEvent(delegated, ephemeral.publicKey),
+  ephemeral.privateKey,
 );
 ```
 
@@ -341,20 +324,12 @@ If you encounter compatibility issues with specific implementations, please file
 
 If you encounter persistent issues, check the code examples for working implementations or file an issue in the repository with a detailed description of the problem.
 
-## Examples
+## Examples & Guide
 
-Check out the examples in the repository:
-
-- [`basic-example.ts`](https://github.com/AustinKelsay/snstr/blob/main/examples/nip57/basic-example.ts): Simple demonstration of zap requests and receipts
-- [`zap-client-example.ts`](https://github.com/AustinKelsay/snstr/blob/main/examples/nip57/zap-client-example.ts): Using the NostrZapClient for common zap operations
-- [`lnurl-server-simulation.ts`](https://github.com/AustinKelsay/snstr/blob/main/examples/nip57/lnurl-server-simulation.ts): Full simulation of LNURL server handling zap requests
-- [`invoice-validation-example.ts`](https://github.com/AustinKelsay/snstr/blob/main/examples/nip57/invoice-validation-example.ts): Invoice validation example for zap verification
-
-You can run these examples using the npm scripts:
+- [`examples/nip57/zaps.ts`](../../examples/nip57/zaps.ts): Runnable `NostrZapClient`, kind 9734 zap request, and zap splits example
+- [`guides/GUIDE.md`](../../guides/GUIDE.md): SNSTR 1.0 developer guide
 
 ```bash
-npm run example:nip57          # Basic NIP-57 example
-npm run example:nip57:client   # Zap client example
-npm run example:nip57:lnurl    # LNURL server simulation
-npm run example:nip57:validation # Invoice validation example
+npx tsx examples/nip57/zaps.ts
+npx vitest run tests/nip57
 ``` 

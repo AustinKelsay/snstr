@@ -1,11 +1,12 @@
 import EventEmitter from "events";
-import { NostrEvent } from "../types/nostr.js";
+import type { NostrEvent, RelayInfo } from "../types/nostr.js";
 import { protectDiagnosticLogger } from "./diagnostics.js";
 import { maybeUnref } from "./timers.js";
 import { notifyRelayDisconnectObservers } from "./websocket.js";
 import { DiagnosticLogger, Logger } from "./logger.js";
 import {
   createClientSession,
+  type NostrRelayFaultOptions,
   RelaySession,
   RelaySessionHost,
   RelaySubscription,
@@ -15,19 +16,26 @@ import {
   RelayTransport,
 } from "./ephemeral-relay/transport.js";
 
+export type { NostrRelayFaultOptions } from "./ephemeral-relay/client-session.js";
+
 /* ================ [ Configuration ] ================ */
 
 // Prefer 127.0.0.1 over localhost to avoid IPv6 resolution issues in CI.
 const HOST = "ws://127.0.0.1";
+const DEFAULT_MALFORMED_FRAME = "{malformed-nostr-frame";
 
 /* ================ [ Interfaces ] ================ */
 
-/** Optional lifecycle settings for the public ephemeral Relay. */
-export interface NostrRelayOptions {
+/** Optional lifecycle, protocol, and fault-injection settings for the public ephemeral Relay. */
+export interface NostrRelayOptions extends NostrRelayFaultOptions {
   /** Seconds between cache purges. */
   purgeInterval?: number;
   /** Receives Relay lifecycle and protocol diagnostics. Quiet by default. */
   logger?: DiagnosticLogger;
+  /** Require NIP-42 AUTH before accepting EVENT or REQ frames. */
+  requireAuth?: boolean;
+  /** Custom NIP-11 relay information document fields served over HTTP. */
+  relayInfo?: Partial<RelayInfo>;
 }
 
 /* ================ [ Server Class ] ================ */
@@ -45,6 +53,9 @@ export class NostrRelay {
   private _cache: NostrEvent[];
   private _closePromise: Promise<void> | null = null;
   private _purgeTimer: NodeJS.Timeout | null = null;
+  private _requireAuth: boolean;
+  private _relayInfoOverrides: Partial<RelayInfo>;
+  private _faults: NostrRelayFaultOptions;
 
   public conn: number;
 
@@ -61,6 +72,17 @@ export class NostrRelay {
     this._emitter = new EventEmitter();
     this._port = port;
     this._purge = options.purgeInterval ?? null;
+    this._requireAuth = options.requireAuth ?? false;
+    this._relayInfoOverrides = options.relayInfo
+      ? { ...options.relayInfo }
+      : {};
+    this._faults = {
+      delayEoseMs: options.delayEoseMs,
+      rejectEventsWith: options.rejectEventsWith,
+      closeSubscriptionsWith: options.closeSubscriptionsWith,
+      dropOnNextMessage: options.dropOnNextMessage,
+      sendMalformedFrame: options.sendMalformedFrame,
+    };
     this._subs = new Map();
     this._logger = protectDiagnosticLogger(
       options.logger ?? new Logger({ silent: true }),
@@ -75,6 +97,20 @@ export class NostrRelay {
       clientDisconnected: () => {
         this.conn = Math.max(0, this.conn - 1);
       },
+      relayUrl: () => this.url,
+      requireAuth: () => this._requireAuth,
+      faults: () => this._faults,
+      consumeDropOnNextMessage: () => {
+        if (!this._faults.dropOnNextMessage) return false;
+        this._faults.dropOnNextMessage = false;
+        return true;
+      },
+      consumeMalformedFrame: () => {
+        const value = this._faults.sendMalformedFrame;
+        if (!value) return null;
+        this._faults.sendMalformedFrame = undefined;
+        return typeof value === "string" ? value : DEFAULT_MALFORMED_FRAME;
+      },
     };
     this.conn = 0;
   }
@@ -85,6 +121,48 @@ export class NostrRelay {
 
   get subs() {
     return this._subs;
+  }
+
+  get requireAuth(): boolean {
+    return this._requireAuth;
+  }
+
+  setRequireAuth(required: boolean): void {
+    this._requireAuth = required;
+  }
+
+  getRelayInfo(): RelayInfo {
+    const baseLimitation = {
+      auth_required: this._requireAuth,
+      ...this._relayInfoOverrides.limitation,
+    };
+    return {
+      name: "SNSTR Ephemeral Relay",
+      description: "Local ephemeral Nostr relay from snstr/testing",
+      software: "https://github.com/AustinKelsay/snstr",
+      version: "1.0.0",
+      supported_nips: [1, 11, 20, 42, 46, 50],
+      ...this._relayInfoOverrides,
+      limitation: baseLimitation,
+    };
+  }
+
+  setRelayInfo(info: Partial<RelayInfo>): void {
+    this._relayInfoOverrides = { ...this._relayInfoOverrides, ...info };
+  }
+
+  setFaults(faults: Partial<NostrRelayFaultOptions>): void {
+    this._faults = { ...this._faults, ...faults };
+  }
+
+  clearFaults(): void {
+    this._faults = {};
+  }
+
+  sendMalformedFrame(rawFrame = DEFAULT_MALFORMED_FRAME): void {
+    for (const session of this._sessions) {
+      session.sendRaw(rawFrame);
+    }
   }
 
   get url() {
@@ -111,6 +189,7 @@ export class NostrRelay {
     const transport = createRelayTransport({
       port: this._port,
       logger: this._logger,
+      getRelayInfo: () => this.getRelayInfo(),
       onConnection: (socket) => {
         const instance = createClientSession(
           this._sessionHost,
@@ -204,7 +283,7 @@ export class NostrRelay {
     let shouldAddEvent = true;
 
     if (isSimpleReplaceable) {
-      // Check if a newer or equally new (by ID) event already exists
+      // Check if a newer or equally new (by lexicographically smaller ID, per NIP-01) event already exists
       for (const cachedEvent of this._cache) {
         if (
           cachedEvent.pubkey === event.pubkey &&
@@ -216,9 +295,9 @@ export class NostrRelay {
           }
           if (
             cachedEvent.created_at === event.created_at &&
-            cachedEvent.id > event.id // Cached has larger ID (is newer)
+            cachedEvent.id <= event.id // NIP-01: lowest ID wins ties (or duplicate ID)
           ) {
-            shouldAddEvent = false; // Cached is same age but wins by ID
+            shouldAddEvent = false; // Cached is same age and wins by smaller/equal ID
             break;
           }
         }
@@ -256,9 +335,9 @@ export class NostrRelay {
             }
             if (
               cachedEvent.created_at === event.created_at &&
-              cachedEvent.id > event.id // Cached has larger ID (is newer)
+              cachedEvent.id <= event.id // NIP-01: lowest ID wins ties (or duplicate ID)
             ) {
-              shouldAddEvent = false; // Cached is same age but wins by ID
+              shouldAddEvent = false; // Cached is same age and wins by smaller/equal ID
               break;
             }
           }
@@ -283,19 +362,21 @@ export class NostrRelay {
           eventId: event.id,
         });
       }
+    } else if (this._cache.some((cachedEvent) => cachedEvent.id === event.id)) {
+      shouldAddEvent = false;
     }
 
     if (shouldAddEvent) {
       this._cache.push(event);
       // Sort the cache:
       // 1. created_at timestamp (descending - newer events first)
-      // 2. event id (lexicographically larger for ties - NIP-01 tie-breaking)
+      // 2. event id (lexicographically smaller first for ties - NIP-01 tie-breaking)
       this._cache.sort((a, b) => {
         if (a.created_at !== b.created_at) {
           return b.created_at - a.created_at; // Newer events first
         }
-        // If created_at is the same, sort by id (lexicographically larger id is newer)
-        return b.id.localeCompare(a.id);
+        // If created_at is the same, sort by id (lexicographically smaller id wins)
+        return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
       });
       this._logger.trace("Stored Nostr Event", {
         eventId: event.id,

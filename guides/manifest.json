@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "project": "snstr",
+  "commit": "06a479ed7fc0ec418413187e30b0a32a7d02b39a",
+  "builtAt": "2026-12-24T21:18:28.444Z",
+  "qaPassed": true,
+  "formats": [
+    "html",
+    "md",
+    "llms",
+    "playground"
+  ],
+  "guideCount": 4,
+  "entry": "guides/index.html",
+  "summary": "Offline-capable interactive developer guide, live offline browser crypto playground (file:// and http://; NIP-01, NIP-19/21, NIP-44/17), 4 inline SVG protocol diagrams, filterable 23-NIP verification matrix, verified v1.0.0 recipes, GUIDE.md, and llms.txt."
+}

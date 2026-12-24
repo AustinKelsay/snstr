@@ -6,7 +6,10 @@
  * Not intended for production relay hosting.
  */
 export { NostrRelay } from "../utils/ephemeral-relay.js";
-export type { NostrRelayOptions } from "../utils/ephemeral-relay.js";
+export type {
+  NostrRelayFaultOptions,
+  NostrRelayOptions,
+} from "../utils/ephemeral-relay.js";
 export {
   dispatchNip47ClientResponse,
   dispatchNip47ServiceRequest,

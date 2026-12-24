@@ -1,0 +1,148 @@
+# SNSTR v1.0.0 (llms.txt)
+
+> Canonical v1.0.0 API reference for LLMs and coding agents.
+> Runtime: Pure ESM ("type": "module", "sideEffects": false), Node >= 22, Bun, Deno, browsers, React Native, Edge.
+> Cryptography: @noble/curves v2, @noble/hashes v2, @noble/ciphers v2, @scure/base v2. Zero Node built-ins in universal subpaths. Zero crypto init functions.
+> Eval status: PASS (24/24 deterministic hard gates passing at commit 142bf494; see evals/scorecard.json).
+> Eval summary: All 24 deterministic hard gates passed across 5 suites (strfry, nostr-rs-relay, Go chaos-relay, nak oracle, Node+Bun handle-leak checks, headless Ardia browser ESM, nostr-agent-interface contract, and 27 runnable examples).
+
+## Install
+
+```bash
+npm install snstr
+```
+
+## Canonical Quick Start (v1.0.0)
+
+```ts
+import { createClient } from "snstr/client";
+import { generateKeypair } from "snstr/crypto";
+import { LocalKeySigner } from "snstr/signer";
+
+const { privateKey, publicKey } = await generateKeypair();
+
+await using client = createClient({
+  relays: ["wss://relay.example.com"],
+  signer: new LocalKeySigner(privateKey),
+  relayOptions: { autoReconnect: false, connectionTimeout: 3000 },
+});
+
+const report = await client.publishTextNote("Hello from SNSTR 1.0!", [["t", "snstr"]]);
+if (report.ok) {
+  console.log("Accepted:", report.accepted);
+}
+
+const notes = await client.fetchMany(
+  [{ kinds: [1], authors: [publicKey], limit: 10 }],
+  { timeout: 5000, eoseTimeoutMs: 1500, limit: 10 },
+);
+
+for await (const event of client.stream([{ kinds: [1], limit: 5 }], { closeOnEose: true })) {
+  console.log(event.id, event.content);
+}
+```
+
+## Browser NIP-07, NIP-44 v2, NIP-17, NIP-19/21, NIP-46, NIP-47 Snippets
+
+```ts
+// Shared keypairs & connection URI for the snippets below
+import { generateKeypair } from "snstr/crypto";
+const { privateKey: alicePriv, publicKey: alicePub } = await generateKeypair();
+const { privateKey: bobPriv, publicKey: bobPub } = await generateKeypair();
+const bunkerUri = "bunker://<remote-signer-pubkey>?relay=wss://relay.example.com";
+
+// NIP-07 browser extension signer
+import { createClient } from "snstr/client";
+import { Nip07Signer } from "snstr/signer";
+const browserClient = createClient({ relays: ["wss://relay.example.com"], signer: new Nip07Signer() });
+
+// NIP-44 v2 (plaintext first, then senderPrivkey, recipientPubkey)
+import { encrypt as encryptNIP44, decrypt as decryptNIP44 } from "snstr/nip44";
+const cipher = encryptNIP44("secret", alicePriv, bobPub);
+const plain = decryptNIP44(cipher, bobPriv, alicePub);
+
+// NIP-17 gift-wrapped private DM (kind 14 -> kind 13 -> kind 1059)
+import { createDirectMessage, decryptDirectMessage } from "snstr/nip17";
+const giftWrap = await createDirectMessage("private msg", alicePriv, bobPub);
+const rumor = decryptDirectMessage(giftWrap, bobPriv);
+
+// NIP-19 & NIP-21
+import { encodePublicKey, encodeEvent, decode, filterEntity } from "snstr/nip19";
+import { encodeNostrURI, decodeNostrURI } from "snstr/nip21";
+const uri = encodeNostrURI(encodePublicKey(alicePub));
+const decoded = decodeNostrURI(uri);
+
+// NIP-46 remote signing composed with Nip46Signer
+import { NostrRemoteSignerClient } from "snstr/nip46";
+import { Nip46Signer } from "snstr/signer";
+const remote = new NostrRemoteSignerClient({ relays: ["wss://relay.example.com"] });
+await remote.connect(bunkerUri);
+const userPubkey = await remote.getUserPublicKey();
+const remoteClient = createClient({ relays: ["wss://relay.example.com"], signer: new Nip46Signer(remote) });
+
+// Testing with in-process NostrRelay
+import { NostrRelay } from "snstr/testing";
+const testRelay = new NostrRelay(0, { requireAuth: false });
+await testRelay.start();
+void [browserClient, plain, rumor, decoded, userPubkey, remoteClient, encodeEvent, decode, filterEntity];
+```
+
+## All 34 Subpath Exports (package.json)
+
+- `snstr`: Full canonical universal public surface (all core classes, WebSocket override helpers, and 23 NIP modules) (createClient, NostrClient, RelayPool, Relay, LocalKeySigner, generateKeypair, useWebSocketImplementation, resetWebSocketImplementation, isValidAuthUrl)
+- `snstr/crypto`: BIP-340 Schnorr keygen, signing, verification, and SHA-256 helpers (generateKeypair, getPublicKey, signEvent, verifySignature, verifySignatureSync, sha256Hex)
+- `snstr/event`: NIP-01 event constructors, hashing, signing, and strict event validation (createEvent, createSignedEvent, createTextNote, createMetadataEvent, createAddressableEvent, getEventHash, validateEvent)
+- `snstr/validation`: Centralized NIP-01 event, signature, and relay ingress validation (validateSignedNostrEvent, sanitizeUnsignedNostrEvent, NostrValidationError)
+- `snstr/types`: Core Nostr TypeScript types, enums, filters, and RelayInterface (RelayEvent, RelayStatus, NostrKind, NIP20Prefix, NostrEvent, Filter, RelayInterface)
+- `snstr/protocol`: Wire message tuple definitions (EVENT, REQ, CLOSE, OK, EOSE, CLOSED, NOTICE, AUTH) (NostrClientMessage, NostrRelayMessage, RelayConnectionOptions)
+- `snstr/signer`: Composable Signer interface and implementations for local, NIP-07, and NIP-46 signing (LocalKeySigner, Nip07Signer, Nip46Signer, getSignerCapabilities, Signer)
+- `snstr/relay`: Single-relay WebSocket client implementing RelayInterface with reconnect and AbortSignal (Relay)
+- `snstr/pool`: Multi-relay RelayPool with PublishReport, fetchMany/fetchOne, stream, and deduplication (RelayPool, RemoveRelayResult, PublishReport, SubscriptionHandle, FetchOptions)
+- `snstr/client`: Canonical signer-first NostrClient and createClient factory with AsyncDisposable cleanup (NostrClient, createClient, NostrClientOptions)
+- `snstr/nip02`: NIP-02 follow lists (kind 3) with structured warning diagnostics (createContactListEvent, parseContactsFromEvent, parseContactsFromEventWithWarnings)
+- `snstr/nip04`: NIP-04 legacy AES-256-CBC encrypted DMs (universal, prefer NIP-44/NIP-17 for new apps) (encrypt, decrypt, getSharedSecret, NIP04DecryptionError)
+- `snstr/nip05`: NIP-05 DNS-based internet identifier lookup and verification (verifyNIP05, lookupNIP05, getNIP05PubKey, getNIP05Relays)
+- `snstr/nip07`: NIP-07 window.nostr capability checks and browser extension wrappers (hasNip07Support, hasNip44Support, getPublicKey, signEvent, encryptNip44, decryptNip44)
+- `snstr/nip07-ambient`: Ambient TypeScript declarations augmenting Window with window.nostr (Window.nostr augmentation)
+- `snstr/nip09`: NIP-09 event deletion requests (kind 5), target parsing, and matching (createDeletionRequest, parseDeletionTargets, isDeletionRequestForEvent)
+- `snstr/nip10`: NIP-10 marked thread reply tags, quote tags, and thread reference parsing (createReplyTags, createQuoteTag, parseThreadReferences)
+- `snstr/nip11`: NIP-11 relay information document fetch with caching and custom fetch injection (fetchRelayInformation, supportsNIP11, relaySupportsNIPs, relayRequiresPayment)
+- `snstr/nip17`: NIP-17 gift-wrapped private direct messages (kind 14 rumor -> kind 13 seal -> kind 1059 wrap) (createDirectMessage, decryptDirectMessage, DM_KIND, SEAL_KIND, GIFT_WRAP_KIND)
+- `snstr/nip19`: NIP-19 bech32 entity codecs (npub, nsec, note, nprofile, nevent, naddr) and URL filters (encodePublicKey, decodePublicKey, encodeProfile, encodeEvent, encodeAddress, decode, filterEntity, isValidRelayUrl)
+- `snstr/nip21`: NIP-21 nostr: URI scheme encoding and decoding (rejects nsec) (encodeNostrURI, decodeNostrURI, NOSTR_URI_PREFIX)
+- `snstr/nip29`: NIP-29 relay-based groups, admin/member events, filters, and state reducers (createGroupJoinRequest, parseGroupMetadataEvent, reduceGroupMembers, buildGroupContentFilters)
+- `snstr/nip42`: NIP-42 relay AUTH challenge signing (kind 22242), validation, and reason parsing (AUTH_EVENT_KIND, createAuthEventTemplate, createSignedAuthEvent, validateAuthEvent, parseAuthRequiredReason)
+- `snstr/nip44`: NIP-44 v2 versioned authenticated encryption (ChaCha20 + HMAC-SHA256 + HKDF + padding) (encrypt, decrypt, generateNonce, getSharedSecret, constantTimeEqual, secureWipe)
+- `snstr/nip46`: NIP-46 Nostr Connect remote signer bunker and client (universal browser/Node/Bun) (NostrRemoteSignerClient, NostrRemoteSignerBunker, NIP46Method, parseConnectionString, buildConnectionString)
+- `snstr/nip47`: NIP-47 Nostr Wallet Connect client, wallet service, URI helpers, and notifications (NostrWalletConnectClient, NostrWalletService, parseNWCURL, generateNWCURL, NIP47Method, NIP47EncryptionScheme)
+- `snstr/nip50`: NIP-50 full-text search filter construction (createSearchFilter)
+- `snstr/nip56`: NIP-56 content reporting events (kind 1984) and target parsers (REPORT_KIND, REPORT_TYPES, createReportEvent, parseReportEvent)
+- `snstr/nip57`: NIP-57 Lightning Zaps, NostrZapClient, receipt validation, bolt11 parsing, and zap splits (NostrZapClient, createZapRequest, createZapReceipt, validateZapReceipt, parseZapSplit, calculateZapSplitAmounts)
+- `snstr/nip65`: NIP-65 relay list metadata (kind 10002) read/write relay extraction (RELAY_LIST_KIND, createRelayListEvent, parseRelayList, getReadRelays, getWriteRelays)
+- `snstr/nip66`: NIP-66 relay discovery (kind 30166) and monitor announcements (kind 10166) (createRelayDiscoveryEvent, parseRelayDiscoveryEvent, createRelayMonitorAnnouncement, parseRelayMonitorAnnouncement)
+- `snstr/nip70`: NIP-70 protected event tag helpers (["-"]) (PROTECTED_TAG, hasProtectedTag, withProtectedTag, inheritProtectedTag)
+- `snstr/nip86`: NIP-86 relay management JSON-RPC client with NIP-98 HTTP auth (RelayManagementClient, createHttpAuthHeader, toRelayManagementHttpUrl, RelayManagementError)
+- `snstr/testing`: In-memory/TCP ephemeral NostrRelay with fault controls and relay test hooks (NostrRelay, installPoolTestRelay, dispatchRelayMessage)
+
+## Critical v1.0.0 Gotchas
+
+1. PublishReport does not throw on partial outages: pool.publish() and client.publishTextNote() return a PublishReport ({ event, ok, accepted, rejected, failed, results }). `ok` is true when `accepted.length >= minSuccess` (default 1). Inspect `rejected` (OK=false from relay) separately from `failed` (network/timeout errors).
+2. fetchMany() deduplicates, resolves replaceable events, and applies limit post-merge: Pass `limit` inside each filter to bound relay work AND pass `{ limit, timeout, eoseTimeoutMs }` in FetchOptions to bound merged output. Replaceable (0, 3, 10000-19999) and addressable (30000-39999) winners follow strict NIP-01 tie-breaking: newest `created_at`, then lexicographically smallest `id`.
+3. Argument order differs between NIP-44 and NIP-04: NIP-44 uses `encryptNIP44(plaintext, senderPrivkey, recipientPubkey)` and `decryptNIP44(ciphertext, recipientPrivkey, senderPubkey)`. Legacy NIP-04 uses `encryptNIP04(senderPrivkey, recipientPubkey, plaintext)` and `decryptNIP04(recipientPrivkey, senderPubkey, ciphertext)`.
+4. createTextNote() returns an unsigned event; signEvent() takes an eventId hex: Use `client.publishTextNote(content, tags)` to sign and publish in one call. For standalone signing, pass an unsigned event to `createSignedEvent(unsignedEvent, privateKey)` (not `signEvent`, which signs a 64-char event hash).
+5. NIP-46 connect() returns ack/secret, not the user pubkey: After `await remoteClient.connect(bunkerUri)`, call `await remoteClient.getUserPublicKey()` or wrap `remoteClient` in `new Nip46Signer(remoteClient)` and pass it to `createClient({ signer })`.
+6. Always close clients/pools (or use await using) for clean exit: NostrClient and RelayPool implement AsyncDisposable (`await using`). Calling `await client.close()` or `await pool.close()` drains sockets and timers so Node 22+ and Bun exit naturally with code 0.
+
+## Removed 0.x APIs (Never Generate These)
+
+- Do NOT use `Nostr (new Nostr(...))` -> use `NostrClient / createClient (snstr/client)`
+- Do NOT use `Nip07Nostr` -> use `createClient({ signer: new Nip07Signer() })`
+- Do NOT use `pool.querySync(...) / pool.get(...)` -> use `pool.fetchMany(...) / pool.fetchOne(...) (snstr/pool)`
+- Do NOT use `pool.publish(...) -> Promise<PublishResponse>[]` -> use `pool.publish(...) -> Promise<PublishReport>`
+- Do NOT use `initializeCrypto / initializeNIP04Crypto / initializeNIP17Crypto` -> use `Removed (all @noble/* v2 crypto works synchronously out of the box)`
+- Do NOT use `SimpleNIP46Client / SimpleNIP46Bunker` -> use `NostrRemoteSignerClient / NostrRemoteSignerBunker (snstr/nip46)`
+- Do NOT use `client.getPublicKey() (NIP-46)` -> use `client.getUserPublicKey() (or Nip46Signer.getPublicKey())`
+- Do NOT use `ZapClient` -> use `NostrZapClient ({ client: nostrClient }) (snstr/nip57)`
+- Do NOT use `nwcClient.getNostrClient()` -> use `nwcClient.getRelayPool() (snstr/nip47)`
+- Do NOT use `nip19.validateRelayUrl` -> use `isValidRelayUrl (snstr/nip19)`
+- Do NOT use `RelayInformation` -> use `RelayInfo (snstr/types)`

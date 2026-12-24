@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "project": "snstr",
+  "environment": "hermetic-local-relay-lab-v1",
+  "commit": "142bf49477adea2aec63dc45d6199f527ed004f9",
+  "evaluatedAt": "2026-12-24T21:17:36.890Z",
+  "seed": "snstr-eval-v1",
+  "digests": {
+    "suiteDigest": "4908c5111353ed48906863eb6df3ec8ec0cbe744af8dac5dbaa8831ff41417ab",
+    "graderDigest": "6251bab6590be486b344a64d02700622798532ca2335e8843198c458c33c9c7f",
+    "envDigest": "1584024fcc912dfa9c364c082793d2aefe4626ae1c345894b9878536b77ef332",
+    "distDigest": "0e33a591166cfb246ae94abda89ddb88284b4b0ca034be8dcf2203f34b7a6c32",
+    "consumerRevision": "15adef2b9e9399c5ae92a8753f8c7a8495e08911"
+  },
+  "fingerprint": {
+    "platform": "darwin/arm64",
+    "node": "v26.15.1",
+    "bun": "1.4.4",
+    "go": "go version go1.27.3 darwin/arm64",
+    "docker": "29.8.2",
+    "nak": "nak version debug",
+    "images": {
+      "strfry": "ghcr.io/hoytech/strfry@sha256:413f3a2fd63034ddda351c9d15b2ab12518d118be1f0799ab8503048b7511c8d",
+      "nostrRs": "scsibug/nostr-rs-relay@sha256:48d54c2d2781577cf3ed2951112f0953dc2c5e7c9d2ea20c64e8c0fa37d16e4d"
+    }
+  },
+  "status": "pass",
+  "gates": {
+    "passed": 24,
+    "failed": 0
+  },
+  "gateStates": {
+    "nip-compliance:nip01_mixed_relays_tiebreak": true,
+    "nip-compliance:nip09_deletion": true,
+    "nip-compliance:nip11_relay_info": true,
+    "nip-compliance:nip17_44_04_nak_interop": true,
+    "nip-compliance:nip19_21_nak_crosscheck": true,
+    "nip-compliance:nip42_auth_challenge_retry": true,
+    "nip-compliance:nip46_remote_signer_real_relay": true,
+    "nip-compliance:nip47_nwc_real_relay": true,
+    "nip-compliance:nip70_protected_rejection": true,
+    "nip-compliance:nip86_rpc_nip98_auth": true,
+    "chaos-lifecycle:mixed_5_relay_publish_partition": true,
+    "chaos-lifecycle:midstream_disconnect_reconnect_and_malformed": true,
+    "chaos-lifecycle:clean_exit_node_subprocess": true,
+    "chaos-lifecycle:clean_exit_bun_subprocess": true,
+    "chaos-lifecycle:browser_ardia_esm_webcrypto_ws": true,
+    "benchmarks:crypto_throughput_sanity": true,
+    "benchmarks:strfry_burst_and_fanin_dedupe": true,
+    "benchmarks:subscription_heap_leak_check": true,
+    "consumer-contracts:pack_and_isolated_copy": true,
+    "consumer-contracts:nai_test_suite_passes": true,
+    "consumer-contracts:nai_live_local_relay_roundtrip": true,
+    "consumer-contracts:original_nai_untouched": true,
+    "docs-examples:examples_typecheck": true,
+    "docs-examples:examples_execute_clean": true
+  },
+  "metrics": [
+    [
+      "node_clean_exit_ms",
+      818
+    ],
+    [
+      "bun_clean_exit_ms",
+      825
+    ],
+    [
+      "ardia_esm_roundtrip_ms",
+      641
+    ],
+    [
+      "sign_event_ops_sec",
+      748
+    ],
+    [
+      "verify_sig_ops_sec",
+      1465
+    ],
+    [
+      "nip44_100b_ops_sec",
+      375
+    ],
+    [
+      "nip44_4kb_ops_sec",
+      374
+    ],
+    [
+      "nip44_64kb_ops_sec",
+      292
+    ],
+    [
+      "nip19_roundtrip_ops_sec",
+      72382
+    ],
+    [
+      "strfry_burst_50_ms",
+      9
+    ],
+    [
+      "fanin_3relay_dedupe_ms",
+      46
+    ],
+    [
+      "sub_500_cycles_heap_delta_mb",
+      0.4
+    ],
+    [
+      "nai_tests_passed",
+      221
+    ],
+    [
+      "examples_executed",
+      27
+    ],
+    [
+      "examples_passed",
+      27
+    ],
+    [
+      "grader_calibration",
+      "16/16"
+    ]
+  ]
+}

@@ -186,9 +186,7 @@ const client = new NostrWalletConnectClient({
 });
 ```
 
-`NIP47Logger` and `NIP47LogArgument` remain as deprecated, source-compatible
-aliases throughout the 0.x release line. Removing those NIP-specific names is
-next-major work.
+See [`examples/nip47/wallet-connect.ts`](../../examples/nip47/wallet-connect.ts) and [`guides/GUIDE.md`](../../guides/GUIDE.md) for a full runnable NIP-44 v2 NWC session.
 
 ## Service Implementation
 
@@ -450,12 +448,8 @@ const balance = await client.getBalanceWithRetry({
 
 This implementation is designed to be compatible with:
 
-- **Node.js**: v14.x and newer
-- **Browser**: Modern browsers with support for ES2020+ features
-- **Dependencies**:
-  - Uses standard Nostr relay connections
-  - Compatible with NIP-01 (Basic protocol) implementations
-  - Compatible with NIP-04 (Encrypted Direct Messages) implementations
+- **Node.js**: v22.0.0 and newer (universal ESM: Bun, Deno, modern browsers, React Native)
+- **Encryption**: Supports both NIP-44 v2 (`NIP47EncryptionScheme.NIP44_V2`) and legacy NIP-04
 
 For compatibility with other NIP-47 implementations:
 - Strictly follows the NIP-47 message format
@@ -501,17 +495,20 @@ For compatibility with other NIP-47 implementations:
 - Use the `isRetriable()` method to determine if errors can be retried
 - Leverage the built-in retry mechanism for transient errors
 
-#### Debug Logging
-To enable debug logging for troubleshooting:
+#### Debug Logging & Relay Pool Access
+To enable debug logging or inspect the underlying relay pool:
 
 ```typescript
-// In client initialization:
+import { ConsoleLogger, LogLevel, NostrWalletConnectClient, parseNWCURL } from 'snstr';
+
 const client = new NostrWalletConnectClient({
-  // connection options
+  ...parseNWCURL('nostr+walletconnect://...'),
+  logger: new ConsoleLogger({ level: LogLevel.DEBUG, prefix: 'NWC' }),
 });
 
-// Set debug level on the underlying Nostr client
-client.getNostrClient().setLogLevel('debug');
+// Inspect the underlying RelayPool when needed
+const pool = client.getRelayPool();
+void pool;
 ```
 
 ## NIP-47 Compliance Statement

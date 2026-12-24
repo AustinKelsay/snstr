@@ -1,0 +1,723 @@
+{
+  "schema": 1,
+  "description": "Adversarial grader calibration cases covering known-good, empty/degenerate, and plausible-wrong observations for all 5 snstr eval graders.",
+  "cases": [
+    {
+      "id": "nip-compliance/known-good",
+      "grader": "gradeNipCompliance",
+      "class": "known-good",
+      "expectPass": true,
+      "observation": {
+        "nip01": {
+          "replaceable": {
+            "smallerId": "0000000000000000000000000000000000000000000000000000000000000001",
+            "largerId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          },
+          "addressable": {
+            "smallerId": "1111111111111111111111111111111111111111111111111111111111111111",
+            "largerId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          },
+          "perRelayWinners": {
+            "strfry": {
+              "replaceableWinnerId": "0000000000000000000000000000000000000000000000000000000000000001",
+              "replaceableCount": 1,
+              "addressableWinnerId": "1111111111111111111111111111111111111111111111111111111111111111",
+              "addressableCount": 1
+            },
+            "chaos": {
+              "replaceableWinnerId": "0000000000000000000000000000000000000000000000000000000000000001",
+              "replaceableCount": 1,
+              "addressableWinnerId": "1111111111111111111111111111111111111111111111111111111111111111",
+              "addressableCount": 1
+            },
+            "testingRelay": {
+              "replaceableWinnerId": "0000000000000000000000000000000000000000000000000000000000000001",
+              "replaceableCount": 1,
+              "addressableWinnerId": "1111111111111111111111111111111111111111111111111111111111111111",
+              "addressableCount": 1
+            },
+            "nostrRs": {
+              "replaceableWinnerId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "replaceableCount": 1,
+              "addressableWinnerId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "addressableCount": 1
+            }
+          },
+          "newerReplacement": {
+            "olderId": "2222222222222222222222222222222222222222222222222222222222222222",
+            "newerId": "3333333333333333333333333333333333333333333333333333333333333333",
+            "perRelay": {
+              "strfry": { "winnerId": "3333333333333333333333333333333333333333333333333333333333333333", "count": 1 },
+              "nostrRs": { "winnerId": "3333333333333333333333333333333333333333333333333333333333333333", "count": 1 },
+              "chaos": { "winnerId": "3333333333333333333333333333333333333333333333333333333333333333", "count": 1 }
+            }
+          },
+          "poolReplaceableWinnerId": "0000000000000000000000000000000000000000000000000000000000000001",
+          "poolReplaceableCount": 1,
+          "poolAddressableWinnerId": "1111111111111111111111111111111111111111111111111111111111111111",
+          "poolAddressableCount": 1,
+          "reverseOrderExact": true,
+          "nakVerified": true
+        },
+        "nip09": {
+          "targetEventId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "deletionEventId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "preDeleteFound": true,
+          "deleteAccepted": true,
+          "postDeleteCountStrfry": 0,
+          "postDeleteCountChaos": 0,
+          "unauthorizedDeleteBlocked": true
+        },
+        "nip11": {
+          "relays": {
+            "strfry": { "name": "strfry", "supported_nips": [1, 9, 11] },
+            "nostrRs": { "name": "nostr-rs", "supported_nips": [1, 11] },
+            "chaos": { "name": "chaos", "supported_nips": [1, 9, 11, 42, 70, 86] }
+          },
+          "nakRelayMatched": true
+        },
+        "nip17_44_04": {
+          "expectedPlaintext": "hello-oracle",
+          "nip44SnstrToNak": "hello-oracle",
+          "nip44NakToSnstr": "hello-oracle",
+          "nip04SnstrToNak": "hello-oracle",
+          "nip04NakToSnstr": "hello-oracle",
+          "nip17": {
+            "wrapKind": 1059,
+            "rumorKind": 14,
+            "nakVerified": true,
+            "senderPubkey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "decryptedSenderPubkey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "decryptedContent": "hello-oracle"
+          }
+        },
+        "nip19_21": {
+          "npubExactMatch": true,
+          "nsecExactMatch": true,
+          "nprofileExactMatch": true,
+          "neventExactMatch": true,
+          "naddrExactMatch": true,
+          "nip21UriExactMatch": true,
+          "nakToSnstrMatch": true
+        },
+        "nip42": {
+          "challenge": "deadbeef1234",
+          "unauthEventRejectedWithAuthRequired": true,
+          "unauthReqClosedWithAuthRequired": true,
+          "authOk": true,
+          "postAuthEventAccepted": true,
+          "postAuthReadbackMatched": true
+        },
+        "nip46": {
+          "pingResult": "pong",
+          "remotePubkeyMatchesUser": true,
+          "publishedAuthorMatchesUser": true,
+          "readbackFromRealRelay": true,
+          "nakVerified": true,
+          "remoteNip44RoundTripMatched": true
+        },
+        "nip47": {
+          "infoAlias": "SNSTR Eval Wallet",
+          "initialBalance": 500000,
+          "paidAmount": 21000,
+          "invoiceCreated": true,
+          "paymentPreimage": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "updatedBalance": 479000,
+          "notificationReceived": true
+        },
+        "nip70": {
+          "hasProtectedTag": true,
+          "unauthRejectedWithAuthRequired": true,
+          "wrongPubkeyRejectedWithAuthRequired": true,
+          "authorAuthedAccepted": true,
+          "readbackMatched": true
+        },
+        "nip86": {
+          "unauthStatus": 401,
+          "supportedMethodsIncludesBan": true,
+          "banOk": true,
+          "bannedListContainsTarget": true,
+          "bannedEventRejected": true,
+          "unbanOk": true,
+          "unbannedEventAccepted": true,
+          "nip11NameUpdated": true
+        }
+      }
+    },
+    {
+      "id": "nip-compliance/empty",
+      "grader": "gradeNipCompliance",
+      "class": "empty",
+      "expectPass": false,
+      "observation": {}
+    },
+    {
+      "id": "nip-compliance/plausible-wrong-inverted-tiebreak",
+      "grader": "gradeNipCompliance",
+      "class": "plausible-wrong",
+      "expectPass": false,
+      "expectedFailedGates": ["nip01_mixed_relays_tiebreak"],
+      "observation": {
+        "nip01": {
+          "replaceable": {
+            "smallerId": "0000000000000000000000000000000000000000000000000000000000000001",
+            "largerId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          },
+          "addressable": {
+            "smallerId": "1111111111111111111111111111111111111111111111111111111111111111",
+            "largerId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          },
+          "perRelayWinners": {
+            "strfry": {
+              "replaceableWinnerId": "0000000000000000000000000000000000000000000000000000000000000001",
+              "replaceableCount": 1,
+              "addressableWinnerId": "1111111111111111111111111111111111111111111111111111111111111111",
+              "addressableCount": 1
+            },
+            "chaos": {
+              "replaceableWinnerId": "0000000000000000000000000000000000000000000000000000000000000001",
+              "replaceableCount": 1,
+              "addressableWinnerId": "1111111111111111111111111111111111111111111111111111111111111111",
+              "addressableCount": 1
+            },
+            "testingRelay": {
+              "replaceableWinnerId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "replaceableCount": 1,
+              "addressableWinnerId": "1111111111111111111111111111111111111111111111111111111111111111",
+              "addressableCount": 1
+            },
+            "nostrRs": {
+              "replaceableWinnerId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "replaceableCount": 1,
+              "addressableWinnerId": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "addressableCount": 1
+            }
+          },
+          "newerReplacement": {
+            "olderId": "2222222222222222222222222222222222222222222222222222222222222222",
+            "newerId": "3333333333333333333333333333333333333333333333333333333333333333",
+            "perRelay": {
+              "strfry": { "winnerId": "3333333333333333333333333333333333333333333333333333333333333333", "count": 1 },
+              "nostrRs": { "winnerId": "3333333333333333333333333333333333333333333333333333333333333333", "count": 1 },
+              "chaos": { "winnerId": "3333333333333333333333333333333333333333333333333333333333333333", "count": 1 }
+            }
+          },
+          "poolReplaceableWinnerId": "0000000000000000000000000000000000000000000000000000000000000001",
+          "poolReplaceableCount": 1,
+          "poolAddressableWinnerId": "1111111111111111111111111111111111111111111111111111111111111111",
+          "poolAddressableCount": 1,
+          "reverseOrderExact": true,
+          "nakVerified": true
+        },
+        "nip09": {
+          "targetEventId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "deletionEventId": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "preDeleteFound": true,
+          "deleteAccepted": true,
+          "postDeleteCountStrfry": 0,
+          "postDeleteCountChaos": 0,
+          "unauthorizedDeleteBlocked": true
+        },
+        "nip11": {
+          "relays": {
+            "strfry": { "name": "strfry", "supported_nips": [1, 9, 11] },
+            "nostrRs": { "name": "nostr-rs", "supported_nips": [1, 11] },
+            "chaos": { "name": "chaos", "supported_nips": [1, 9, 11, 42, 70, 86] }
+          },
+          "nakRelayMatched": true
+        },
+        "nip17_44_04": {
+          "expectedPlaintext": "hello-oracle",
+          "nip44SnstrToNak": "hello-oracle",
+          "nip44NakToSnstr": "hello-oracle",
+          "nip04SnstrToNak": "hello-oracle",
+          "nip04NakToSnstr": "hello-oracle",
+          "nip17": {
+            "wrapKind": 1059,
+            "rumorKind": 14,
+            "nakVerified": true,
+            "senderPubkey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "decryptedSenderPubkey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "decryptedContent": "hello-oracle"
+          }
+        },
+        "nip19_21": {
+          "npubExactMatch": true,
+          "nsecExactMatch": true,
+          "nprofileExactMatch": true,
+          "neventExactMatch": true,
+          "naddrExactMatch": true,
+          "nip21UriExactMatch": true,
+          "nakToSnstrMatch": true
+        },
+        "nip42": {
+          "challenge": "deadbeef1234",
+          "unauthEventRejectedWithAuthRequired": true,
+          "unauthReqClosedWithAuthRequired": true,
+          "authOk": true,
+          "postAuthEventAccepted": true,
+          "postAuthReadbackMatched": true
+        },
+        "nip46": {
+          "pingResult": "pong",
+          "remotePubkeyMatchesUser": true,
+          "publishedAuthorMatchesUser": true,
+          "readbackFromRealRelay": true,
+          "nakVerified": true,
+          "remoteNip44RoundTripMatched": true
+        },
+        "nip47": {
+          "infoAlias": "SNSTR Eval Wallet",
+          "initialBalance": 500000,
+          "paidAmount": 21000,
+          "invoiceCreated": true,
+          "paymentPreimage": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "updatedBalance": 479000,
+          "notificationReceived": true
+        },
+        "nip70": {
+          "hasProtectedTag": true,
+          "unauthRejectedWithAuthRequired": true,
+          "wrongPubkeyRejectedWithAuthRequired": true,
+          "authorAuthedAccepted": true,
+          "readbackMatched": true
+        },
+        "nip86": {
+          "unauthStatus": 401,
+          "supportedMethodsIncludesBan": true,
+          "banOk": true,
+          "bannedListContainsTarget": true,
+          "bannedEventRejected": true,
+          "unbanOk": true,
+          "unbannedEventAccepted": true,
+          "nip11NameUpdated": true
+        }
+      }
+    },
+    {
+      "id": "chaos-lifecycle/known-good",
+      "grader": "gradeChaosLifecycle",
+      "class": "known-good",
+      "expectPass": true,
+      "observation": {
+        "mixed5Relay": {
+          "reportOk": true,
+          "expectedUrls": {
+            "strfry": "ws://127.0.0.1:40001",
+            "chaosSlow": "ws://127.0.0.1:40002",
+            "authRequired": "ws://127.0.0.1:40003",
+            "rateLimited": "ws://127.0.0.1:40004",
+            "blackhole": "ws://127.0.0.1:40005"
+          },
+          "accepted": ["ws://127.0.0.1:40001", "ws://127.0.0.1:40002"],
+          "rejected": {
+            "ws://127.0.0.1:40003": "auth-required: authentication required",
+            "ws://127.0.0.1:40004": "rate-limited: slow down"
+          },
+          "failed": {
+            "ws://127.0.0.1:40005": "connection timeout"
+          },
+          "subscribeResilience": {
+            "receivedHealthyEvent": true,
+            "onEoseCount": 1,
+            "closedRelays": ["ws://127.0.0.1:40003"],
+            "errorRelays": ["ws://127.0.0.1:40005"]
+          }
+        },
+        "reconnectAndMalformed": {
+          "noteBeforeDropReceived": true,
+          "malformedErrorCount": 1,
+          "noteAfterMalformedReceived": true,
+          "disconnectCount": 1,
+          "reconnectCount": 1,
+          "noteAfterReconnectReceived": true
+        },
+        "nodeExit": {
+          "exitCode": 0,
+          "timedOut": false,
+          "naturalExit": true,
+          "publishedOk": true,
+          "fetchedCount": 1,
+          "durationMs": 320
+        },
+        "bunExit": {
+          "exitCode": 0,
+          "timedOut": false,
+          "naturalExit": true,
+          "publishedOk": true,
+          "fetchedCount": 1,
+          "durationMs": 280
+        },
+        "ardiaBrowser": {
+          "browserOk": true,
+          "webCryptoOk": true,
+          "nip44Ok": true,
+          "wsRoundTripOk": true,
+          "pageErrorsCount": 0,
+          "publishedEventId": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+          "nodeVerifiedBrowserEventOnStrfry": true,
+          "userAgent": "HeadlessChrome/158.0.0.0",
+          "durationMs": 1200
+        }
+      }
+    },
+    {
+      "id": "chaos-lifecycle/empty",
+      "grader": "gradeChaosLifecycle",
+      "class": "empty",
+      "expectPass": false,
+      "observation": {}
+    },
+    {
+      "id": "chaos-lifecycle/plausible-wrong-misclassified-rejected-as-failed",
+      "grader": "gradeChaosLifecycle",
+      "class": "plausible-wrong",
+      "expectPass": false,
+      "expectedFailedGates": ["mixed_5_relay_publish_partition"],
+      "observation": {
+        "mixed5Relay": {
+          "reportOk": true,
+          "expectedUrls": {
+            "strfry": "ws://127.0.0.1:40001",
+            "chaosSlow": "ws://127.0.0.1:40002",
+            "authRequired": "ws://127.0.0.1:40003",
+            "rateLimited": "ws://127.0.0.1:40004",
+            "blackhole": "ws://127.0.0.1:40005"
+          },
+          "accepted": ["ws://127.0.0.1:40001", "ws://127.0.0.1:40002"],
+          "rejected": {
+            "ws://127.0.0.1:40003": "auth-required: authentication required"
+          },
+          "failed": {
+            "ws://127.0.0.1:40004": "rate-limited: slow down",
+            "ws://127.0.0.1:40005": "connection timeout"
+          },
+          "subscribeResilience": {
+            "receivedHealthyEvent": true,
+            "onEoseCount": 1,
+            "closedRelays": ["ws://127.0.0.1:40003"],
+            "errorRelays": ["ws://127.0.0.1:40005"]
+          }
+        },
+        "reconnectAndMalformed": {
+          "noteBeforeDropReceived": true,
+          "malformedErrorCount": 1,
+          "noteAfterMalformedReceived": true,
+          "disconnectCount": 1,
+          "reconnectCount": 1,
+          "noteAfterReconnectReceived": true
+        },
+        "nodeExit": {
+          "exitCode": 0,
+          "timedOut": false,
+          "naturalExit": true,
+          "publishedOk": true,
+          "fetchedCount": 1,
+          "durationMs": 320
+        },
+        "bunExit": {
+          "exitCode": 0,
+          "timedOut": false,
+          "naturalExit": true,
+          "publishedOk": true,
+          "fetchedCount": 1,
+          "durationMs": 280
+        },
+        "ardiaBrowser": {
+          "browserOk": true,
+          "webCryptoOk": true,
+          "nip44Ok": true,
+          "wsRoundTripOk": true,
+          "pageErrorsCount": 0,
+          "publishedEventId": "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
+          "nodeVerifiedBrowserEventOnStrfry": true,
+          "userAgent": "HeadlessChrome/158.0.0.0",
+          "durationMs": 1200
+        }
+      }
+    },
+    {
+      "id": "benchmarks/known-good",
+      "grader": "gradeBenchmarks",
+      "class": "known-good",
+      "expectPass": true,
+      "observation": {
+        "crypto": {
+          "errors": 0,
+          "sign_event_ops_sec": 3200,
+          "verify_sig_ops_sec": 1900,
+          "nip44_100b_ops_sec": 4100,
+          "nip44_4kb_ops_sec": 2400,
+          "nip44_64kb_ops_sec": 320,
+          "nip19_roundtrip_ops_sec": 28000
+        },
+        "pool": {
+          "burstAttempted": 50,
+          "burstAccepted": 50,
+          "strfry_burst_50_ms": 145,
+          "fanInExpected": 20,
+          "fanInPublishOkCount": 20,
+          "fanInPublishAcceptedByRelay": {
+            "strfry": 20,
+            "nostrRs": 20,
+            "chaos": 20
+          },
+          "fanInPerRelayFetched": {
+            "strfry": 20,
+            "nostrRs": 20,
+            "chaos": 20
+          },
+          "fanInReceived": 20,
+          "fanInDuplicates": 0,
+          "fanin_3relay_dedupe_ms": 92
+        },
+        "memory": {
+          "cycles": 500,
+          "exitCode": 0,
+          "sub_500_cycles_heap_delta_mb": 2.4
+        }
+      }
+    },
+    {
+      "id": "benchmarks/empty",
+      "grader": "gradeBenchmarks",
+      "class": "empty",
+      "expectPass": false,
+      "observation": {}
+    },
+    {
+      "id": "benchmarks/plausible-wrong-heap-leak-boundary",
+      "grader": "gradeBenchmarks",
+      "class": "plausible-wrong",
+      "expectPass": false,
+      "expectedFailedGates": ["subscription_heap_leak_check"],
+      "observation": {
+        "crypto": {
+          "errors": 0,
+          "sign_event_ops_sec": 3200,
+          "verify_sig_ops_sec": 1900,
+          "nip44_100b_ops_sec": 4100,
+          "nip44_4kb_ops_sec": 2400,
+          "nip44_64kb_ops_sec": 320,
+          "nip19_roundtrip_ops_sec": 28000
+        },
+        "pool": {
+          "burstAttempted": 50,
+          "burstAccepted": 50,
+          "strfry_burst_50_ms": 145,
+          "fanInExpected": 20,
+          "fanInPublishOkCount": 20,
+          "fanInPublishAcceptedByRelay": {
+            "strfry": 20,
+            "nostrRs": 20,
+            "chaos": 20
+          },
+          "fanInPerRelayFetched": {
+            "strfry": 20,
+            "nostrRs": 20,
+            "chaos": 20
+          },
+          "fanInReceived": 20,
+          "fanInDuplicates": 0,
+          "fanin_3relay_dedupe_ms": 92
+        },
+        "memory": {
+          "cycles": 500,
+          "exitCode": 0,
+          "sub_500_cycles_heap_delta_mb": 32.5
+        }
+      }
+    },
+    {
+      "id": "benchmarks/plausible-wrong-fanin-partial-publish",
+      "grader": "gradeBenchmarks",
+      "class": "plausible-wrong",
+      "expectPass": false,
+      "expectedFailedGates": ["strfry_burst_and_fanin_dedupe"],
+      "observation": {
+        "crypto": {
+          "errors": 0,
+          "sign_event_ops_sec": 3200,
+          "verify_sig_ops_sec": 1900,
+          "nip44_100b_ops_sec": 4100,
+          "nip44_4kb_ops_sec": 2400,
+          "nip44_64kb_ops_sec": 320,
+          "nip19_roundtrip_ops_sec": 28000
+        },
+        "pool": {
+          "burstAttempted": 50,
+          "burstAccepted": 50,
+          "strfry_burst_50_ms": 145,
+          "fanInExpected": 20,
+          "fanInPublishOkCount": 0,
+          "fanInPublishAcceptedByRelay": {
+            "strfry": 20,
+            "nostrRs": 0,
+            "chaos": 0
+          },
+          "fanInPerRelayFetched": {
+            "strfry": 20,
+            "nostrRs": 0,
+            "chaos": 0
+          },
+          "fanInReceived": 20,
+          "fanInDuplicates": 0,
+          "fanin_3relay_dedupe_ms": 48
+        },
+        "memory": {
+          "cycles": 500,
+          "exitCode": 0,
+          "sub_500_cycles_heap_delta_mb": 2.4
+        }
+      }
+    },
+    {
+      "id": "consumer-contracts/known-good",
+      "grader": "gradeConsumerContracts",
+      "class": "known-good",
+      "expectPass": true,
+      "observation": {
+        "setup": {
+          "tarballCreated": true,
+          "sourceDir": "/repo/nostr-agent-interface",
+          "tempDir": "/tmp/snstr-nai-contract-1234",
+          "installedFromTarball": true
+        },
+        "testRun": {
+          "exitCode": 0,
+          "passedTests": 215,
+          "failedTests": 0
+        },
+        "liveRelayCheck": {
+          "publishedOk": true,
+          "publishedEventId": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+          "fetchedEventId": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+          "relayUrl": "ws://127.0.0.1:41234"
+        },
+        "nonMutation": {
+          "gitStatusBefore": "",
+          "gitStatusAfter": ""
+        }
+      }
+    },
+    {
+      "id": "consumer-contracts/empty",
+      "grader": "gradeConsumerContracts",
+      "class": "empty",
+      "expectPass": false,
+      "observation": {}
+    },
+    {
+      "id": "consumer-contracts/plausible-wrong-mutated-source-repo",
+      "grader": "gradeConsumerContracts",
+      "class": "plausible-wrong",
+      "expectPass": false,
+      "expectedFailedGates": ["original_nai_untouched"],
+      "observation": {
+        "setup": {
+          "tarballCreated": true,
+          "sourceDir": "/repo/nostr-agent-interface",
+          "tempDir": "/tmp/snstr-nai-contract-1234",
+          "installedFromTarball": true
+        },
+        "testRun": {
+          "exitCode": 0,
+          "passedTests": 215,
+          "failedTests": 0
+        },
+        "liveRelayCheck": {
+          "publishedOk": true,
+          "publishedEventId": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+          "fetchedEventId": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+          "relayUrl": "ws://127.0.0.1:41234"
+        },
+        "nonMutation": {
+          "gitStatusBefore": "",
+          "gitStatusAfter": " M package.json"
+        }
+      }
+    },
+    {
+      "id": "docs-examples/known-good",
+      "grader": "gradeDocsExamples",
+      "class": "known-good",
+      "expectPass": true,
+      "observation": {
+        "typecheckExitCode": 0,
+        "examples": [
+          { "file": "examples/basic-example.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "Published note" },
+          { "file": "examples/crypto-demo.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "Keys" },
+          { "file": "examples/nip01/custom-transport.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip01/events.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip01/relay-pool.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip02/contacts.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip04/direct-message.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip05/verify.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip07/signer.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip09/deletion.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip10/threads.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip11/relay-info.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip17/private-dm.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip19/entities.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip21/nostr-uri.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip29/groups.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip42/auth.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip44/encryption.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip46/remote-signing.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip47/wallet-connect.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" }
+        ],
+        "liveLabSnippet": {
+          "publishedOk": true,
+          "eventId": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "fetchedEventId": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "nip11Ok": true
+        }
+      }
+    },
+    {
+      "id": "docs-examples/empty",
+      "grader": "gradeDocsExamples",
+      "class": "empty",
+      "expectPass": false,
+      "observation": {}
+    },
+    {
+      "id": "docs-examples/plausible-wrong-typecheck-pass-but-live-snippet-unverified",
+      "grader": "gradeDocsExamples",
+      "class": "plausible-wrong",
+      "expectPass": false,
+      "expectedFailedGates": ["examples_execute_clean"],
+      "observation": {
+        "typecheckExitCode": 0,
+        "examples": [
+          { "file": "examples/basic-example.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "Published note" },
+          { "file": "examples/crypto-demo.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "Keys" },
+          { "file": "examples/nip01/custom-transport.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip01/events.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip01/relay-pool.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip02/contacts.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip04/direct-message.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip05/verify.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip07/signer.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip09/deletion.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip10/threads.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip11/relay-info.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip17/private-dm.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip19/entities.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip21/nostr-uri.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip29/groups.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip42/auth.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip44/encryption.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip46/remote-signing.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" },
+          { "file": "examples/nip47/wallet-connect.ts", "exitCode": 0, "timedOut": false, "stdoutSample": "ok" }
+        ],
+        "liveLabSnippet": {
+          "publishedOk": true,
+          "eventId": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "fetchedEventId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "nip11Ok": true
+        }
+      }
+    }
+  ]
+}
