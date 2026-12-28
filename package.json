@@ -157,7 +157,7 @@
     "build": "npm run clean && tsc -p tsconfig.build.json",
     "build:examples": "tsc -p examples/tsconfig.json",
     "example": "tsx examples/basic-example.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json --incremental --tsBuildInfoFile tmp/typecheck.tsbuildinfo",
     "pack:verify": "node scripts/verify-pack.mjs",
     "prepack": "npm run build && npm run pack:verify",
     "lint": "eslint src tests examples",
